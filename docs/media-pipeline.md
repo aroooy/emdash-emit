@@ -73,6 +73,8 @@ flowchart TD
   - Accepts a 26-character D1 media record ULID, a local draft image path (`../../../media/drafts/cover.jpg`), an already-promoted `media/` path, or `null`.
   - When a local draft image path is provided, `pushArticle` automatically uploads it, resolves its D1 `mediaId`, and writes the canonical 26-character ULID into frontmatter on disk. Guard **G10 (`INVALID_FEATURED_IMAGE`)** rejects invalid paths or malformed IDs before network calls.
 
+- **Inherited `featuredImage` normalization (`emit new --translation-of`)**: Migrated articles may carry an external-provider hero image whose ULID is an R2 `storageKey` ULID, not a D1 record `id`. When a local `media/*.yaml` companion confirms the record id, the scaffold writes that record id and reports `[FEATURED_IMAGE_NORMALIZED]` (cached `entries.raw_json` of the source is a secondary, companion-corroborated source). With no local evidence the value is left unchanged and silent, since the asset may simply be outside the `mediaSyncLimit` mirror window. Explicit `--featured-image` values are never touched.
+
 ### 2.2 The 4-Stage Upload & Promotion Flow (`src/sync/push/media_stage.ts`)
 
 During `emit push` / `sync_push`, each discovered draft image undergoes:

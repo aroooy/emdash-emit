@@ -115,6 +115,11 @@ Emit provides exhaustive 0-HTTP search across both articles (`src/sync/article_s
   2. Run `emit pull-media --article <article-id>` to mirror the article's referenced images on demand.
   3. Because a 404 on `GET /_emdash/api/media/{id}` only means the key in the URL is a `storageKey` rather than a primary key `id`, **never assume the D1 record is missing and never run a blind SQL INSERT**.
 
+### Q5b: `[FEATURED_IMAGE_NORMALIZED]` after `emit new --translation-of`
+
+- **What happened**: The `featuredImage` inherited from the source article matched the `storageKey` of a local media mirror whose record id differs. Emit wrote the record id into the new draft so `emit push` references a resolvable id. Nothing was sent to EmDash and no server data changed.
+- **If no notice appears**: No local companion confirmed a record id, so the inherited value was left as is. Mirror the asset (`emit pull-media`) and check with `emit media-search` / `emit doctor --check-media-library`; never assume the D1 record is missing.
+
 ### Q6: `Auth Validity`: Configured credentials were rejected by `<origin>` (HTTP 401/403)
 
 - **Cause**: `emit doctor --check-auth` received HTTP 401 or 403 because the Personal Access Token expired, was revoked, or lacks content permissions.

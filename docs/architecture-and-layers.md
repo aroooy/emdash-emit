@@ -78,6 +78,7 @@ flowchart TD
   - `push/media_stage` → `sync/media/index.js`
   - `pull/media_stage` → `sync/media/index.js`
   - `snapshot/index.ts` → `media/index.js`, `pull/index.js`
+  - `new.ts` → `media/companions.js` (v0.2.5, featuredImage normalization)
 - **Public npm Façade Barrels (`src/sync/{pull,push,media}.ts`)**: The top-level thin barrel files `src/sync/pull.ts`, `src/sync/push.ts`, and `src/sync/media.ts` exist strictly for backward compatibility of the public npm façade (`src/index.ts`). **No repository-internal module (across `src/` or `tests/`) may import those barrels**; internal consumers must import directly from `src/sync/pull/index.js`, `src/sync/push/index.js`, or `src/sync/media/index.js`.
 - **Governance Rule (Ask First)**: Expanding `ALLOWED_LAYER_2_SYMBOLS` or adding a new Layer 2 sibling coupling edge in `tests/layering.test.ts` requires explicit project owner approval under the Ask First policy.
 

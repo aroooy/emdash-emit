@@ -532,6 +532,9 @@ export function resolveFeaturedImageProvenance(
 
   const rawStorageKey = storageKeyFromRawFeaturedImage(rawFeatured);
   if (rawStorageKey) {
+    // The cached payload only speaks for the inherited value when it names the same ULID; a payload that
+    // disagrees means the source frontmatter was edited after pull and must not be overridden.
+    if (!canonicalUlidSet(rawStorageKey).has(ulid)) return { kind: 'unchanged' };
     const corroborating = findCorroboratingMirrorCandidate(mirrorCandidates, rawStorageKey);
     if (!corroborating) return { kind: 'unchanged' };
     if (corroborating.mediaId === ulid) return { kind: 'unchanged' };
@@ -546,6 +549,8 @@ export function resolveFeaturedImageProvenance(
     if (recordId === ulid) return { kind: 'unchanged' };
     const corroborating = mirrorCandidates.get(recordId);
     if (corroborating?.mediaId !== recordId) return { kind: 'unchanged' };
+    // The mirror must itself carry the inherited ULID in its storageKey, linking cache and disk value.
+    if (!canonicalUlidSet(corroborating.storageKey ?? '').has(ulid)) return { kind: 'unchanged' };
     return { kind: 'normalized', recordId, storageKey: corroborating.storageKey };
   }
 

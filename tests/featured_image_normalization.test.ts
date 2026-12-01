@@ -148,14 +148,25 @@ describe('translation scaffold featuredImage normalization (v0.2.5)', () => {
     expect(res.assigned.featuredImageNormalizedFrom).toBeUndefined();
   });
 
-  it('10. cache raw payload with a local provider record id different from disk needs a companion', () => {
+  it('10. cache raw payload cannot override a disk value its mirror does not link to', () => {
     const sourceId = makeSource(STORAGE_ULID);
     cacheRaw(sourceId, { provider: 'local', id: RECORD_ID });
-    expect(translate(sourceId).assigned.featuredImage).toBe(STORAGE_ULID);
-
     writeCompanion(`hero-${RECORD_ID}`, RECORD_ID, `${OTHER_ULID}.jpg`);
-    const res = translate(sourceId, { slug: 'second-translation' });
-    expect(res.assigned.featuredImage).toBe(RECORD_ID);
-    expect(res.assigned.featuredImageNormalizedFrom).toBe(STORAGE_ULID);
+    const res = translate(sourceId);
+    expect(res.assigned.featuredImage).toBe(STORAGE_ULID);
+    expect(res.assigned.featuredImageNormalizedFrom).toBeUndefined();
+  });
+
+  it('11. a cached external src naming a different ULID is ignored (source edited after pull)', () => {
+    const sourceId = makeSource(STORAGE_ULID);
+    cacheRaw(sourceId, {
+      provider: 'external',
+      id: '',
+      src: `/_emdash/api/media/file/${OTHER_ULID}.jpg`,
+    });
+    writeCompanion(`hero-${RECORD_ID}`, RECORD_ID, `${OTHER_ULID}.jpg`);
+    const res = translate(sourceId);
+    expect(res.assigned.featuredImage).toBe(STORAGE_ULID);
+    expect(res.assigned.featuredImageNormalizedFrom).toBeUndefined();
   });
 });

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.5] - 2026-12-01
+
+### Added
+
+- **Normalization of storageKey-derived `featuredImage` on `emit new --translation-of` / `sync_new`**:
+  - A `featuredImage` ULID inherited from a translation source can be an R2 `storageKey` ULID (migrated articles store `featured_image` as `{ provider: 'external', src: '/_emdash/api/media/file/<storageKey>' }`, which `extractMediaUlid()` folds to a bare ULID), unrelated to the D1 record `id`. When a local media companion (`media/*.yaml`) confirms the record id, the scaffold now writes that record id and reports `[FEATURED_IMAGE_NORMALIZED]` (CLI and MCP share `formatFeaturedImageNormalizedNotice()`).
+  - Evidence is local only (0 HTTP): companion YAML first, then the source article's cached `entries.raw_json`, which must name the same ULID and be corroborated by a companion. Without evidence the inherited value is left untouched and nothing is reported. Explicit `--featured-image` values are never rewritten.
+  - `CreateArticleResult.assigned` gained optional `featuredImageNormalizedFrom`, `featuredImageSourceId`, `featuredImageStorageKey`.
+  - Layering: one new Layer 2 sibling edge `sync/new.ts` → `./media/companions.js` (owner-approved).
+
 ## [0.2.4] - 2026-11-27
 
 ### Added
