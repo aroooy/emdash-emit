@@ -25,6 +25,7 @@ import { createArticleScaffold } from '../../sync/new.js';
 import { getLocalTaxonomiesSummary, formatTaxonomiesHint } from '../../sync/taxonomies.js';
 import type { CliContextResolver } from '../context.js';
 import { reportActionFailure } from '../report-failure.js';
+import { formatFeaturedImageNormalizedNotice } from '../../presentation/article_report.js';
 
 export function registerNewCommand(program: Command, resolveContext: CliContextResolver): void {
   program
@@ -97,6 +98,17 @@ export function registerNewCommand(program: Command, resolveContext: CliContextR
         }
         if (assignedParts.length > 0) {
           console.log(`   Assigned: ${assignedParts.join(', ')}`);
+        }
+
+        if (res.assigned.featuredImageNormalizedFrom && res.assigned.featuredImageSourceId) {
+          console.log(
+            `\n${formatFeaturedImageNormalizedNotice({
+              normalizedFrom: res.assigned.featuredImageNormalizedFrom,
+              recordId: res.assigned.featuredImage ?? '',
+              sourceArticleId: res.assigned.featuredImageSourceId,
+              storageKey: res.assigned.featuredImageStorageKey,
+            })}`,
+          );
         }
 
         if (res.warnings.length > 0) {

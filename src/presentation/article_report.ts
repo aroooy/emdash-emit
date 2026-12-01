@@ -32,6 +32,44 @@ export interface MediaSearchSnapshotView {
   mediaCount: number;
 }
 
+/**
+ * Evidence that `createArticleScaffold` rewrote an inherited `featuredImage` from a storageKey-derived ULID into the
+ * media record id that local evidence confirms. Mirrors the shape Layer 2 returns in
+ * `CreateArticleResult.assigned.featuredImageNormalizedFrom`.
+ */
+export interface FeaturedImageNormalizedNoticeOptions {
+  /** The storageKey-derived ULID the source article carried. */
+  normalizedFrom: string;
+  /** The media record id Emit wrote into the new draft. */
+  recordId: string;
+  /** The translation source article whose value was inherited. */
+  sourceArticleId: string;
+  /** The storageKey local evidence recorded, when it did. */
+  storageKey?: string;
+}
+
+/**
+ * Formats the notice for a `featuredImage` ULID that Emit normalized while scaffolding a translation.
+ *
+ * EmDash stores an externally sourced hero image in two provider shapes, and neither survives into the local frontmatter
+ * as more than a bare ULID (`src/client/mapper.ts` `extractMediaUlid()` folds both forms down to one 26-character
+ * string). That single value can name either the D1 record id or an ULID inside the R2 storageKey — two unrelated
+ * identifier spaces (docs/media-id-spaces.md). Emit therefore rewrites only what local evidence confirms and always
+ * says so: it mirrors records and never registers or repairs them.
+ */
+export function formatFeaturedImageNormalizedNotice(
+  options: FeaturedImageNormalizedNoticeOptions,
+): string {
+  const storageNote = options.storageKey ? ` (storageKey ${options.storageKey})` : '';
+  return (
+    `ℹ️ [FEATURED_IMAGE_NORMALIZED] The featuredImage inherited from source article ` +
+    `${options.sourceArticleId} was ${options.normalizedFrom}, which matches the storageKey of a local media ` +
+    `mirror${storageNote} whose record id is ${options.recordId}. Emit wrote the record id into the new draft so ` +
+    `"emit push" references a record id rather than a storageKey. Evidence: local media companion / cached remote ` +
+    `payload for ${options.sourceArticleId}. Nothing was sent to EmDash and no server data was changed.`
+  );
+}
+
 export function formatSnapshotAge(capturedAt: string): string {
   const ms = Date.now() - Date.parse(capturedAt);
   if (!Number.isFinite(ms) || ms < 0) return 'just now';

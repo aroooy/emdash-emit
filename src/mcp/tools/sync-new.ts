@@ -26,6 +26,7 @@ import type { ContextResolver } from '../context.js';
 import { createArticleScaffold } from '../../sync/new.js';
 import { getLocalTaxonomiesSummary, formatTaxonomiesHint } from '../../sync/taxonomies.js';
 import { formatToolTextWithMeta, withResolvedContext } from '../tool-errors.js';
+import { formatFeaturedImageNormalizedNotice } from '../../presentation/article_report.js';
 
 export function registerSyncNewTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
@@ -127,6 +128,16 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
         const assignedBlock =
           assignedParts.length > 0 ? `\n- Assigned: ${assignedParts.join(', ')}` : '';
 
+        const normalizedNoticeBlock =
+          res.assigned.featuredImageNormalizedFrom && res.assigned.featuredImageSourceId
+            ? `\n\n${formatFeaturedImageNormalizedNotice({
+                normalizedFrom: res.assigned.featuredImageNormalizedFrom,
+                recordId: res.assigned.featuredImage ?? '',
+                sourceArticleId: res.assigned.featuredImageSourceId,
+                storageKey: res.assigned.featuredImageStorageKey,
+              })}`
+            : '';
+
         const warningBlock =
           res.warnings.length > 0
             ? `\n\n⚠️ Warnings:\n${res.warnings.map((w) => `  👉 ${w}`).join('\n')}`
@@ -137,7 +148,7 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
         const hintBlock = taxHint ? `\n\n${taxHint}` : '';
 
         return formatToolTextWithMeta(
-          `✅ Created new draft article '${args.slug}' (ID: ${res.id}) at ${res.filePath}.${assignedBlock}${warningBlock}${hintBlock}\n\nYou can now edit the file directly and sync it with sync_push.`,
+          `✅ Created new draft article '${args.slug}' (ID: ${res.id}) at ${res.filePath}.${assignedBlock}${normalizedNoticeBlock}${warningBlock}${hintBlock}\n\nYou can now edit the file directly and sync it with sync_push.`,
           ctx.meta,
         );
       }),

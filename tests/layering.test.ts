@@ -313,6 +313,9 @@ describe('Architectural Layering Invariants', () => {
       'sync/push/media_stage.ts': new Set(['../media/index.js']),
       'sync/pull/media_stage.ts': new Set(['../media/index.js']),
       'sync/snapshot/index.ts': new Set(['../media/index.js', '../pull/index.js']),
+      // `new` reads confirmed local media mirror metadata to normalize a featuredImage ULID inherited
+      // through --translation-of (owner-approved v0.2.5; docs/plans/v0.2.005-external-featured-image-warning.md §5).
+      'sync/new.ts': new Set(['./media/companions.js']),
     };
 
     const violations: { file: string; line: number; source: string }[] = [];
