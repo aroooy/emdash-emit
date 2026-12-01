@@ -65,8 +65,8 @@ export function formatFeaturedImageNormalizedNotice(
     `ℹ️ [FEATURED_IMAGE_NORMALIZED] The featuredImage inherited from source article ` +
     `${options.sourceArticleId} was ${options.normalizedFrom}, which matches the storageKey of a local media ` +
     `mirror${storageNote} whose record id is ${options.recordId}. Emit wrote the record id into the new draft so ` +
-    `"emit push" references a record id rather than a storageKey. Evidence: local media companion / cached remote ` +
-    `payload for ${options.sourceArticleId}. Nothing was sent to EmDash and no server data was changed.`
+    `"emit push" references a record id rather than a storageKey. Evidence: local media companion ` +
+    `YAML only. Nothing was sent to EmDash and no server data was changed.`
   );
 }
 

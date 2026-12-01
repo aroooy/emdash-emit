@@ -38,8 +38,6 @@ import { iterWorkspaceArticles } from './workspace/index.js';
 // Owner-approved v0.2.5 sibling edge (docs/plans/v0.2.005-external-featured-image-warning.md §5): the
 // scaffold reads confirmed local media mirror metadata to normalize an inherited featuredImage ULID.
 import { collectLocalMediaMirrorCandidates } from './media/companions.js';
-import type { LocalMediaMirrorCandidate } from './media/types.js';
-import { MEDIA_FILE_ROUTE_PREFIX } from '../utils/media-refs.js';
 import type { CacheDatabase } from '../db/cache.js';
 
 export interface DuplicateSlugInfo {
@@ -377,10 +375,10 @@ export interface CreateArticleResult {
  *
  * Emit owns the value it writes into a brand-new scaffold, but it never registers or repairs a media record
  * (`docs/media-id-spaces.md` §6), so normalization happens only when local evidence confirms the record id, and always
- * surfaces as a notice. Two evidence sources are consulted in order: the companion YAML of a local media mirror
- * (`media/<markdownRef>.yaml`) and the cached remote payload of the translation source article (`entries.raw_json`,
- * written verbatim by pull). The snapshot tables are deliberately NOT evidence — their lookups are exact-match on the
- * `media_id` / `storageKey` primary keys, so an extension-less ULID cannot be resolved through them.
+ * surfaces as a notice. The sole evidence source is the companion YAML of a local media mirror
+ * (`media/<markdownRef>.yaml`). Snapshot tables are deliberately NOT evidence (exact-match lookups cannot resolve an
+ * extension-less ULID), and neither is the cached remote payload, which names the same ULID the frontmatter already
+ * carries and so adds nothing the companion index does not already cover.
  */
 export type FeaturedImageProvenance =
   | { kind: 'unchanged' }
@@ -388,173 +386,30 @@ export type FeaturedImageProvenance =
       /** The media record id (D1 primary key space) written into the scaffold. */
       kind: 'normalized';
       recordId: string;
-      /** The storageKey the inherited ULID came from, when local evidence recorded one. */
+      /** The storageKey the inherited ULID came from, when the companion recorded one. */
       storageKey?: string;
     };
-
-const CANONICAL_ULID_SCAN_REGEX = /[0-9A-HJ-NP-Z]{26}/gi;
-
-function canonicalUlidSet(value: string): Set<string> {
-  const found = new Set<string>();
-  for (const match of value.matchAll(CANONICAL_ULID_SCAN_REGEX)) {
-    found.add(match[0].toUpperCase());
-  }
-  return found;
-}
-
-/**
- * Reads `featured_image` out of a cached remote payload with the same decomposition push already uses
- * (`src/sync/push/media_stage.ts`): unwrap an optional `{ item }` envelope, then read `data.featured_image`.
- */
-function rawPayloadFeaturedImage(rawJson: string): unknown {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawJson);
-  } catch {
-    return undefined;
-  }
-  if (!parsed || typeof parsed !== 'object') return undefined;
-  const envelope = parsed as Record<string, unknown>;
-  const item = (
-    envelope.item && typeof envelope.item === 'object' ? envelope.item : envelope
-  ) as Record<string, unknown>;
-  const data = (item.data && typeof item.data === 'object' ? item.data : {}) as Record<
-    string,
-    unknown
-  >;
-  return data.featured_image ?? item.featured_image;
-}
-
-/**
- * Extracts the full storageKey (extension included) from a cached remote `featured_image` value.
- *
- * EmDash stores this field in two provider shapes: `{ provider: 'external', id: '', src: '<media file URL>' }` and
- * `{ provider: 'local', id: '<recordId>', meta: { storageKey: '<key>' } }`. The full key — not merely its ULID — is
- * needed so a mirror's own storageKey can be compared for equality.
- */
-function storageKeyFromRawFeaturedImage(rawFeatured: unknown): string | undefined {
-  if (!rawFeatured || typeof rawFeatured !== 'object') return undefined;
-  const value = rawFeatured as Record<string, unknown>;
-
-  const fromUrl = (candidate: unknown): string | undefined => {
-    if (typeof candidate !== 'string' || !candidate.trim()) return undefined;
-    const escapedPrefix = MEDIA_FILE_ROUTE_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const match = candidate.match(new RegExp(`${escapedPrefix}([^/?#]+)`));
-    return match ? match[1] : undefined;
-  };
-
-  if (typeof value.src === 'string') {
-    const key = fromUrl(value.src);
-    if (key) return key;
-  }
-  if (typeof value.url === 'string') {
-    const key = fromUrl(value.url);
-    if (key) return key;
-  }
-  const meta = value.meta;
-  if (meta && typeof meta === 'object') {
-    const metaKey = (meta as Record<string, unknown>).storageKey;
-    if (typeof metaKey === 'string' && metaKey.trim()) return metaKey.trim();
-  }
-  return undefined;
-}
-
-/**
- * Finds the mirror whose confirmed companion metadata describes `storageKey` exactly, or whose ULID set covers every
- * ULID inside it. Exact equality is preferred so a shared ULID prefix can never select the wrong asset.
- */
-function findCorroboratingMirrorCandidate(
-  mirrorCandidates: Map<string, LocalMediaMirrorCandidate>,
-  storageKey: string,
-): LocalMediaMirrorCandidate | undefined {
-  for (const candidate of mirrorCandidates.values()) {
-    if (candidate.storageKey && candidate.storageKey === storageKey) return candidate;
-  }
-  const keyUlids = canonicalUlidSet(storageKey);
-  if (keyUlids.size === 0) return undefined;
-  for (const candidate of mirrorCandidates.values()) {
-    if (!candidate.storageKey) continue;
-    const candidateUlids = canonicalUlidSet(candidate.storageKey);
-    if (candidateUlids.size === 0 || candidateUlids.size < keyUlids.size) continue;
-    let coversAll = true;
-    for (const u of keyUlids) {
-      if (!candidateUlids.has(u)) {
-        coversAll = false;
-        break;
-      }
-    }
-    if (coversAll) return candidate;
-  }
-  return undefined;
-}
 
 /**
  * Decides whether a bare ULID inherited into a scaffold names a media record id or a storageKey-derived identifier.
  *
- * Every step is local and performs zero HTTP requests. The value is rewritten only when confirmed evidence names the
- * record id; extension guessing, snapshot lookups, and any server-side inference are deliberately excluded.
+ * Local and zero HTTP. The value is rewritten only when a companion confirms the record id; extension guessing,
+ * snapshot lookups, and any server-side inference are deliberately excluded.
  */
 export function resolveFeaturedImageProvenance(
   workspaceRoot: string,
   featuredImage: string,
-  sourceArticleId: string,
-  cache?: CacheDatabase,
 ): FeaturedImageProvenance {
   const trimmed = featuredImage.trim();
   // Paths (`../../../media/drafts/hero.png`) and URLs stay untouched so push's upload-resolution path still runs.
   if (!CANONICAL_ULID_REGEX.test(trimmed)) return { kind: 'unchanged' };
   const ulid = trimmed.toUpperCase();
 
-  const mirrorCandidates = collectLocalMediaMirrorCandidates(path.join(workspaceRoot, 'media'));
-
-  // Evidence 1 — companion YAML of a local media mirror. `collectLocalMediaMirrorCandidates` indexes each mirror under
-  // both its record id and every ULID inside its storageKey, so a storageKey-derived ULID resolves without guessing an
-  // extension.
-  const candidate = mirrorCandidates.get(ulid);
-  if (candidate) {
-    if (candidate.mediaId === ulid) return { kind: 'unchanged' };
-    return { kind: 'normalized', recordId: candidate.mediaId, storageKey: candidate.storageKey };
-  }
-
-  // Evidence 2 — the cached remote payload of the translation source article. A storageKey found here is only written
-  // when a mirror companion corroborates the record id; otherwise the inherited value is left alone.
-  if (!cache) return { kind: 'unchanged' };
-  let entry;
-  try {
-    entry = cache.getEntry(sourceArticleId.toUpperCase());
-  } catch {
-    return { kind: 'unchanged' };
-  }
-  if (!entry?.rawJson) return { kind: 'unchanged' };
-
-  const rawFeatured = rawPayloadFeaturedImage(entry.rawJson);
-  if (!rawFeatured || typeof rawFeatured !== 'object') return { kind: 'unchanged' };
-
-  const rawStorageKey = storageKeyFromRawFeaturedImage(rawFeatured);
-  if (rawStorageKey) {
-    // The cached payload only speaks for the inherited value when it names the same ULID; a payload that
-    // disagrees means the source frontmatter was edited after pull and must not be overridden.
-    if (!canonicalUlidSet(rawStorageKey).has(ulid)) return { kind: 'unchanged' };
-    const corroborating = findCorroboratingMirrorCandidate(mirrorCandidates, rawStorageKey);
-    if (!corroborating) return { kind: 'unchanged' };
-    if (corroborating.mediaId === ulid) return { kind: 'unchanged' };
-    return { kind: 'normalized', recordId: corroborating.mediaId, storageKey: rawStorageKey };
-  }
-
-  // No storageKey on the cached value: only a directly named record id can move anything, and it must both disagree
-  // with the inherited ULID and be backed by that mirror's own companion.
-  const value = rawFeatured as Record<string, unknown>;
-  if (isCanonicalUlid(value.id)) {
-    const recordId = (value.id as string).trim().toUpperCase();
-    if (recordId === ulid) return { kind: 'unchanged' };
-    const corroborating = mirrorCandidates.get(recordId);
-    if (corroborating?.mediaId !== recordId) return { kind: 'unchanged' };
-    // The mirror must itself carry the inherited ULID in its storageKey, linking cache and disk value.
-    if (!canonicalUlidSet(corroborating.storageKey ?? '').has(ulid)) return { kind: 'unchanged' };
-    return { kind: 'normalized', recordId, storageKey: corroborating.storageKey };
-  }
-
-  return { kind: 'unchanged' };
+  // `collectLocalMediaMirrorCandidates` indexes each mirror under both its record id and every ULID inside its
+  // storageKey, so a storageKey-derived ULID resolves without guessing an extension.
+  const candidate = collectLocalMediaMirrorCandidates(path.join(workspaceRoot, 'media')).get(ulid);
+  if (!candidate || candidate.mediaId === ulid) return { kind: 'unchanged' };
+  return { kind: 'normalized', recordId: candidate.mediaId, storageKey: candidate.storageKey };
 }
 
 function normalizeStringList(input?: string[] | string): string[] {
@@ -712,17 +567,12 @@ export function createArticleScaffold(options: CreateArticleOptions): CreateArti
   }
 
   // Normalize a storageKey-derived ULID that arrived through inheritance only. A value the user passed explicitly is
-  // never touched, and normalization never reaches the network: it reads local mirror companions and, failing that,
-  // the cached remote payload of the source article (docs/plans/v0.2.005-external-featured-image-warning.md §2).
+  // never touched, and normalization never reaches the network: it reads local mirror companions only
+  // (docs/plans/v0.2.005-external-featured-image-warning.md §2).
   let featuredImageNormalizedFrom: string | undefined;
   let featuredImageStorageKey: string | undefined;
   if (translationSource && !options.featuredImage && initialFeaturedImage) {
-    const provenance = resolveFeaturedImageProvenance(
-      options.workspaceRoot,
-      initialFeaturedImage,
-      translationSource.id,
-      options.cache,
-    );
+    const provenance = resolveFeaturedImageProvenance(options.workspaceRoot, initialFeaturedImage);
     if (provenance.kind === 'normalized') {
       featuredImageNormalizedFrom = initialFeaturedImage;
       featuredImageStorageKey = provenance.storageKey;
