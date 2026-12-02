@@ -479,6 +479,78 @@ describe('Pull & Push Synchronization Engine', () => {
     expect(statusResult.summary.modified).toBe(0);
   });
 
+  it('pushArticle sends the edited slug to the server but does NOT rename when only slug changes (v0.2.6 R13: filename tracks title, canonical slug is frontmatter)', async () => {
+    const draftFm: Frontmatter = {
+      id: validUlid,
+      slug: 'renovated-slug', // edited on disk
+      title: 'Stable Title', // unchanged; filename stem mirrors the title
+      collection: 'posts',
+      status: 'draft',
+      locale: 'ja',
+      taxonomies: {},
+      bylines: [],
+    };
+    const draftMd = serializeMarkdown(draftFm, 'Body content with an edited slug only.');
+
+    const initialRelPath = `posts/ja/draft/${todayPrefix}${validUlid}-Stable-Title.md`;
+    const initialFullPath = path.join(tempDir, initialRelPath);
+    fs.mkdirSync(path.dirname(initialFullPath), { recursive: true });
+    fs.writeFileSync(initialFullPath, draftMd, 'utf8');
+
+    cache.saveSyncState({
+      id: validUlid,
+      localFilePath: initialRelPath,
+      localHash: 'hash_old_slug',
+      remoteRev: 'rev_v1',
+      status: 'draft',
+      slug: 'old-slug',
+      lastSyncedAt: 1730500000,
+    });
+
+    let putBody: Record<string, unknown> | undefined;
+    const mockFetch = vi.fn().mockImplementation((url, init) => {
+      if (init.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ enabled: true, holder: null, heldByCaller: true }),
+        });
+      }
+      if (init.method === 'PUT') {
+        putBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ id: validUlid, _rev: 'rev_v2' }),
+        });
+      }
+      if (init.method === 'DELETE') {
+        return Promise.resolve({ ok: true });
+      }
+      return Promise.reject(new Error('Unexpected fetch call'));
+    });
+
+    const res = await pushArticle(initialRelPath, {
+      ...options,
+      workspaceRoot: tempDir,
+      cache,
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    expect(res.success).toBe(true);
+    // The edited slug reaches the remote payload (top-level in ContentUpdatePayload)…
+    expect(putBody?.slug).toBe('renovated-slug');
+    // …while the on-disk path stays unchanged: slug edits are not rename triggers
+    // (the human-readable filename stem mirrors the title), so CLI and MCP behave
+    // identically here.
+    expect(res.previousFilePath).toBeUndefined();
+    expect(res.filePath).toBe(initialRelPath);
+    expect(fs.existsSync(initialFullPath)).toBe(true);
+
+    const updatedSync = cache.getSyncState(validUlid);
+    expect(updatedSync?.localFilePath).toBe(initialRelPath);
+    expect(updatedSync?.slug).toBe('renovated-slug');
+    expect(updatedSync?.remoteRev).toBe('rev_v2');
+  });
+
   it('pushArticle handles 409 conflict, performs 3-way auto-merge, and repushes cleanly', async () => {
     const baseBody = '# Article Title\n\nBase intro paragraph.\n\nSection 1\n\nFooter.';
     const localBody =

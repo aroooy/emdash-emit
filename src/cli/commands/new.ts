@@ -81,6 +81,7 @@ export function registerNewCommand(program: Command, resolveContext: CliContextR
         });
 
         console.log(`✅ Created new article scaffold (ID: ${res.id})`);
+        console.log(`   Slug: ${res.slug}`);
         console.log(`   Path: ${res.filePath}`);
 
         const assignedParts: string[] = [];

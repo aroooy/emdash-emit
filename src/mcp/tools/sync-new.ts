@@ -148,7 +148,7 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
         const hintBlock = taxHint ? `\n\n${taxHint}` : '';
 
         return formatToolTextWithMeta(
-          `✅ Created new draft article '${args.slug}' (ID: ${res.id}) at ${res.filePath}.${assignedBlock}${normalizedNoticeBlock}${warningBlock}${hintBlock}\n\nYou can now edit the file directly and sync it with sync_push.`,
+          `✅ Created new draft article '${res.slug}' (ID: ${res.id}) at ${res.filePath}.${assignedBlock}${normalizedNoticeBlock}${warningBlock}${hintBlock}\n\n{"remoteId": null, "note": "remote ULID is assigned on first push"}\n\nYou can now edit the file directly and sync it with sync_push.`,
           ctx.meta,
         );
       }),

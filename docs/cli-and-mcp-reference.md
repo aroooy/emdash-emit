@@ -53,6 +53,9 @@ emit profile use <name>
 
 Scaffolds a new draft article in `<collection>/draft/<yyyyMMdd>_<ulid>-<title>.md` completely offline with Guard **G18 (`DUPLICATE_SLUG_CONFLICT`)** validation.
 
+> [!NOTE]
+> **File names are Emit-managed**: the human-readable filename stem mirrors the frontmatter `title` (falling back to `slug`). Editing only `slug` does **not** rename the file on push — the canonical URL slug is the frontmatter value and is delivered to the server regardless (identical behavior in CLI and MCP). Actual renames (e.g., `title` or `status` edits) are reported as `previousFilePath` (`📄 Renamed local file: …`).
+
 ```bash
 emit new <slug> [options]
 ```

@@ -285,6 +285,46 @@ describe('Emit MCP Server', () => {
     expect(text).toContain('- tech (技術)');
   });
 
+  it('sync_new with translationOf and no slug shows the inherited slug, not undefined (v0.2.6 R4) and declares client-side ULID as not-yet-remote (v0.2.6 R5)', async () => {
+    const server = createMcpServer({
+      workspaceRoot: tempDir,
+      cache,
+      profilesPath: customProfilesPath,
+    });
+    const registered = (
+      server as unknown as {
+        _registeredTools: Record<
+          string,
+          {
+            handler: (
+              args: Record<string, unknown>,
+            ) => Promise<{ content: Array<{ type: string; text: string }> }>;
+          }
+        >;
+      }
+    )._registeredTools;
+
+    const source = await registered['sync_new'].handler({
+      slug: 'inherited-source',
+      title: 'Inherited Source',
+    });
+    const sourceText = source.content[0].text;
+    expect(sourceText).toContain("Created new draft article 'inherited-source'");
+    const sourceId = sourceText.match(/\(ID: ([0-9A-Z]{26})\)/)?.[1];
+    expect(sourceId).toBeTruthy();
+
+    const res = await registered['sync_new'].handler({
+      translationOf: sourceId,
+      title: 'Translation Without Slug',
+      locale: 'en',
+    });
+    const text = res.content[0].text;
+    expect(text).toContain("Created new draft article 'inherited-source'");
+    expect(text).not.toContain('undefined');
+    expect(text).toContain('"remoteId": null');
+    expect(text).toContain('remote ULID is assigned on first push');
+  });
+
   it('sync_pull batch mode includes taxonomies hint in response', async () => {
     const catDir = path.join(tempDir, 'categories');
     const tagDir = path.join(tempDir, 'tags');
