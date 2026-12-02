@@ -113,6 +113,7 @@ export const OPERATIONAL_ERROR_CODES = [
   'SNAPSHOT_NOT_AVAILABLE',
   'SNAPSHOT_MISS',
   'PULL_REQUIRED_BEFORE_PUSH',
+  'FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE',
   // delete transport (sync/delete.ts)
   'REMOTE_DELETE_FAILED',
   'REMOTE_DELETE_UNCONFIRMED',
@@ -451,6 +452,8 @@ const REMEDIATION_MAP: Record<string, string> = {
     'The requested article was not found in the local snapshot. Connect to the network and run "emit pull <id>", or refresh with "emit snapshot capture".',
   PULL_REQUIRED_BEFORE_PUSH:
     'This article was restored from an offline snapshot and lacks a live Track 1 _rev token. Run "emit pull" online first (local edits will be preserved), then push.',
+  FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE:
+    "This featuredImage ULID matches multiple media records (e.g. a storageKey stem collision or both a record id and another record's storageKey). Replace it with the intended 26-char D1 media record id, or pass --force (force: true) to send it as-is — warning: forcing an ambiguous reference can resolve to the wrong hero image.",
   LIVE_SEARCH_UNSUPPORTED_FILTER:
     'Live FTS search only accepts a non-empty keyword query without tag, category, date, or status filters. Omit --live / live to search the local workspace and snapshot index.',
   PUSH_CREATE_FAILED:

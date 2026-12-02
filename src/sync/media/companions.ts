@@ -94,6 +94,7 @@ export function buildMediaMetaDoc(
 
 import { storageKeyFromMediaMeta } from '../../utils/media-companion.js';
 import { CANONICAL_ULID_REGEX, isCanonicalUlid } from '../../utils/ulid.js';
+import { isSnapshotStale } from '../../utils/snapshot-freshness.js';
 export { storageKeyFromMediaMeta };
 
 /**
@@ -313,12 +314,15 @@ export function collectLocalMirrorIndex(
  * or found in frontmatter during push staging since v0.2.6 R12) is a media record id or a
  * storageKey-derived identifier.
  *
- * Emit owns the value it writes into a brand-new scaffold, but it never registers or repairs a media record
- * (`docs/media-id-spaces.md` §6), so normalization happens only when local evidence confirms the record id, and always
- * surfaces as a notice. The sole evidence source is the companion YAML of a local media mirror
- * (`media/<markdownRef>.yaml`). Snapshot tables are deliberately NOT evidence for normalization (exact-match lookups
- * cannot resolve an extension-less ULID), and neither is the cached remote payload, which names the same ULID the
- * frontmatter already carries and so adds nothing the companion index does not already cover.
+ * Emit owns the value it writes into a brand-new scaffold and normalizes confirmed storageKey stems
+ * before pushing, without registering or repairing media records (`docs/media-id-spaces.md` §6).
+ *
+ * Evidence sources (0-HTTP):
+ * 1. Companion YAML (`media/<markdownRef>.yaml`), which indexes both record ids and storageKey ULIDs.
+ * 2. Fresh `snapshot_media` (v0.2.9 S1): v0.2.5 excluded snapshots because only `getSnapshotMediaById`
+ *    existed; `findSnapshotMediaByStorageKeyPrefix()` + exact raw first-segment stem matching +
+ *    Cartesian checking against `getSnapshotMediaById` + `isSnapshotStale()` (via `getLatestSnapshotMeta`,
+ *    representing site-wide media freshness) enables zero-guessing resolution without false positives.
  *
  * Moved from `src/sync/new.ts` (v0.2.6 R12) so `push/media_stage.ts` can reuse it through the existing
  * `../media/index.js` edge without adding a Layer 2 sibling import of `sync/new.ts`.
@@ -326,31 +330,96 @@ export function collectLocalMirrorIndex(
 export type FeaturedImageProvenance =
   | { kind: 'unchanged' }
   | {
-      /** The media record id (D1 primary key space) written into the scaffold. */
+      /** The media record id (D1 primary key space) confirmed by local evidence. */
       kind: 'normalized';
       recordId: string;
-      /** The storageKey the inherited ULID came from, when the companion recorded one. */
+      /** The storageKey the inherited ULID came from, when local evidence recorded one. */
+      storageKey?: string;
+      via: 'companion' | 'snapshot';
+    }
+  | {
+      /** Multiple records match or conflict with this ULID; manual selection or --force is required. */
+      kind: 'ambiguous';
+      matchingMediaIds: string[];
+      storageKeyUlid: string;
+    }
+  | {
+      /** Unique snapshot stem match exists, but the latest snapshot is >= 7 days old (stale). */
+      kind: 'stale-snapshot';
+      recordId: string;
       storageKey?: string;
     };
+
+function extractRawFirstDotSegmentUpper(storageKey: string | null | undefined): string {
+  if (!storageKey) return '';
+  const basename = storageKey.replace(/\\/g, '/').split('/').pop() ?? '';
+  return (basename.split('.')[0] ?? '').toUpperCase();
+}
 
 /**
  * Decides whether a bare ULID names a media record id or a storageKey-derived identifier.
  *
- * Local and zero HTTP. The value is rewritten only when a companion confirms the record id; extension guessing,
- * snapshot lookups, and any server-side inference are deliberately excluded.
+ * Local and zero HTTP. Extension guessing and server-side inference are excluded.
  */
 export function resolveFeaturedImageProvenance(
   workspaceRoot: string,
   featuredImage: string,
+  cache?: CacheDatabase,
 ): FeaturedImageProvenance {
   const trimmed = featuredImage.trim();
   // Paths (`../../../media/drafts/hero.png`) and URLs stay untouched so push's upload-resolution path still runs.
   if (!CANONICAL_ULID_REGEX.test(trimmed)) return { kind: 'unchanged' };
   const ulid = trimmed.toUpperCase();
 
-  // `collectLocalMediaMirrorCandidates` indexes each mirror under both its record id and every ULID inside its
-  // storageKey, so a storageKey-derived ULID resolves without guessing an extension.
+  // 1. Companion YAML mirror evidence
   const candidate = collectLocalMediaMirrorCandidates(path.join(workspaceRoot, 'media')).get(ulid);
-  if (!candidate || candidate.mediaId === ulid) return { kind: 'unchanged' };
-  return { kind: 'normalized', recordId: candidate.mediaId, storageKey: candidate.storageKey };
+  if (candidate) {
+    if (candidate.mediaId === ulid) return { kind: 'unchanged' };
+    return {
+      kind: 'normalized',
+      recordId: candidate.mediaId,
+      storageKey: candidate.storageKey,
+      via: 'companion',
+    };
+  }
+
+  // 2. Snapshot media evidence (Cartesian check: direct media_id AND exact raw first-segment stem)
+  if (!cache) return { kind: 'unchanged' };
+  const directRecord = cache.getSnapshotMediaById(ulid);
+  const stemMatches = cache
+    .findSnapshotMediaByStorageKeyPrefix(ulid)
+    .filter((rec) => extractRawFirstDotSegmentUpper(rec.storageKey) === ulid);
+
+  const otherStemMatches = stemMatches.filter((rec) => rec.mediaId !== ulid);
+  if ((directRecord && otherStemMatches.length > 0) || stemMatches.length > 1) {
+    const ids = Array.from(
+      new Set([
+        ...(directRecord ? [directRecord.mediaId] : []),
+        ...stemMatches.map((m) => m.mediaId),
+      ]),
+    );
+    return { kind: 'ambiguous', matchingMediaIds: ids, storageKeyUlid: ulid };
+  }
+
+  if (directRecord) return { kind: 'unchanged' };
+
+  if (stemMatches.length === 1 && stemMatches[0]!.mediaId !== ulid) {
+    const match = stemMatches[0]!;
+    const latestMeta = cache.getLatestSnapshotMeta();
+    if (latestMeta && isSnapshotStale(latestMeta.capturedAt)) {
+      return {
+        kind: 'stale-snapshot',
+        recordId: match.mediaId,
+        storageKey: match.storageKey ?? undefined,
+      };
+    }
+    return {
+      kind: 'normalized',
+      recordId: match.mediaId,
+      storageKey: match.storageKey ?? undefined,
+      via: 'snapshot',
+    };
+  }
+
+  return { kind: 'unchanged' };
 }

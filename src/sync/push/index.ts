@@ -240,6 +240,7 @@ export async function pushArticle(
         skipCompanionCheck: fiResolution?.autoUploaded,
         translationGroup: parsed.frontmatter.translationGroup,
         collection,
+        force: options.force,
       },
     );
     warnings.push(...fiStage.warnings);
@@ -398,6 +399,7 @@ export async function pushArticle(
           skipCompanionCheck: fiResolution?.autoUploaded,
           translationGroup: parsed.frontmatter.translationGroup,
           collection,
+          force: options.force,
         },
       );
       warnings.push(...fiStageUpdate.warnings);
@@ -478,6 +480,7 @@ export async function pushArticle(
                 fiResolution?.autoUploaded,
               translationGroup: parsed.frontmatter.translationGroup,
               collection,
+              force: options.force,
             },
           );
           warnings.push(...fiStageRepush.warnings);

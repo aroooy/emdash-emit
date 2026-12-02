@@ -370,6 +370,7 @@ export interface CreateArticleResult {
     featuredImageSourceId?: string;
     /** The storageKey local evidence recorded for the normalized value, when it did. */
     featuredImageStorageKey?: string;
+    featuredImageNormalizedVia?: 'companion' | 'snapshot';
     publishedAt?: string;
     description?: string;
   };
@@ -539,12 +540,26 @@ export function createArticleScaffold(options: CreateArticleOptions): CreateArti
   // (docs/plans/v0.2.005-external-featured-image-warning.md §2).
   let featuredImageNormalizedFrom: string | undefined;
   let featuredImageStorageKey: string | undefined;
+  let featuredImageNormalizedVia: 'companion' | 'snapshot' | undefined;
   if (translationSource && !options.featuredImage && initialFeaturedImage) {
-    const provenance = resolveFeaturedImageProvenance(options.workspaceRoot, initialFeaturedImage);
+    const provenance = resolveFeaturedImageProvenance(
+      options.workspaceRoot,
+      initialFeaturedImage,
+      options.cache,
+    );
     if (provenance.kind === 'normalized') {
       featuredImageNormalizedFrom = initialFeaturedImage;
       featuredImageStorageKey = provenance.storageKey;
+      featuredImageNormalizedVia = provenance.via;
       initialFeaturedImage = provenance.recordId;
+    } else if (provenance.kind === 'ambiguous') {
+      warnings.push(
+        `Inherited featuredImage ${provenance.storageKeyUlid} from ${translationSource.id} matches multiple media records (${provenance.matchingMediaIds.join(', ')}). Replace it with the intended 26-char D1 media record id before pushing.`,
+      );
+    } else if (provenance.kind === 'stale-snapshot') {
+      warnings.push(
+        `Inherited featuredImage ${initialFeaturedImage} from ${translationSource.id} matches ${provenance.recordId} in a stale local snapshot (>=7 days old), so Emit left it unchanged. Run "emit snapshot" to refresh before pushing.`,
+      );
     }
   }
 
@@ -668,6 +683,7 @@ export function createArticleScaffold(options: CreateArticleOptions): CreateArti
         ? { featuredImageSourceId: translationSource.id }
         : {}),
       ...(featuredImageStorageKey ? { featuredImageStorageKey } : {}),
+      ...(featuredImageNormalizedVia ? { featuredImageNormalizedVia } : {}),
       ...(inheritedPublishedAt ? { publishedAt: inheritedPublishedAt } : {}),
       ...(initialSeo?.description ? { description: initialSeo.description } : {}),
     },

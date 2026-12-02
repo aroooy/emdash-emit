@@ -965,6 +965,38 @@ export class CacheDatabase {
     return row ? this.mapSnapshotMediaRow(row) : null;
   }
 
+  /**
+   * Lists `snapshot_media` rows whose `storage_key` begins with `<PREFIX>.` using `idx_snapshot_media_storage_key`.
+   * Because SQLite `LIKE` is ASCII case-insensitive and matches longer prefixes (e.g. `01ABC...01-append.png`),
+   * callers must verify the exact first dot-separated segment in JS.
+   */
+  public findSnapshotMediaByStorageKeyPrefix(prefix: string): SnapshotMediaRecord[] {
+    const normalized = prefix.trim().toUpperCase();
+    if (!normalized) return [];
+    const rows = this.db
+      .prepare('SELECT * FROM snapshot_media WHERE storage_key LIKE ?')
+      .all(`${normalized}.%`) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapSnapshotMediaRow(r));
+  }
+
+  /** Counts `snapshot_articles` rows per locale for window coverage display (v0.2.9 S5). */
+  public getSnapshotLocaleCounts(collection = 'posts'): Record<string, number> {
+    const rows = this.db
+      .prepare(
+        `SELECT COALESCE(locale, 'ja') AS locale, COUNT(*) AS cnt
+         FROM snapshot_articles
+         WHERE collection = ?
+         GROUP BY COALESCE(locale, 'ja')
+         ORDER BY locale ASC`,
+      )
+      .all(collection) as Array<{ locale: string; cnt: number }>;
+    const counts: Record<string, number> = {};
+    for (const row of rows) {
+      counts[String(row.locale)] = Number(row.cnt);
+    }
+    return counts;
+  }
+
   public listCachedSnapshotMedia(): SnapshotMediaRecord[] {
     const rows = this.db
       .prepare('SELECT * FROM snapshot_media WHERE cached_at IS NOT NULL')

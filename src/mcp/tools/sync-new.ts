@@ -151,6 +151,7 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
                 recordId: res.assigned.featuredImage ?? '',
                 sourceArticleId: res.assigned.featuredImageSourceId,
                 storageKey: res.assigned.featuredImageStorageKey,
+                via: res.assigned.featuredImageNormalizedVia,
               })}`
             : '';
 

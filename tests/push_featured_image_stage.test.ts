@@ -26,7 +26,13 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CacheDatabase } from '../src/db/cache.js';
 import { pushArticle } from '../src/sync/push/index.js';
-import { formatDatePrefix, serializeMarkdown, type Frontmatter } from '../src/utils/frontmatter.js';
+import { remediationFor } from '../src/sync/guards.js';
+import {
+  formatDatePrefix,
+  parseMarkdown,
+  serializeMarkdown,
+  type Frontmatter,
+} from '../src/utils/frontmatter.js';
 
 describe('featuredImage staging notices (v0.2.6 R6/R12)', () => {
   let tempDir: string;
@@ -247,7 +253,9 @@ describe('featuredImage staging notices (v0.2.6 R6/R12)', () => {
     const fiWarnings = res.warnings.filter((w) => w.includes('featuredImage'));
     expect(fiWarnings.length).toBe(1);
     expect(fiWarnings[0]).toContain('nor in the local media snapshot');
-    expect(fiWarnings[0]).toContain('record id and not an R2 storageKey');
+    expect(fiWarnings[0]).toContain('without confirming it exists');
+    expect(fiWarnings[0]).toContain('docs/media-id-spaces.md');
+    expect(fiWarnings[0]).not.toContain('EmDash resolves it');
     // Never suggest that the user could get Emit to create the record
     expect(fiWarnings[0]).not.toContain('media_upload');
     expect(res.notices).toBeUndefined();
@@ -374,6 +382,240 @@ describe('featuredImage staging notices (v0.2.6 R6/R12)', () => {
 
     expect(res.success).toBe(true);
     expect(res.warnings.filter((w) => w.includes('featuredImage'))).toHaveLength(1);
+    expect(res.notices).toBeUndefined();
+  });
+
+  it('normalizes a storageKey-derived ULID via fresh snapshot exact stem match when unmirrored (v0.2.9 S1)', async () => {
+    const stemUlid = '01M6TNSTMAABBCCDDEEFFGGH01';
+    const realRecordId = '01M6TNRCRDAABBCCDDEEFFGG01';
+    cache.upsertSnapshotMediaBatch({
+      records: [
+        {
+          mediaId: realRecordId,
+          storageKey: `${stemUlid}.png`,
+          filename: 'hero.png',
+          capturedAt: Date.now(),
+        },
+      ],
+    });
+    cache.saveSnapshotMeta({
+      collection: 'posts',
+      capturedAt: Date.now(),
+      articleCount: 1,
+      mediaCount: 1,
+      taxonomyFetchedCount: 0,
+      taxonomyReusedCount: 0,
+      articleSingleGetCount: 0,
+      durationMs: 1,
+    });
+    seedTrackedArticle();
+    const relPath = writeArticle(stemUlid);
+    const mock = pushMock();
+
+    const res = await pushArticle(relPath, {
+      ...options,
+      workspaceRoot: tempDir,
+      cache,
+      fetchFn: mock.fetchFn as unknown as typeof fetch,
+    });
+
+    expect(res.success).toBe(true);
+    const data = (mock.getPayload() as Record<string, Record<string, unknown>>).data;
+    expect((data.featured_image as Record<string, unknown>).id).toBe(realRecordId);
+    expect(res.notices?.some((n) => n.includes('local media snapshot exact match'))).toBe(true);
+    const disk = parseMarkdown(fs.readFileSync(path.join(tempDir, relPath), 'utf8'));
+    expect(disk.frontmatter.featuredImage).toBe(realRecordId);
+  });
+
+  it('does not match prefix-colliding storageKeys like <ULID>-append.png (v0.2.9 S1)', async () => {
+    const stemUlid = '01M6TNSTMAABBCCDDEEFFGGH02';
+    const otherRecordId = '01M6TNRCRDAABBCCDDEEFFGG02';
+    cache.upsertSnapshotMediaBatch({
+      records: [
+        {
+          mediaId: otherRecordId,
+          storageKey: `${stemUlid}-append.png`,
+          filename: 'append.png',
+          capturedAt: Date.now(),
+        },
+      ],
+    });
+    cache.saveSnapshotMeta({
+      collection: 'posts',
+      capturedAt: Date.now(),
+      articleCount: 1,
+      mediaCount: 1,
+      taxonomyFetchedCount: 0,
+      taxonomyReusedCount: 0,
+      articleSingleGetCount: 0,
+      durationMs: 1,
+    });
+    seedTrackedArticle();
+    const relPath = writeArticle(stemUlid);
+    const mock = pushMock();
+
+    const res = await pushArticle(relPath, {
+      ...options,
+      workspaceRoot: tempDir,
+      cache,
+      fetchFn: mock.fetchFn as unknown as typeof fetch,
+    });
+    const data = (mock.getPayload() as Record<string, Record<string, unknown>>).data;
+    expect((data.featured_image as Record<string, unknown>).id).toBe(stemUlid);
+    expect(res.notices).toBeUndefined();
+  });
+
+  it('blocks with FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE (409) when media_id and another storageKey stem both match, unless force: true (v0.2.9 S2)', async () => {
+    const collidingUlid = '01M6TNAMBAABBCCDDEEFFGGH03';
+    const secondRecordId = '01M6TNAM2AABBCCDDEEFFGGH03';
+    cache.upsertSnapshotMediaBatch({
+      records: [
+        {
+          mediaId: collidingUlid,
+          storageKey: '01M6TNUNRAABBCCDDEEFFGGH99.png',
+          filename: 'a.png',
+          capturedAt: Date.now(),
+        },
+        {
+          mediaId: secondRecordId,
+          storageKey: `${collidingUlid}.jpg`,
+          filename: 'b.jpg',
+          capturedAt: Date.now(),
+        },
+      ],
+    });
+    cache.saveSnapshotMeta({
+      collection: 'posts',
+      capturedAt: Date.now(),
+      articleCount: 1,
+      mediaCount: 2,
+      taxonomyFetchedCount: 0,
+      taxonomyReusedCount: 0,
+      articleSingleGetCount: 0,
+      durationMs: 1,
+    });
+    seedTrackedArticle();
+    const relPath = writeArticle(collidingUlid);
+    const mock = pushMock();
+
+    await expect(
+      pushArticle(relPath, {
+        ...options,
+        workspaceRoot: tempDir,
+        cache,
+        fetchFn: mock.fetchFn as unknown as typeof fetch,
+      }),
+    ).rejects.toMatchObject({
+      code: 'FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE',
+      status: 409,
+    });
+
+    const rem = remediationFor('FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE');
+    expect(rem).toBeTruthy();
+    expect(rem).toContain('--force');
+
+    const forced = await pushArticle(relPath, {
+      ...options,
+      force: true,
+      workspaceRoot: tempDir,
+      cache,
+      fetchFn: mock.fetchFn as unknown as typeof fetch,
+    });
+    expect(forced.success).toBe(true);
+    expect(
+      forced.warnings.some((w) => w.includes('FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE')),
+    ).toBe(true);
+  });
+
+  it('does not auto-normalize when snapshot is stale (>= 7 days) and warns instead (v0.2.9 S1)', async () => {
+    const stemUlid = '01M6TNSTLAABBCCDDEEFFGGH04';
+    const realRecordId = '01M6TNRCRDAABBCCDDEEFFGG04';
+    const eightDaysAgo = Date.now() - 8 * 86_400_000;
+    cache.upsertSnapshotMediaBatch({
+      records: [
+        {
+          mediaId: realRecordId,
+          storageKey: `${stemUlid}.png`,
+          filename: 'stale.png',
+          capturedAt: eightDaysAgo,
+        },
+      ],
+    });
+    cache.saveSnapshotMeta({
+      collection: 'posts',
+      capturedAt: eightDaysAgo,
+      articleCount: 1,
+      mediaCount: 1,
+      taxonomyFetchedCount: 0,
+      taxonomyReusedCount: 0,
+      articleSingleGetCount: 0,
+      durationMs: 1,
+    });
+    seedTrackedArticle();
+    const relPath = writeArticle(stemUlid);
+    const mock = pushMock();
+
+    const res = await pushArticle(relPath, {
+      ...options,
+      workspaceRoot: tempDir,
+      cache,
+      fetchFn: mock.fetchFn as unknown as typeof fetch,
+    });
+    const data = (mock.getPayload() as Record<string, Record<string, unknown>>).data;
+    expect((data.featured_image as Record<string, unknown>).id).toBe(stemUlid);
+    expect(res.warnings.some((w) => w.includes('stale local snapshot'))).toBe(true);
+  });
+
+  it('preserves existing external-provider remote featured_image in Step 1 without normalizing (v0.2.9 S1)', async () => {
+    const stemUlid = '01M6TNEXTAABBCCDDEEFFGGH05';
+    const realRecordId = '01M6TNRCRDAABBCCDDEEFFGG05';
+    const externalObj = {
+      provider: 'external',
+      id: '',
+      src: `/_emdash/api/media/file/${stemUlid}.png`,
+    };
+    cache.upsertSnapshotMediaBatch({
+      records: [
+        {
+          mediaId: realRecordId,
+          storageKey: `${stemUlid}.png`,
+          filename: 'ext.png',
+          capturedAt: Date.now(),
+        },
+      ],
+    });
+    cache.saveSnapshotMeta({
+      collection: 'posts',
+      capturedAt: Date.now(),
+      articleCount: 1,
+      mediaCount: 1,
+      taxonomyFetchedCount: 0,
+      taxonomyReusedCount: 0,
+      articleSingleGetCount: 0,
+      durationMs: 1,
+    });
+    seedTrackedArticle();
+    cache.saveEntry({
+      id: articleId,
+      collection: 'posts',
+      slug: 'test-post',
+      status: 'draft',
+      title: 'Test Post',
+      rev: 'rev_v1',
+      rawJson: JSON.stringify({ item: { id: articleId, data: { featured_image: externalObj } } }),
+      updatedAt: 1700000000,
+    });
+    const relPath = writeArticle(stemUlid);
+    const mock = pushMock();
+
+    const res = await pushArticle(relPath, {
+      ...options,
+      workspaceRoot: tempDir,
+      cache,
+      fetchFn: mock.fetchFn as unknown as typeof fetch,
+    });
+    const data = (mock.getPayload() as Record<string, Record<string, unknown>>).data;
+    expect(data.featured_image).toEqual(externalObj);
     expect(res.notices).toBeUndefined();
   });
 });

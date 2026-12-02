@@ -152,4 +152,60 @@ describe('translation scaffold featuredImage normalization (v0.2.5)', () => {
     expect(res2.assigned.featuredImage).toBe(STORAGE_ULID);
     expect(res2.assigned.featuredImageNormalizedFrom).toBeUndefined();
   });
+
+  it('10. normalizes inherited storageKey ULID via fresh snapshot_media exact stem match (v0.2.9 S1)', () => {
+    cache.upsertSnapshotMediaBatch({
+      records: [
+        {
+          mediaId: RECORD_ID,
+          storageKey: `${STORAGE_ULID}.png`,
+          filename: 'hero.png',
+          capturedAt: Date.now(),
+        },
+      ],
+    });
+    cache.saveSnapshotMeta({
+      collection: 'posts',
+      capturedAt: Date.now(),
+      articleCount: 1,
+      mediaCount: 1,
+      taxonomyFetchedCount: 0,
+      taxonomyReusedCount: 0,
+      articleSingleGetCount: 0,
+      durationMs: 1,
+    });
+
+    const res = translate(makeSource(STORAGE_ULID));
+    expect(res.assigned.featuredImage).toBe(RECORD_ID);
+    expect(res.assigned.featuredImageNormalizedFrom).toBe(STORAGE_ULID);
+    expect(res.assigned.featuredImageNormalizedVia).toBe('snapshot');
+    expect(diskFeaturedImage(res.fullPath)).toBe(RECORD_ID);
+  });
+
+  it('11. warns on ambiguous or stale snapshot during translation scaffold without rewriting (v0.2.9 S2)', () => {
+    const eightDaysAgo = Date.now() - 8 * 86_400_000;
+    cache.upsertSnapshotMediaBatch({
+      records: [
+        {
+          mediaId: RECORD_ID,
+          storageKey: `${STORAGE_ULID}.png`,
+          filename: 'stale.png',
+          capturedAt: eightDaysAgo,
+        },
+      ],
+    });
+    cache.saveSnapshotMeta({
+      collection: 'posts',
+      capturedAt: eightDaysAgo,
+      articleCount: 1,
+      mediaCount: 1,
+      taxonomyFetchedCount: 0,
+      taxonomyReusedCount: 0,
+      articleSingleGetCount: 0,
+      durationMs: 1,
+    });
+    const staleRes = translate(makeSource(STORAGE_ULID), { slug: 'stale-trans' });
+    expect(staleRes.assigned.featuredImage).toBe(STORAGE_ULID);
+    expect(staleRes.warnings.some((w) => w.includes('stale local snapshot'))).toBe(true);
+  });
 });

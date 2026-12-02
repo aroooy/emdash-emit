@@ -45,6 +45,8 @@ export interface FeaturedImageResolveOptions {
   translationGroup?: string;
   /** Collection name scoping `cache.listEntries()` for D3 (default: `'posts'`). */
   collection?: string;
+  /** When true, bypasses FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE protection (v0.2.9 S2). */
+  force?: boolean;
 }
 
 /**
@@ -163,28 +165,9 @@ export function preserveOrResolveFeaturedImage(
     return { warnings, notices };
   }
 
-  // v0.2.6 R12: a storageKey-derived ULID written directly into frontmatter is normalized to the media
-  // record id ONLY when the local mirror companion confirms it (never from the snapshot, never guessed).
-  let normalizedFeaturedImage: string | undefined;
-  if (workspaceRoot) {
-    const provenance = resolveFeaturedImageProvenance(workspaceRoot, featuredImage);
-    if (provenance.kind === 'normalized') {
-      notices.push(
-        `Normalized featuredImage: storageKey-derived ULID ${featuredImage.trim().toUpperCase()} resolved to media record id ${provenance.recordId}${provenance.storageKey ? ` (storageKey ${provenance.storageKey})` : ''} via local media mirror companion.`,
-      );
-      normalizedFeaturedImage = provenance.recordId;
-    }
-  }
-
-  // Canonicalize once: uppercase Crockford base32. extractMediaUlid() also folds a media
-  // URL-shaped value back to its ULID so cached-remote comparison still succeeds.
-  const targetUlid = (
-    normalizedFeaturedImage ??
-    extractMediaUlid(featuredImage) ??
-    featuredImage.trim()
-  ).toUpperCase();
-
-  // 1. Resend the exact remote object when it already points at this media ULID.
+  // 1. Resend the exact remote object when it already points at this media ULID (run BEFORE
+  //    provenance normalization so already-working external-provider articles are left untouched).
+  const initialTargetUlid = (extractMediaUlid(featuredImage) ?? featuredImage.trim()).toUpperCase();
   if (cache) {
     try {
       const cachedEntry = cache.getEntry(id);
@@ -193,13 +176,9 @@ export function preserveOrResolveFeaturedImage(
         const item = (raw.item || raw) as Record<string, unknown>;
         const itemData = (item.data || {}) as Record<string, unknown>;
         const remoteFi = itemData.featured_image;
-        if (remoteFi && extractMediaUlid(remoteFi) === targetUlid) {
+        if (remoteFi && extractMediaUlid(remoteFi) === initialTargetUlid) {
           payload.data.featured_image = remoteFi;
-          return {
-            warnings,
-            notices,
-            ...(normalizedFeaturedImage ? { normalizedFeaturedImage } : {}),
-          };
+          return { warnings, notices };
         }
       }
     } catch (err: unknown) {
@@ -209,6 +188,50 @@ export function preserveOrResolveFeaturedImage(
       );
     }
   }
+
+  // v0.2.6 R12 & v0.2.9 S1/S2: normalize a storageKey-derived ULID when a local mirror companion
+  // or fresh snapshot_media exact stem match confirms a unique record id; block ambiguous matches
+  // unless --force is passed.
+  let normalizedFeaturedImage: string | undefined;
+  if (workspaceRoot) {
+    const provenance = resolveFeaturedImageProvenance(workspaceRoot, featuredImage, cache);
+    if (provenance.kind === 'normalized') {
+      const viaLabel =
+        provenance.via === 'snapshot'
+          ? 'local media snapshot exact match'
+          : 'local media mirror companion';
+      notices.push(
+        `Normalized featuredImage: storageKey-derived ULID ${featuredImage.trim().toUpperCase()} resolved to media record id ${provenance.recordId}${provenance.storageKey ? ` (storageKey ${provenance.storageKey})` : ''} via ${viaLabel}.`,
+      );
+      normalizedFeaturedImage = provenance.recordId;
+    } else if (provenance.kind === 'ambiguous') {
+      if (!options?.force) {
+        throw new ApiError({
+          status: 409,
+          code: 'FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE',
+          endpoint: `/_emdash/api/content/${options?.collection ?? 'posts'}/${id}`,
+          message: `featuredImage ${provenance.storageKeyUlid} matches multiple media records (${provenance.matchingMediaIds.join(', ')}). Emit cannot uniquely determine the intended D1 media record id.`,
+          suggestion:
+            'Replace featuredImage with the exact 26-char D1 media record id, or pass --force (force: true) to send it as-is (warning: may resolve to the wrong hero image).',
+        });
+      }
+      warnings.push(
+        `Bypassed FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE (--force): featuredImage ${provenance.storageKeyUlid} matched multiple media records (${provenance.matchingMediaIds.join(', ')}) and was sent as-is.`,
+      );
+    } else if (provenance.kind === 'stale-snapshot') {
+      warnings.push(
+        `featuredImage ${initialTargetUlid} matches ${provenance.recordId} in a stale local snapshot (>=7 days old), so Emit did not auto-normalize it. Run "emit snapshot" to refresh, or replace with ${provenance.recordId} manually.`,
+      );
+    }
+  }
+
+  // Canonicalize once: uppercase Crockford base32. extractMediaUlid() also folds a media
+  // URL-shaped value back to its ULID.
+  const targetUlid = (
+    normalizedFeaturedImage ??
+    extractMediaUlid(featuredImage) ??
+    featuredImage.trim()
+  ).toUpperCase();
 
   // 2. Cross-check the reference against the workspace media mirror (verification only).
   //    A missing entry here is NOT a payload problem - { id: <ULID> } is a valid request that
@@ -279,7 +302,7 @@ export function preserveOrResolveFeaturedImage(
             );
           } else {
             warnings.push(
-              `featuredImage ${targetUlid} was not found in the mirrored media under media/ nor in the local media snapshot, so Emit could not confirm this media ID exists. The ID is sent as-is and EmDash resolves it, but if the ID is wrong the hero image will be missing. Double-check it is a media record id and not an R2 storageKey (docs/media-id-spaces.md); run "emit pull-media" to mirror remote media locally.`,
+              `featuredImage ${targetUlid} was not found in the mirrored media under media/ nor in the local media snapshot. Emit sends it as a media record id without confirming it exists — if the value is actually an R2 storageKey or wrong ID, the hero image will 404 (see docs/media-id-spaces.md). Run "emit pull-media" to mirror remote media locally.`,
             );
           }
         }

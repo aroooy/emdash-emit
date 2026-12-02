@@ -46,6 +46,8 @@ export interface FeaturedImageNormalizedNoticeOptions {
   sourceArticleId: string;
   /** The storageKey local evidence recorded, when it did. */
   storageKey?: string;
+  /** Evidence source that confirmed the record id (v0.2.9 S1). */
+  via?: 'companion' | 'snapshot';
 }
 
 /**
@@ -61,12 +63,14 @@ export function formatFeaturedImageNormalizedNotice(
   options: FeaturedImageNormalizedNoticeOptions,
 ): string {
   const storageNote = options.storageKey ? ` (storageKey ${options.storageKey})` : '';
+  const evidenceLabel =
+    options.via === 'snapshot' ? 'local media snapshot exact match' : 'local media companion YAML';
   return (
     `ℹ️ [FEATURED_IMAGE_NORMALIZED] The featuredImage inherited from source article ` +
     `${options.sourceArticleId} was ${options.normalizedFrom}, which matches the storageKey of a local media ` +
     `mirror${storageNote} whose record id is ${options.recordId}. Emit wrote the record id into the new draft so ` +
-    `"emit push" references a record id rather than a storageKey. Evidence: local media companion ` +
-    `YAML only. Nothing was sent to EmDash and no server data was changed.`
+    `"emit push" references a record id rather than a storageKey. Evidence: ${evidenceLabel}. ` +
+    `Nothing was sent to EmDash and no server data was changed.`
   );
 }
 

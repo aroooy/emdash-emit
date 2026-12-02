@@ -125,6 +125,7 @@ export function registerNewCommand(program: Command, resolveContext: CliContextR
               recordId: res.assigned.featuredImage ?? '',
               sourceArticleId: res.assigned.featuredImageSourceId,
               storageKey: res.assigned.featuredImageStorageKey,
+              via: res.assigned.featuredImageNormalizedVia,
             })}`,
           );
         }
