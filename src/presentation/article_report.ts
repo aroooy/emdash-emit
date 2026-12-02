@@ -524,3 +524,30 @@ export function formatTranslationSlugMismatchNotice(mismatch: TranslationSlugMis
     'Creating the article via sync_new/emit new without an explicit slug inherits it from the source.'
   );
 }
+
+/**
+ * Outcome of a single article push (v0.2.8 P1), shared between single-article presenters and batch
+ * summaries so both classify `stagedRevision` vs `published` vs `draft` identically.
+ */
+export type PushOutcome = 'stagedRevision' | 'published' | 'draft';
+
+export function classifyPushOutcome(
+  res: { hasDraftRevision?: boolean },
+  diskStatus?: string,
+): PushOutcome {
+  if (res.hasDraftRevision) return 'stagedRevision';
+  if (diskStatus === 'published') return 'published';
+  return 'draft';
+}
+
+export function formatPushOutcomeLine(outcome: PushOutcome, options?: { prefix?: string }): string {
+  const prefix = options?.prefix ?? '';
+  switch (outcome) {
+    case 'stagedRevision':
+      return `${prefix}Outcome: stagedRevision — staged as remote draft revision (live article unchanged; re-push with allowPublish=true / --allow-publish to publish live).`;
+    case 'published':
+      return `${prefix}Outcome: published — published live.`;
+    case 'draft':
+      return `${prefix}Outcome: draft — synced as draft.`;
+  }
+}

@@ -29,9 +29,13 @@ import { pushAll } from '../../sync/orchestrator.js';
 import { promoteAllDraftTerms } from '../../sync/taxonomies.js';
 import { getWorkspaceStatus } from '../../sync/status.js';
 import {
+  classifyPushOutcome,
   findTranslationGroupSlugMismatch,
+  formatPushOutcomeLine,
   formatTranslationSlugMismatchNotice,
 } from '../../presentation/article_report.js';
+import { resolveArticleTarget } from '../../sync/diff.js';
+import { isCanonicalUlid } from '../../utils/ulid.js';
 import { resolveNoTaxonomyAuditOption } from '../../utils/config.js';
 import { formatToolSuccess, formatToolTextWithMeta, withResolvedContext } from '../tool-errors.js';
 
@@ -87,7 +91,7 @@ function buildPushBatchSummary(
     }
     pushed += 1;
     const disk = items.find((it) => it.id === r.id);
-    if (disk?.status === 'published' && !r.hasDraftRevision) published += 1;
+    if (classifyPushOutcome(r, disk?.status) === 'published') published += 1;
     else stagedAsDraft += 1;
     for (const n of r.notices ?? []) notices.push(`${r.filePath}: ${n}`);
     const mismatch = findTranslationGroupSlugMismatch(items, r.id);
@@ -137,7 +141,19 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
         .string()
         .optional()
         .describe(
-          'Target markdown file path relative to workspace root (e.g. "posts/ja/draft/20261103_01...-my-article.md"). Required unless termsOnly=true.',
+          'Target markdown file path relative to workspace root (e.g. "posts/ja/draft/20261103_01...-my-article.md") or a 26-char article ULID. Required unless id, filePaths, termsOnly=true, or pushPending=true.',
+        ),
+      id: z
+        .string()
+        .optional()
+        .describe(
+          'Target 26-char article ULID (alternative to filePath — avoids long Unicode filename truncation).',
+        ),
+      filePaths: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'Push an explicit list of relative file paths and/or 26-char article ULIDs in one batch (summary-first response; no glob/exclusion patterns).',
         ),
       termsOnly: z
         .boolean()
@@ -213,6 +229,24 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
           if (args.pushPending) {
             throw new Error('Cannot specify both pushPending=true and termsOnly=true.');
           }
+        }
+        if (args.pushPending && args.filePath) {
+          throw new Error('Cannot specify both filePath and pushPending=true.');
+        }
+        const modeCount = [
+          Boolean(args.termsOnly),
+          Boolean(args.pushPending),
+          Boolean(args.filePath),
+          Boolean(args.id),
+          args.filePaths !== undefined,
+        ].filter(Boolean).length;
+        if (modeCount > 1) {
+          throw new Error(
+            'Specify only one of filePath, id, filePaths, pushPending=true, or termsOnly=true.',
+          );
+        }
+
+        if (args.termsOnly) {
           const promoted = await promoteAllDraftTerms({
             workspaceRoot: ctx.root,
             origin,
@@ -237,9 +271,6 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
         // candidate discovery as `emit push --all`; MCP and CLI symmetry comes for free because no
         // candidate arguments are invented here. Per-article locks stay inside pushArticle.
         if (args.pushPending) {
-          if (args.filePath) {
-            throw new Error('Cannot specify both filePath and pushPending=true.');
-          }
           const batch = await pushAll({
             workspaceRoot: ctx.root,
             cache: ctx.cache,
@@ -259,11 +290,83 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
           );
         }
 
-        if (!args.filePath) {
-          throw new Error('filePath is required unless termsOnly=true or pushPending=true.');
+        const resolveTargetOrThrow = (targetInput: { filePath?: string; id?: string }): string => {
+          const rawPath = targetInput.filePath?.trim();
+          const isUlidTarget =
+            Boolean(targetInput.id) || (rawPath ? isCanonicalUlid(rawPath) : false);
+          if (!isUlidTarget && targetInput.filePath) {
+            return targetInput.filePath;
+          }
+          const resolved = resolveArticleTarget({
+            workspaceRoot: ctx.root,
+            cache: ctx.cache,
+            collection: ctx.config.defaultCollection,
+            filePath: targetInput.filePath,
+            id: targetInput.id,
+          });
+          if (!resolved.filePath) {
+            const label = targetInput.id ?? targetInput.filePath ?? '';
+            throw new Error(
+              `Could not resolve article "${label}" to a local file. Run sync_status with "search" to locate it.`,
+            );
+          }
+          return resolved.filePath;
+        };
+
+        // v0.2.8 P4: selective batch push over an explicit list of paths/ULIDs. Resolve every
+        // target before pushing any article so a bad reference fails before side effects.
+        if (args.filePaths !== undefined) {
+          if (args.filePaths.length === 0) {
+            throw new Error('filePaths must contain at least one file path or article ULID.');
+          }
+          const resolvedPaths = [
+            ...new Set(args.filePaths.map((p) => resolveTargetOrThrow({ filePath: p }))),
+          ];
+          const results: PushAllResult['results'] = [];
+          for (const relPath of resolvedPaths) {
+            results.push(
+              await pushArticle(relPath, {
+                workspaceRoot: ctx.root,
+                cache: ctx.cache,
+                origin,
+                token: ctx.auth.token,
+                refreshToken: ctx.auth.refreshToken,
+                allowPublish: args.allowPublish,
+                allowModifiedOpaqueBlocks: args.allowModifiedOpaqueBlocks,
+                resolveTaxonomy: args.resolveTaxonomy,
+                allowWipeTaxonomies: args.allowWipeTaxonomies,
+                allowUnappliedTaxonomies: args.allowUnappliedTaxonomies,
+                noTaxonomyAudit,
+                revive: args.revive,
+                force: args.force,
+                localMediaRefs:
+                  args.localMediaRefs === undefined
+                    ? ctx.config.localMediaRefs
+                    : args.localMediaRefs,
+              }),
+            );
+          }
+          const batch: PushAllResult = {
+            total: resolvedPaths.length,
+            pushed: results.filter((r) => r.success && !r.conflict).length,
+            skipped: 0,
+            invalid: 0,
+            results,
+          };
+          return formatToolSuccess(
+            buildPushBatchSummary(batch, ctx.root, ctx.cache, ctx.config.defaultCollection),
+            ctx.meta,
+          );
         }
 
-        const res = await pushArticle(args.filePath, {
+        if (!args.filePath && !args.id) {
+          throw new Error(
+            'filePath (or id) is required unless filePaths, termsOnly=true, or pushPending=true.',
+          );
+        }
+
+        const resolvedFilePath = resolveTargetOrThrow({ filePath: args.filePath, id: args.id });
+        const res = await pushArticle(resolvedFilePath, {
           workspaceRoot: ctx.root,
           cache: ctx.cache,
           origin,
@@ -338,12 +441,18 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
           }
         }
 
-        // v0.2.6 R9: a same-translation-group slug mismatch is surfaced as an info line (0-HTTP,
-        // local evidence only) — never a warning, guard, or block.
-        const mismatch = findTranslationGroupSlugMismatch(
-          getWorkspaceStatus(ctx.root, ctx.cache, ctx.config.defaultCollection).items,
-          res.id,
-        );
+        // v0.2.6 R9 & v0.2.8 P1: single status scan serves both outcome classification and
+        // translation-group slug mismatch info.
+        const statusItems = getWorkspaceStatus(
+          ctx.root,
+          ctx.cache,
+          ctx.config.defaultCollection,
+        ).items;
+        const diskStatus = statusItems.find((it) => it.id === res.id)?.status;
+        const outcomeLine = formatPushOutcomeLine(classifyPushOutcome(res, diskStatus), {
+          prefix: 'ℹ️ ',
+        });
+        const mismatch = findTranslationGroupSlugMismatch(statusItems, res.id);
         const noticeLines = [
           ...(res.notices ?? []),
           ...(mismatch ? [formatTranslationSlugMismatchNotice(mismatch)] : []),
@@ -359,6 +468,7 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
         return formatToolTextWithMeta(
           [
             `✅ Successfully pushed '${res.id}' to remote (${res.filePath}, rev: ${res.rev}).`,
+            outcomeLine,
             ...(res.adminUrl ? [`🛠️ Admin: ${res.adminUrl}`] : []),
             ...transitionLines,
             ...taxonomyLines,

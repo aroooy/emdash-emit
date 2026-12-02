@@ -28,9 +28,13 @@ import { getWorkspaceStatus, selectPushCandidates } from '../../sync/status.js';
 import { loadLocalTaxonomyTerms, promoteAllDraftTerms } from '../../sync/taxonomies.js';
 import { resolveNoTaxonomyAuditOption } from '../../utils/config.js';
 import {
+  classifyPushOutcome,
   findTranslationGroupSlugMismatch,
+  formatPushOutcomeLine,
   formatTranslationSlugMismatchNotice,
 } from '../../presentation/article_report.js';
+import { resolveArticleTarget } from '../../sync/diff.js';
+import { isCanonicalUlid } from '../../utils/ulid.js';
 import { resolveAndPersistLocalMediaRefs, type CliContextResolver } from '../context.js';
 import { reportActionFailure } from '../report-failure.js';
 
@@ -300,6 +304,19 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
           }
 
           targetFile = singleTarget;
+        } else if (isCanonicalUlid(targetFile.trim())) {
+          const resolved = resolveArticleTarget({
+            workspaceRoot: ctx.root,
+            cache: ctx.cache,
+            collection: ctx.config.defaultCollection,
+            filePath: targetFile,
+          });
+          if (!resolved.filePath) {
+            throw new Error(
+              `Could not resolve article "${targetFile}" to a local file. Run "emit status --search ${targetFile}" to locate it.`,
+            );
+          }
+          targetFile = resolved.filePath;
         }
 
         console.log(`Pushing ${targetFile}...`);
@@ -353,11 +370,17 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
           }
         } else {
           console.log(`✅ Successfully pushed ${res.id} -> ${res.filePath} (rev: ${res.rev})`);
-          // v0.2.6 R9: translation-group slug mismatch surfaces as info, never a warning.
-          const mismatch = findTranslationGroupSlugMismatch(
-            getWorkspaceStatus(ctx.root, ctx.cache, ctx.config.defaultCollection).items,
-            res.id,
+          const statusItems = getWorkspaceStatus(
+            ctx.root,
+            ctx.cache,
+            ctx.config.defaultCollection,
+          ).items;
+          const diskStatus = statusItems.find((it) => it.id === res.id)?.status;
+          console.log(
+            formatPushOutcomeLine(classifyPushOutcome(res, diskStatus), { prefix: '   ℹ️ ' }),
           );
+          // v0.2.6 R9: translation-group slug mismatch surfaces as info, never a warning.
+          const mismatch = findTranslationGroupSlugMismatch(statusItems, res.id);
           printPushArticleDetails(
             res,
             '\n⚠️',

@@ -1855,6 +1855,25 @@ describe('Emit CLI (Commander)', () => {
         ]);
         expect(logLines.join('\n')).toContain(`Pushed ${id1}`);
         expect(errLines).toHaveLength(0);
+
+        // Unresolved bare ULID on `emit push <ulid>` routes through reportActionFailure (v0.2.8 P2).
+        const originalExit = process.exit;
+        const EXIT_SENTINEL = Symbol('emit-push-ulid-exit');
+        let exitCode: number | undefined;
+        process.exit = ((code?: number) => {
+          exitCode = code ?? 0;
+          throw EXIT_SENTINEL;
+        }) as typeof process.exit;
+        try {
+          await program.parseAsync(['node', 'emit', 'push', '01HZZZZZZZZZZZZZZZZZZZZZ99']);
+        } catch (err) {
+          if (err !== EXIT_SENTINEL) throw err;
+        } finally {
+          process.exit = originalExit;
+        }
+        expect(exitCode).toBe(1);
+        expect(errLines.join('\n')).toContain('❌ Error: Could not resolve article');
+        expect(errLines.join('\n')).not.toContain('    at ');
       } finally {
         globalThis.fetch = origFetch;
         if (origToken !== undefined) process.env.EMDASH_TOKEN = origToken;

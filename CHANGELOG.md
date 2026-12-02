@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.8] - 2026-12-02
+
+### Added
+
+- **Single `emit push` / `sync_push` outcome line (P1)**: added `classifyPushOutcome()` and `formatPushOutcomeLine()` in `src/presentation/article_report.ts` (shared with `buildPushBatchSummary()`) so single pushes explicitly report `stagedRevision` vs `published` vs `draft` right after the push confirmation.
+- **ULID targeting for `emit push`, `sync_push`, and `sync_diff` (P2)**: `resolveArticleTarget()` (`src/sync/diff.ts`) now resolves bare Crockford 26-char ULIDs passed as `filePath` (with `findLocalFilesByUlid` fallback for untracked drafts; non-Crockford 26-char legacy names stay on the filename path). `sync_push` also accepts `id?: string`.
+- **Selective batch `sync_push({ filePaths })` (P4)**: push an explicit list of relative paths and/or 26-char ULIDs in one summary-first batch call (with 5-way mode exclusion, duplicate target deduplication, and fail-fast target resolution before pushing).
+
+### Changed
+
+- **Disk normalization notice on `push` (P3)**: `commitPostPush()` adds a `Local file normalized on disk` notice when a same-path `update` rewrites the file (`serializedContent !== rawContent`).
+
 ## [0.2.7] - 2026-12-02
 
 ### Added

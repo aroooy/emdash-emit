@@ -189,7 +189,7 @@ export async function commitPostPush(params: CommitPostPushParams): Promise<Push
     options,
     fetchFn,
     warnings,
-    notices,
+    notices: rawNotices,
     syncState,
     baseSnapshot,
     createdItemCreatedAt,
@@ -312,6 +312,8 @@ export async function commitPostPush(params: CommitPostPushParams): Promise<Push
       })
     : serializedCanonical;
 
+  const notices = rawNotices ? [...rawNotices] : [];
+
   // File write & cleanup
   if (mode === 'create') {
     fs.mkdirSync(path.dirname(newFullPath), { recursive: true });
@@ -341,6 +343,9 @@ export async function commitPostPush(params: CommitPostPushParams): Promise<Push
       }
     } else {
       fs.writeFileSync(fullPath, serializedContent, 'utf8');
+      if (serializedContent !== rawContent) {
+        notices.push('Local file normalized on disk (frontmatter/taxonomies/media refs synced).');
+      }
     }
   }
 
@@ -431,6 +436,6 @@ export async function commitPostPush(params: CommitPostPushParams): Promise<Push
     hasDraftRevision: hasDraft,
     adminUrl: articleAdminEndpoint(options.origin, collection, actualId),
     warnings,
-    ...(notices && notices.length > 0 ? { notices } : {}),
+    ...(notices.length > 0 ? { notices } : {}),
   };
 }

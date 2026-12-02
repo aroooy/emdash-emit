@@ -148,6 +148,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
 
         const { id: targetId } = resolveArticleTarget({
           workspaceRoot: ctx.root,
+          collection,
           filePath: args.filePath,
           id: args.id,
         });

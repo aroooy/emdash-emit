@@ -26,8 +26,9 @@ import { diffPatch } from 'node-diff3';
 import type { CacheDatabase } from '../db/cache.js';
 import { retrackLocalHashOnly } from '../db/baseline.js';
 import { extractUlidFromFilename } from '../utils/naming.js';
+import { isCanonicalUlid } from '../utils/ulid.js';
 import { parseMarkdownLenient } from '../utils/frontmatter.js';
-import { calculateHash } from './workspace/index.js';
+import { calculateHash, findLocalFilesByUlid } from './workspace/index.js';
 import { reconstructBaseline } from './baseline-reconstruction.js';
 import { formatRevForDisplay } from '../client/api.js';
 
@@ -41,6 +42,7 @@ export interface DiffResult {
 export interface ResolveArticleTargetOptions {
   workspaceRoot: string;
   cache?: CacheDatabase;
+  collection?: string;
   filePath?: string;
   id?: string;
 }
@@ -52,11 +54,18 @@ export interface ResolvedArticleTarget {
 
 /**
  * Resolves a paired article ULID and workspace-relative file path from either `filePath` or `id`.
- * Shared across CLI (`emit diff`) and MCP (`sync_diff`, `sync_pull`).
+ * Shared across CLI (`emit diff`, `emit push`) and MCP (`sync_diff`, `sync_push`, `sync_pull`).
  */
 export function resolveArticleTarget(options: ResolveArticleTargetOptions): ResolvedArticleTarget {
-  let targetId = options.id;
+  let targetId = options.id?.trim() ? options.id.trim().toUpperCase() : undefined;
   let targetFile = options.filePath;
+
+  if (!targetId && targetFile && isCanonicalUlid(targetFile.trim())) {
+    // A bare Crockford ULID passed as `filePath` is treated as an article ID; non-Crockford
+    // 26-char legacy filenames still flow through `extractUlidFromFilename()` below (v0.2.8 P2).
+    targetId = targetFile.trim().toUpperCase();
+    targetFile = undefined;
+  }
 
   if (!targetId && targetFile) {
     // Filename parsing is purely lexical, so resolve the ULID even when the file is absent:
@@ -80,9 +89,19 @@ export function resolveArticleTarget(options: ResolveArticleTargetOptions): Reso
     }
   }
 
-  if (targetId && !targetFile && options.cache) {
-    const syncState = options.cache.getSyncState(targetId);
-    if (syncState) targetFile = syncState.localFilePath;
+  if (targetId && !targetFile) {
+    const syncState = options.cache?.getSyncState(targetId);
+    if (syncState) {
+      targetFile = syncState.localFilePath;
+    } else {
+      // Lightweight filename scan for untracked drafts without triggering full frontmatter/hash side effects.
+      const found = findLocalFilesByUlid(
+        options.workspaceRoot,
+        options.collection ?? 'posts',
+        targetId,
+      );
+      if (found[0]) targetFile = found[0];
+    }
   }
 
   return { id: targetId, filePath: targetFile };
