@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.6] - 2026-12-02
+
+The i18n-feedback batch (requirements R1–R13 from the multi-locale production session, consolidated into this single release; see `docs/plans/v0.2.006-active-profile-removal.md`).
+
+### Breaking
+
+- **`active:` profile concept retired entirely (R10)**: `resolveTargetProfile()` (explicit `--profile` → workspace directory match → unique origin match → single profile) was the only resolution path; `active:` never affected it.
+  - CLI `emit profile use` removed (5 subcommands remain: `list`, `add`, `set-token`, `remove`, `current`); `emit profile add --active` removed; `profile list` keeps only the `(matches current directory)` marker; `emit profile current` now prints `Resolved Profile:` (was `Active Profile:` — scripts grepping that label need updating).
+  - MCP `profile_switch` is session-scoped only: the `persist` parameter is gone (it never needed to write `profiles.yaml`). `profile_list` drops `activeProfile` / per-profile `active` and reports `resolvedByDirectory` plus `sessionProfile` when `profile_switch` was used. `_meta.resolvedBy` gained `mcp-session-profile-switch` to distinguish it from an explicit tool argument.
+  - Public API (`src/index.ts` re-exports `src/utils/profile.js`): `getProfile()` and `setActiveProfile()` removed; `setProfile(name, config, customPath?)` lost the `makeActive` parameter; `ProfilesFile` lost the `active` field. Use `resolveTargetProfile()`.
+  - **Migration is non-destructive**: legacy files keep loading with an `active:` key (silently ignored, never a parse error); the key disappears on the next save. No manual file editing required.
+- **`sync_status(i18n: true)` coverage is summary-first (R1)**: default payload now carries `{ groupCount, completeGroups, incompleteGroups, ungroupedCount }` plus `missingPairs` capped at 30 (`missingPairsTruncated`). The full per-group `groups` matrix is opt-in via `coverageDetail: true` (CLI: `emit status --coverage-detail`).
+
+### Added
+
+- **MCP `sync_push({ pushPending: true })` batch mode (R7)**: pushes all locally modified/untracked articles (same discovery as `emit push --all`; `pushAll()` called directly, no orchestrator signature change). Summary-first response: `{ pushed, stagedAsDraft, published, conflicts, failed, skipped, invalid }`, top-10 actionable items, folded `renamed: [{from,to}]`, folded notices with totals. Locks remain per-article.
+- **Term-hint opt-outs (R3)**: MCP `sync_new`/`sync_pull` `termHints` (default `true`) and CLI `emit new --no-term-hints` / `emit pull --no-term-hints`. When shown, hint lists are scoped to the target locale — filtering runs before dedupe, so a same-slug term in the requested locale is never hidden behind another locale's term. Batch-translation lane documented in `emit guide`, README, and MCP instructions.
+- **`PushResult.notices` (R6/R12/R9)**: info-level push-time notices rendered as ℹ️ symmetrically in CLI and MCP; never in `Warnings`.
+- **Translation-group slug divergence is info, never a guard (R9)**: `sync_new(translationOf)` names the source slug once when an explicit slug diverges; pushes name the sibling slug after push (0-HTTP, frontmatter evidence only). Documented under "Deliberate Non-Guards" in `docs/safety-guards-and-diagnostics.md`.
+
+### Changed
+
+- **featuredImage staging decision tree (R6/R12)**: companion-confirmed ids stay silent; a storageKey-derived ULID confirmed by a companion is normalized to the record id (payload, disk frontmatter, and baseline all updated); an id known only from the local media snapshot produces an info notice pointing at `emit pull-media`; a total miss keeps a warning whose text no longer suggests `media_upload` (Emit cannot create media records — Epistemic Media Rule) and double-checks the record-id-vs-storageKey mixup (`docs/media-id-spaces.md`).
+- **`[UNRESOLVED_MEDIA_ASSET]` remediation text (R8)** now names `emit pull-media --storage-key <key>` / `sync_pull_media({ storageKey })`.
+- **AmbiguousProfileError (R11)**: message names the current directory and the three real remedies (explicit `profile` argument / `profile_switch` session / point the working directory at a workspace) instead of a vague "please specify".
+- **`sync_new` display (R4/R5)**: translation scaffolds show the resolved (inherited) slug instead of `undefined`, and state that the client ULID is not yet the remote id (`{"remoteId": null, ...}`) — the ULID is client-side until first push.
+
+### Fixed
+
+- **Slug-only edits (R13, closed as by-design with a regression test)**: the filename stem mirrors `title` (falling back to `slug`), so editing only `slug` intentionally does not rename the file while the new slug still reaches the server. Mental model documented next to `emit new` in `docs/cli-and-mcp-reference.md`.
+
 ## [0.2.5] - 2026-12-01
 
 ### Added
