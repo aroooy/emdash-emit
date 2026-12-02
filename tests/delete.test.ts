@@ -416,7 +416,6 @@ describe('deleteArticle & sync_delete (§4)', () => {
           token: 'test-pat-123',
           workspace: tempDir,
         },
-        true,
         customProfilesPath,
       );
       vi.stubGlobal(

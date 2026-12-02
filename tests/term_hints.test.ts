@@ -49,7 +49,6 @@ describe('taxonomy term hints (v0.2.6 R3)', () => {
     setProfile(
       'default',
       { origin: 'https://aroooy.net', token: 'test-pat-123', workspace: tempDir },
-      false,
       customProfilesPath,
     );
     server = createMcpServer({ workspaceRoot: tempDir, cache, profilesPath: customProfilesPath });

@@ -26,9 +26,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {
   loadProfilesFile,
-  getProfile,
   setProfile,
-  setActiveProfile,
   removeProfile,
   findProfileByDirectory,
   resolveTargetProfile,
@@ -52,11 +50,9 @@ describe('Profile Management (profiles.yaml)', () => {
   it('handles non-existent profiles.yaml gracefully', () => {
     const data = loadProfilesFile(customProfilesPath);
     expect(data.profiles).toEqual({});
-    expect(data.active).toBeUndefined();
-    expect(getProfile(undefined, customProfilesPath)).toBeNull();
   });
 
-  it('adds and retrieves profiles and auto-sets active on first addition', () => {
+  it('adds and retrieves profiles without any active selection', () => {
     setProfile(
       'site-a',
       {
@@ -64,75 +60,80 @@ describe('Profile Management (profiles.yaml)', () => {
         token: 'token-a',
         workspace: '/tmp/workspace-a',
       },
-      false,
       customProfilesPath,
     );
 
     const loaded = loadProfilesFile(customProfilesPath);
-    expect(loaded.active).toBe('site-a');
     expect(loaded.profiles['site-a'].origin).toBe('https://site-a.com');
-
-    // Retrieve active profile
-    const active = getProfile(undefined, customProfilesPath);
-    expect(active).not.toBeNull();
-    expect(active?.name).toBe('site-a');
-    expect(active?.config.token).toBe('token-a');
+    expect(loaded.profiles['site-a'].token).toBe('token-a');
+    // v0.2.6 R10: profiles.yaml has no `active` concept; saving never reintroduces one.
+    const rawYaml = fs.readFileSync(customProfilesPath, 'utf8');
+    expect(rawYaml).not.toContain('active:');
   });
 
-  it('supports multiple profiles and switching active profile', () => {
-    setProfile(
-      'site-a',
-      { origin: 'https://site-a.com', token: 'token-a' },
-      false,
+  it('loads legacy files containing an `active:` key and drops the key on next save (v0.2.6 R10)', () => {
+    fs.writeFileSync(
       customProfilesPath,
+      [
+        'active: site-a',
+        'profiles:',
+        '  site-a:',
+        '    origin: https://site-a.com',
+        '    token: token-a',
+        '  site-b:',
+        '    origin: https://site-b.com',
+        '    token: token-b',
+        '',
+      ].join('\n'),
+      'utf8',
     );
-    setProfile(
-      'site-b',
-      { origin: 'https://site-b.com', token: 'token-b' },
-      false,
-      customProfilesPath,
-    );
 
-    let active = getProfile(undefined, customProfilesPath);
-    expect(active?.name).toBe('site-a');
+    // Loading must not throw and must not honor `active` — resolution stays directory/origin driven.
+    const loaded = loadProfilesFile(customProfilesPath);
+    expect(Object.keys(loaded.profiles).sort()).toEqual(['site-a', 'site-b']);
+    expect('active' in loaded).toBe(false);
 
-    setActiveProfile('site-b', customProfilesPath);
-    active = getProfile(undefined, customProfilesPath);
-    expect(active?.name).toBe('site-b');
-    expect(active?.config.token).toBe('token-b');
-
-    // Query explicit profile by name
-    const siteA = getProfile('site-a', customProfilesPath);
-    expect(siteA?.name).toBe('site-a');
-    expect(siteA?.config.token).toBe('token-a');
+    // Any save strips the legacy key from disk.
+    setProfile('site-a', { origin: 'https://site-a.com', token: 'token-a' }, customProfilesPath);
+    expect(fs.readFileSync(customProfilesPath, 'utf8')).not.toContain('active:');
   });
 
-  it('removes profile and updates active profile if needed', () => {
-    setProfile('p1', { origin: 'https://1.com', token: 't1' }, true, customProfilesPath);
-    setProfile('p2', { origin: 'https://2.com', token: 't2' }, false, customProfilesPath);
+  it('supports multiple profiles without active switching', () => {
+    setProfile('site-a', { origin: 'https://site-a.com', token: 'token-a' }, customProfilesPath);
+    setProfile('site-b', { origin: 'https://site-b.com', token: 'token-b' }, customProfilesPath);
 
-    expect(loadProfilesFile(customProfilesPath).active).toBe('p1');
+    const loaded = loadProfilesFile(customProfilesPath);
+    expect(loaded.profiles['site-a'].token).toBe('token-a');
+    expect(loaded.profiles['site-b'].token).toBe('token-b');
+
+    // With two profiles and no directory match, resolution refuses to guess.
+    expect(() =>
+      resolveTargetProfile({ cwd: '/unrelated/path', customPath: customProfilesPath }),
+    ).toThrow(AmbiguousProfileError);
+  });
+
+  it('removes profiles cleanly', () => {
+    setProfile('p1', { origin: 'https://1.com', token: 't1' }, customProfilesPath);
+    setProfile('p2', { origin: 'https://2.com', token: 't2' }, customProfilesPath);
 
     removeProfile('p1', customProfilesPath);
     const updated = loadProfilesFile(customProfilesPath);
     expect(updated.profiles['p1']).toBeUndefined();
-    expect(updated.active).toBe('p2');
+    expect(updated.profiles['p2']).toBeDefined();
 
     removeProfile('p2', customProfilesPath);
-    expect(loadProfilesFile(customProfilesPath).active).toBeUndefined();
+    expect(loadProfilesFile(customProfilesPath).profiles).toEqual({});
   });
 
   it('matches profile by workspace directory automatically', () => {
     setProfile(
       'blog-main',
       { origin: 'https://main.com', token: 'token-m', workspace: '/projects/blog-main' },
-      false,
       customProfilesPath,
     );
     setProfile(
       'blog-sub',
       { origin: 'https://sub.com', token: 'token-s', workspace: '/projects/blog-sub' },
-      false,
       customProfilesPath,
     );
 
@@ -156,7 +157,6 @@ describe('Profile Management (profiles.yaml)', () => {
     setProfile(
       'only-one',
       { origin: 'https://one.com', token: 'tok-1', workspace: '/ws/one' },
-      false,
       customProfilesPath,
     );
 
@@ -172,13 +172,11 @@ describe('Profile Management (profiles.yaml)', () => {
     setProfile(
       'site-1',
       { origin: 'https://1.com', token: 't1', workspace: '/ws/1' },
-      false,
       customProfilesPath,
     );
     setProfile(
       'site-2',
       { origin: 'https://2.com', token: 't2', workspace: '/ws/2' },
-      false,
       customProfilesPath,
     );
 
@@ -223,14 +221,12 @@ describe('Profile Management (profiles.yaml)', () => {
           token: 'pat_prod_123',
           workspace: '/workspace/prod',
         },
-        true,
         customProfilesPath,
       );
 
-      // Point resolveAuth to our custom profile file by temporarily setting custom profiles in default location or calling with options
-      // Note: resolveAuth reads getProfile(options?.profile)
-      // Let's test getProfile directly and then with resolveAuth
-      const resolved = getProfile('prod', customProfilesPath);
+      // A single configured profile resolves without cwd or explicit name.
+      const resolved = resolveTargetProfile({ customPath: customProfilesPath });
+      expect(resolved?.name).toBe('prod');
       expect(resolved?.config.origin).toBe('https://prod.aroooy.net');
     } finally {
       if (origToken) process.env.EMDASH_TOKEN = origToken;
@@ -246,7 +242,6 @@ describe('Profile Management (profiles.yaml)', () => {
         token: 'pat_clean',
         workspace: undefined,
       },
-      true,
       customProfilesPath,
     );
 
@@ -264,13 +259,11 @@ describe('Profile Management (profiles.yaml)', () => {
     setProfile(
       'parent-ws',
       { origin: 'https://parent.example.com', token: 't1', workspace: '/projects/mono' },
-      false,
       customProfilesPath,
     );
     setProfile(
       'nested-ws',
       { origin: 'https://nested.example.com', token: 't2', workspace: '/projects/mono/sites/sub' },
-      false,
       customProfilesPath,
     );
 
@@ -299,7 +292,6 @@ describe('Profile Management (profiles.yaml)', () => {
     setProfile(
       'via-link',
       { origin: 'https://link.example.com', token: 'tok-link', workspace: linkA },
-      false,
       customProfilesPath,
     );
 
@@ -311,7 +303,6 @@ describe('Profile Management (profiles.yaml)', () => {
     setProfile(
       'via-real',
       { origin: 'https://real.example.com', token: 'tok-real', workspace: realB },
-      false,
       customProfilesPath,
     );
 

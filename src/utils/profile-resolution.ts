@@ -45,15 +45,7 @@ import type { ResolveProfileResult, WorkspaceLinkDrift } from './profile.js';
  * directory-driven matches into a single `'workspace'` value; the caller supplies `cwdMatched` so this
  * layer can tell them apart without widening Layer 0's public signature (v0.1.38 plan §6 X-7).
  */
-export type ProfileResolutionSource =
-  'explicit' | 'workspace-dir' | 'workspace-origin' | 'single' | 'active';
-
-/**
- * The marker `emit profile list` puts on the `active` entry. It lives here because CLI and MCP both name
- * that profile, and "the active one" alone reads as "commands will use it" — which a registered directory
- * match silently overrides. One constant keeps the two surfaces from drifting apart.
- */
-export const ACTIVE_DEFAULT_MARKER = '(active default — used only outside registered workspaces)';
+export type ProfileResolutionSource = 'explicit' | 'workspace-dir' | 'workspace-origin' | 'single';
 
 /** The marker for the profile whose registered workspace contains the current directory. */
 export const CWD_MATCH_MARKER = '(matches current directory)';
@@ -114,8 +106,6 @@ export function toResolutionSource(
       return cwdMatched ? 'workspace-dir' : 'workspace-origin';
     case 'single':
       return 'single';
-    case 'active':
-      return 'active';
   }
 }
 
@@ -145,8 +135,6 @@ export function formatResolutionRationale(
       return `explicit --profile "${opts.profileName}"`;
     case 'single':
       return 'only configured profile';
-    case 'active':
-      return 'active default (no directory match — a registered workspace directory always outranks this)';
   }
 }
 

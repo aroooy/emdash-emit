@@ -160,7 +160,6 @@ describe('Unpublished Draft Status Visualization (v0.1.24)', () => {
     setProfile(
       'default',
       { origin: 'https://example.com', token: 'fake-token', workspace: tempDir },
-      true,
       profilesPath,
     );
 

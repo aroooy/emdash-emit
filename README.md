@@ -401,7 +401,7 @@ Every tool attaches structured `_meta` (`profile`, `workspace`, `origin`, `resol
 | `sync_delete_media`    | Delete unreferenced media assets with Guard G20 (`MEDIA_IN_USE_PROTECTION`) and `media/_trash/` backup                                              |
 | `sync_snapshot`        | `capture`, `status`, `clear`, or `prune-cache` for full-library metadata snapshots and opt-in `media/_cache/` binaries in `cache.db`                |
 | `profile_list`         | List all configured EmDash connection profiles and resolution rationale                                                                             |
-| `profile_switch`       | Switch active session/default profile for multi-site environments                                                                                   |
+| `profile_switch`       | Switch active profile for the current MCP session (multi-site)                                                                                      |
 
 ---
 

@@ -53,7 +53,6 @@ describe('toResolutionSource (T1-1)', () => {
     expect(toResolutionSource(result('explicit'), true)).toBe('explicit');
     // An explicit --profile still names a directory match, but the flag is what chose it.
     expect(toResolutionSource(result('single'), false)).toBe('single');
-    expect(toResolutionSource(result('active'), false)).toBe('active');
   });
 });
 
@@ -73,9 +72,6 @@ describe('formatResolutionRationale (T1-2)', () => {
     );
     expect(formatResolutionRationale('explicit', opts)).toBe('explicit --profile "aroooy.net"');
     expect(formatResolutionRationale('single', opts)).toBe('only configured profile');
-    expect(formatResolutionRationale('active', opts)).toContain(
-      'a registered workspace directory always outranks this',
-    );
   });
 
   it('falls back to the cwd when a matched profile carries no registered workspace', () => {
@@ -89,13 +85,7 @@ describe('formatResolutionRationale (T1-2)', () => {
 
   it('never leaks token material (T1-2 negative)', () => {
     const withToken = { ...opts, token: 'pat_super_secret' } as typeof opts & { token: string };
-    for (const source of [
-      'explicit',
-      'workspace-dir',
-      'workspace-origin',
-      'single',
-      'active',
-    ] as const) {
+    for (const source of ['explicit', 'workspace-dir', 'workspace-origin', 'single'] as const) {
       expect(formatResolutionRationale(source, withToken)).not.toContain('pat_super_secret');
     }
   });

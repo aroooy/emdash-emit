@@ -112,7 +112,7 @@ Profiles are stored with `0600` file permissions at `~/.config/emit/profiles.yam
 Authentication credentials resolve in a strict 4-tier priority order (`src/client/auth.ts`):
 
 1. **Environment Variables (`EMDASH_TOKEN` or `EMDASH_API_TOKEN`)**: Highest priority for CI/CD and one-off overrides.
-2. **Site Profile Registry (`~/.config/emit/profiles.yaml`)**: Matched via `--profile`, workspace directory auto-detection, unique origin match, single profile, or active fallback.
+2. **Site Profile Registry (`~/.config/emit/profiles.yaml`)**: Matched via `--profile`, workspace directory auto-detection, unique origin match, or single profile.
 3. **EmDash CLI Credentials (`~/.config/emdash/auth.json`)**: Fallback when no token is stored on the profile.
 4. **Emit Custom Credentials (`~/.config/emit/credentials.json`)**: Final fallback.
 

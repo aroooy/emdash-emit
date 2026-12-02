@@ -225,7 +225,10 @@ describe('Emit CLI (Commander)', () => {
     }) as typeof process.exit;
 
     try {
-      await runCli(['profile', 'use', 'ghost']);
+      setProfile('site-a', { origin: 'https://site-a.example.com', token: 'tok-a' });
+      // v0.2.6 R10 removed `emit profile use`; `current --profile <name>` exercises the same
+      // profile-not-found presenter.
+      await runCli(['profile', 'current', '--profile', 'ghost']);
       expect(exitCode).toBe(1);
       expect(errLines.join('\n')).toContain('❌ Profile "ghost" not found');
       expect(errLines.join('\n')).not.toContain('    at ');
@@ -236,11 +239,10 @@ describe('Emit CLI (Commander)', () => {
       expect(errLines.join('\n')).not.toContain('    at ');
 
       // Two profiles, neither matching the current directory: "current" must report the ambiguity.
-      setProfile('site-a', { origin: 'https://site-a.example.com', token: 'tok-a' });
       setProfile('site-b', { origin: 'https://site-b.example.com', token: 'tok-b' });
       await runCli(['profile', 'current']);
       expect(exitCode).toBe(1);
-      expect(errLines.join('\n')).toContain('❌ Multiple profiles are configured');
+      expect(errLines.join('\n')).toContain('❌ Multiple site profiles exist');
       expect(errLines.join('\n')).toContain('site-a');
       expect(errLines.join('\n')).not.toContain('    at ');
     } finally {
@@ -845,7 +847,6 @@ describe('Emit CLI (Commander)', () => {
         token: 'pat_keep_me',
         workspace: path.join(tempDir, 'old-location', 'my-blog'),
       },
-      false,
       profilesPath,
     );
 
@@ -905,7 +906,6 @@ describe('Emit CLI (Commander)', () => {
     setProfile(
       'a',
       { origin: 'https://new.example.com', token: 'pat_keep_me', workspace: stalePath },
-      false,
       profilesPath,
     );
 
@@ -1019,7 +1019,6 @@ describe('Emit CLI (Commander)', () => {
         token: 'test-token',
         workspace: tempDir,
       },
-      true,
       path.join(configDir, 'profiles.yaml'),
     );
 
@@ -1134,7 +1133,6 @@ describe('Emit CLI (Commander)', () => {
         token: 'test-token',
         workspace: tempDir,
       },
-      true,
       path.join(configDir, 'profiles.yaml'),
     );
 
@@ -1482,7 +1480,6 @@ describe('Emit CLI (Commander)', () => {
         setProfile(
           'seeded-profile',
           { origin: 'https://seeded.example.com', token: 'seeded-token' },
-          false,
           seededProfilesPath,
         );
         await expect(

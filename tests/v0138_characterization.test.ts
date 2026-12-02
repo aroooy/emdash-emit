@@ -42,7 +42,7 @@ import { program } from '../src/bin/emit.js';
 import { CacheDatabase } from '../src/db/cache.js';
 import { runWorkspaceDoctor } from '../src/sync/doctor.js';
 import { initWorkspace, loadConfig } from '../src/utils/config.js';
-import { setProfile, setActiveProfile } from '../src/utils/profile.js';
+import { setProfile } from '../src/utils/profile.js';
 
 /** Collapses the throwaway temp prefix so inline snapshots stay stable across machines. */
 function scrubTempDir(text: string, dir: string): string {
@@ -85,7 +85,7 @@ describe('v0.1.38 characterization: profile CLI output', () => {
     fs.rmSync(workspaceDir, { recursive: true, force: true });
   });
 
-  it('profile list labels the directory match and the active fallback separately', async () => {
+  it('profile list marks only the directory match — no active fallback exists (v0.2.6 R10)', async () => {
     process.chdir(workspaceDir);
     setProfile('alpha', {
       origin: 'https://alpha.example.com',
@@ -93,19 +93,19 @@ describe('v0.1.38 characterization: profile CLI output', () => {
       workspace: path.join(workspaceDir, 'alpha-ws'),
     });
     setProfile('beta', { origin: 'https://beta.example.com', token: 'tok-beta' });
-    // `active` is the LAST registered profile here and owns no directory, so it must read as a fallback
-    // rather than as "the profile in use" — the ambiguity P1 removes.
-    setActiveProfile('beta');
+    // R10 flipped this characterization deliberately: beta used to be the last-registered `active`
+    // profile and carried an "(active default ...)" marker. Nothing marks a profile that owns no
+    // directory anymore, so nothing reads as a silent fallback.
 
     const output = await runCli(['profile', 'list']);
     expect(scrubTempDir(output, workspaceDir)).toMatchInlineSnapshot(`
       "
-      Configured profiles (a registered workspace matching the current directory always wins; "active" is only the fallback):
+      Configured profiles (a registered workspace matching the current directory always wins):
         - alpha
             origin:    https://alpha.example.com
             workspace: @TMPDIR@/alpha-ws
             token:     [configured]
-        * beta (active default — used only outside registered workspaces)
+        - beta
             origin:    https://beta.example.com
             token:     [configured]
 
@@ -122,18 +122,17 @@ describe('v0.1.38 characterization: profile CLI output', () => {
       workspace: alphaWs,
     });
     setProfile('beta', { origin: 'https://beta.example.com', token: 'tok-beta' });
-    setActiveProfile('beta');
     process.chdir(alphaWs);
 
     const output = await runCli(['profile', 'list']);
     expect(scrubTempDir(output, workspaceDir)).toMatchInlineSnapshot(`
       "
-      Configured profiles (a registered workspace matching the current directory always wins; "active" is only the fallback):
+      Configured profiles (a registered workspace matching the current directory always wins):
         * alpha (matches current directory)
             origin:    https://alpha.example.com
             workspace: @TMPDIR@/alpha-ws
             token:     [configured]
-        * beta (active default — used only outside registered workspaces)
+        - beta
             origin:    https://beta.example.com
             token:     [configured]
 
@@ -143,7 +142,7 @@ describe('v0.1.38 characterization: profile CLI output', () => {
 
   it('profile current names the resolution path that chose the profile', async () => {
     // Two profiles, one of which owns the cwd. Resolution picks the workspace match, and P1 says so out
-    // loud instead of leaving the user to guess whether a `profile use` is needed.
+    // loud (R10: the label now reads "Resolved Profile" — there is no active profile to use).
     const alphaWs = path.join(workspaceDir, 'alpha-ws');
     fs.mkdirSync(alphaWs);
     setProfile('alpha', {
@@ -156,7 +155,7 @@ describe('v0.1.38 characterization: profile CLI output', () => {
 
     const output = await runCli(['profile', 'current']);
     expect(scrubTempDir(output, workspaceDir)).toMatchInlineSnapshot(`
-      "Active Profile: alpha
+      "Resolved Profile: alpha
         Origin:       https://alpha.example.com
         Workspace:    @TMPDIR@/alpha-ws
         Resolved by:  current directory match (@TMPDIR@/alpha-ws)
@@ -292,7 +291,8 @@ describe('v0.1.38 characterization: doctor check sequence', () => {
   it('registers every subcommand and option that P1–P4 extend', () => {
     const profileCmd = program.commands.find((c) => c.name() === 'profile') as Command;
     // Flipped deliberately in P4-A: `set-token` is the first way to rotate a credential without retyping the
-    // whole profile, so the subcommand set grew by exactly one entry.
+    // whole profile, so the subcommand set grew by exactly one entry. Flipped again in v0.2.6 R10: `use`
+    // is gone — profiles.yaml has no active selection to set anymore.
     expect(profileCmd.commands.map((c) => c.name()).sort()).toMatchInlineSnapshot(`
       [
         "add",
@@ -300,7 +300,6 @@ describe('v0.1.38 characterization: doctor check sequence', () => {
         "list",
         "remove",
         "set-token",
-        "use",
       ]
     `);
 

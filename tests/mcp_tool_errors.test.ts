@@ -111,7 +111,8 @@ describe('MCP Tool Error Formatting', () => {
 
     const ambiguous = formatToolError(new AmbiguousProfileError(['aroooy', 'staging']));
     expect(ambiguous.isError).toBe(true);
-    expect(textOf(ambiguous)).toContain('Multiple profiles are configured (aroooy, staging)');
+    expect(textOf(ambiguous)).toContain('Multiple site profiles exist');
+    expect(textOf(ambiguous)).toContain('Available profiles: aroooy, staging');
 
     const unpushedConflict = formatToolError(
       new CanonicalHasUnpushedEditsError({
@@ -225,13 +226,11 @@ describe('MCP Tool Error Formatting', () => {
     setProfile(
       'alpha-site',
       { origin: 'https://alpha.example.com', token: 'tok-alpha' },
-      false,
       profilesPath,
     );
     setProfile(
       'beta-site',
       { origin: 'https://beta.example.com', token: 'tok-beta' },
-      false,
       profilesPath,
     );
 
@@ -291,7 +290,6 @@ describe('MCP Tool Error Formatting', () => {
     setProfile(
       'solo-site',
       { origin: 'https://solo.example.com', token: 'tok-solo' },
-      true,
       profilesPath,
     );
 
@@ -302,7 +300,8 @@ describe('MCP Tool Error Formatting', () => {
     const listed = await registered['profile_list'].handler({});
     expect(listed.isError).toBeUndefined();
     const payload = JSON.parse(textOf(listed));
-    expect(payload.activeProfile).toBe('solo-site');
+    // v0.2.6 R10: no global active selection exists, so the payload must not pretend one does.
+    expect(payload).not.toHaveProperty('activeProfile');
     expect(payload.profiles.map((p: { name: string }) => p.name)).toEqual(['solo-site']);
 
     const missing = await registered['profile_switch'].handler({ name: 'typo-site' });
@@ -310,18 +309,21 @@ describe('MCP Tool Error Formatting', () => {
     expect(textOf(missing)).toContain('Profile "typo-site" not found');
     expect(textOf(missing)).toContain('solo-site');
 
+    const beforeSwitch = fs.readFileSync(profilesPath, 'utf8');
     const switched = await registered['profile_switch'].handler({ name: 'solo-site' });
     expect(switched.isError).toBeUndefined();
     expect(textOf(switched)).toContain('Switched active profile to "solo-site"');
+    expect(textOf(switched)).toContain('for this MCP session');
 
-    // Without persist, nothing is rewritten on disk.
-    expect(fs.readFileSync(profilesPath, 'utf8')).toContain('solo-site');
+    // v0.2.6 R10: profile_switch is session-scoped — it never writes profiles.yaml.
+    expect(fs.readFileSync(profilesPath, 'utf8')).toBe(beforeSwitch);
+    expect(beforeSwitch).not.toContain('active:');
   });
 
   it('reports which profile the working directory actually resolves to (T1-4)', async () => {
-    // Two sites: one registered to a real workspace, one not. `active` points at the unregistered one, so
-    // an agent reading only `activeProfile` would call profile_switch and end up writing to the wrong
-    // instance. The payload must name the directory winner instead.
+    // Two sites: one registered to a real workspace, one not. Since v0.2.6 R10 there is no `active`
+    // field at all — the payload names the directory winner, which is the only selection a command
+    // run here would make.
     const profilesPath = path.join(tempDir, 'profiles-multi.yaml');
     const linkedWorkspace = path.join(tempDir, 'linked-ws');
     fs.mkdirSync(linkedWorkspace);
@@ -332,13 +334,11 @@ describe('MCP Tool Error Formatting', () => {
       setProfile(
         'linked-site',
         { origin: 'https://linked.example.com', token: 'tok-linked', workspace: linkedWorkspace },
-        false,
         profilesPath,
       );
       setProfile(
         'fallback-site',
         { origin: 'https://fallback.example.com', token: 'tok-fallback' },
-        true,
         profilesPath,
       );
 
@@ -349,16 +349,16 @@ describe('MCP Tool Error Formatting', () => {
       expect(listed.isError).toBeUndefined();
       const payload = JSON.parse(textOf(listed));
 
-      expect(payload.activeProfile).toBe('fallback-site');
+      expect(payload).not.toHaveProperty('activeProfile');
       expect(payload.resolvedByDirectory).toBe('linked-site');
-      const byName = new Map<string, { active: boolean; matchesCwd: boolean }>(
-        payload.profiles.map((p: { name: string; active: boolean; matchesCwd: boolean }) => [
+      const byName = new Map<string, { matchesCwd: boolean }>(
+        payload.profiles.map((p: { name: string; matchesCwd: boolean }) => [
           p.name,
-          { active: p.active, matchesCwd: p.matchesCwd },
+          { matchesCwd: p.matchesCwd },
         ]),
       );
-      expect(byName.get('linked-site')).toEqual({ active: false, matchesCwd: true });
-      expect(byName.get('fallback-site')).toEqual({ active: true, matchesCwd: false });
+      expect(byName.get('linked-site')).toEqual({ matchesCwd: true });
+      expect(byName.get('fallback-site')).toEqual({ matchesCwd: false });
       // The path reported is always the forwarded one, never the machine-level default.
       expect(payload._meta.profilesPath).toBe(profilesPath);
       expect(payload._meta.resolvedByDirectory).toBe('linked-site');

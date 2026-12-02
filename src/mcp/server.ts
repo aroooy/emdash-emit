@@ -149,8 +149,17 @@ export function createMcpServer(options?: CreateMcpServerOptions): McpServer {
       }
     } catch (err: unknown) {
       if (err instanceof AmbiguousProfileError) {
+        // v0.2.6 R11: name the cwd and the three real remedies; the old text told agents to
+        // "specify a profile" without saying the session switch or the directory fix exist.
+        const cwd = preResolvedWorkspace || process.cwd();
         throw new Error(
-          `Multiple site profiles exist. Please specify a "profile" parameter for this tool. Available profiles: ${err.availableProfiles.join(', ')}`,
+          [
+            `Multiple site profiles exist and the current directory (${cwd}) does not match any profile workspace.`,
+            '  1. Pass "profile" on this tool call, or',
+            '  2. Call profile_switch to set it for the session, or',
+            "  3. Point the MCP server's working directory (or EMDASH_WORKSPACE) at a workspace.",
+            `Available profiles: ${err.availableProfiles.join(', ')}`,
+          ].join('\n'),
         );
       }
       throw err;
@@ -185,7 +194,9 @@ export function createMcpServer(options?: CreateMcpServerOptions): McpServer {
     if (auth.source === 'env') {
       resolvedBy = 'env';
     } else if (profileToUse) {
-      resolvedBy = 'explicit-profile-argument';
+      // v0.2.6 R10: name the true source — an explicit tool argument and a profile_switch session
+      // override are both explicit, but they are not the same thing.
+      resolvedBy = targetProfile ? 'explicit-profile-argument' : 'mcp-session-profile-switch';
     } else if (cwdProf) {
       resolvedBy = 'workspace-directory-match';
     } else if (auth.workspace) {

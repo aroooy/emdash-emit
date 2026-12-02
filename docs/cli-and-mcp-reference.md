@@ -1,6 +1,6 @@
 # CLI Command & MCP Tool Complete Reference
 
-This document provides the complete reference for all **24 top-level CLI commands** (plus **10 subcommands**) and all **21 Model Context Protocol (MCP) tools** in Emit (`emdash-emit`).
+This document provides the complete reference for all **24 top-level CLI commands** (plus **9 subcommands**) and all **21 Model Context Protocol (MCP) tools** in Emit (`emdash-emit`).
 
 ---
 
@@ -21,7 +21,7 @@ emit init [--origin <url>] [-p, --profile <name>] [--no-link]
 
 ---
 
-### 2. `emit profile` (6 Subcommands: `list`, `add`, `use`, `set-token`, `remove`, `current`)
+### 2. `emit profile` (5 Subcommands: `list`, `add`, `set-token`, `remove`, `current`)
 
 Manages connection profiles across multiple EmDash instances in `~/.config/emit/profiles.yaml` (mode `0600`).
 
@@ -40,9 +40,6 @@ emit profile set-token <name> [--stdin] [--token <pat>]
 
 # 5. Remove a profile
 emit profile remove <name>
-
-# 6. Set fallback active default profile (used only when running outside any registered workspace)
-emit profile use <name>
 ```
 
 - **Token Rotation (`emit profile set-token <name>`)**: Resolves credentials in the order `--token` → `--stdin` → interactive TTY prompt (echo disabled). Pass `--token ''` to clear a token intentionally. Never prints old or new token values.
@@ -347,8 +344,8 @@ All 19 MCP tools attach structured `_meta` (`profile`, `workspace`, `origin`, `r
 | 13  | `sync_media_search`    | `emit media-search`    | `query?`, `since?`, `until?`, `limit?`, `mirroredOnly?`, `suggestKeywords?`, `profile?`                                                                                                                                                                | Exhaustive 0-HTTP search across local mirrors and `snapshot_media` with `snapshotStatus` (`fresh`/`stale`/`missing`) framing.                                                                                                 |
 | 14  | `sync_article_search`  | `emit article-search`  | `query?`, `tag?`, `category?`, `status?`, `slug?`, `since?`, `until?`, `dateField?`, `live?`, `limit?`, `includeConflicts?`, `profile?`                                                                                                                | Exhaustive 0-HTTP search across local Markdown and `snapshot_articles` (with `snapshotStatus` framing), or keyword-only remote FTS with `live: true`.                                                                         |
 | 15  | `sync_snapshot`        | `emit snapshot`        | `action?` (`"capture"\|"status"\|"clear"\|"prune-cache"`, defaults to `"capture"`), `collection?`, `concurrency?`, `includeMedia?`, `mediaCacheLimit?`, `mediaCacheMaxBytes?`, `profile?`                                                              | Capture, inspect, clear, or prune the full-library metadata snapshot and opt-in `media/_cache/` binaries in `cache.db`.                                                                                                       |
-| 16  | `profile_list`         | `emit profile list`    | _(none)_                                                                                                                                                                                                                                               | List all configured profiles, origins, workspaces, and active resolution rationale.                                                                                                                                           |
-| 17  | `profile_switch`       | `emit profile use`     | `name` _(required)_, `persist?`                                                                                                                                                                                                                        | Switch the active session/default profile for multi-site operation.                                                                                                                                                           |
+| 16  | `profile_list`         | `emit profile list`    | _(none)_                                                                                                                                                                                                                                               | List all configured profiles, origins, workspaces, and which profile the server's working directory resolves to.                                                                                                              |
+| 17  | `profile_switch`       | _(MCP session only)_   | `name` _(required)_                                                                                                                                                                                                                                    | Switch the active profile for the current MCP session only (never writes `profiles.yaml`).                                                                                                                                  |
 | 18  | `sync_publish`         | `emit publish`         | `target` _(required)_, `localMediaRefs?`, `profile?`                                                                                                                                                                                                   | Promote a staged remote draft (`published*`) or `draft` article to live `published` status without re-uploading content (enforces local unmodified check & Guard G22).                                                        |
 | 19  | `sync_discard_draft`   | `emit discard-draft`   | `target` _(required)_, `force?`, `localMediaRefs?`, `profile?`                                                                                                                                                                                         | Discard a staged remote draft on a `published` article and re-pull the live version (enforces Guard G21; `force: true` quarantines unpushed local edits to `posts/conflicts/`).                                               |
 | 20  | `sync_new_term`        | `emit new-term`        | `taxonomy` _(`"category"\|"tag"`, required)_, `slug` _(required)_, `name?`, `locale?`, `parent?`, `translationOf?`, `profile?`                                                                                                                         | Stage a new category or tag term completely offline under `categories/drafts/<locale>/` or `tags/drafts/<locale>/` (protected from `pull` pruning; auto-created & promoted on `sync_push`).                                   |

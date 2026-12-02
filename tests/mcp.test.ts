@@ -50,7 +50,6 @@ describe('Emit MCP Server', () => {
         token: 'test-pat-123',
         workspace: tempDir,
       },
-      true,
       customProfilesPath,
     );
   });
@@ -479,13 +478,11 @@ describe('Emit MCP Server', () => {
     setProfile(
       'site-a',
       { origin: 'https://site-a.example.com', token: 'tok-a' },
-      false,
       customProfilesPath,
     );
     setProfile(
       'site-b',
       { origin: 'https://site-b.example.com', token: 'tok-b' },
-      false,
       customProfilesPath,
     );
 

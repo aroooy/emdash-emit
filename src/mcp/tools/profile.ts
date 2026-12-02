@@ -22,7 +22,7 @@
 
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { loadProfilesFile, setActiveProfile, findProfileByDirectory } from '../../utils/profile.js';
+import { loadProfilesFile, findProfileByDirectory } from '../../utils/profile.js';
 import { cwdMatchedProfileName } from '../../utils/profile-resolution.js';
 import { formatToolError } from '../tool-errors.js';
 
@@ -38,20 +38,19 @@ export interface ProfileToolOptions {
 }
 
 export function registerProfileTools(server: McpServer, options: ProfileToolOptions): void {
-  // profile_list: List available profiles and indicate active one
+  // profile_list: List available profiles and which one resolves here
   server.tool(
     'profile_list',
-    'List configured site profiles from the Emit profiles file (~/.config/emit/profiles.yaml by default), showing their origin URLs, workspace roots, and active selection.',
+    'List configured site profiles from the Emit profiles file (~/.config/emit/profiles.yaml by default), showing their origin URLs, workspace roots, and how they resolve for this server.',
     {},
     async () => {
       try {
         const data = loadProfilesFile(options.profilesPath);
-        const currentActive = options.getActiveOverride() || data.active;
+        const sessionProfile = options.getActiveOverride();
         /**
-         * v0.1.38 P1: report the profile a command run in this server's working directory would actually
-         * select, not only the `active` fallback. Without this an agent sees `activeProfile` and assumes
-         * it must call `profile_switch`, when directory resolution already routes it to the right site —
-         * and switching manually is how the wrong instance gets written to.
+         * v0.2.6 R10: profiles.yaml has no global `active` selection anymore. An agent decides which
+         * site it will write to from three honest facts: the profile a command run in this server's
+         * working directory resolves to, any profile switched for this session, and the list itself.
          */
         const names = Object.keys(data.profiles);
         const matchedName = cwdMatchedProfileName(names, (name) => {
@@ -63,7 +62,6 @@ export function registerProfileTools(server: McpServer, options: ProfileToolOpti
           name,
           origin: data.profiles[name].origin,
           workspace: data.profiles[name].workspace,
-          active: name === currentActive,
           matchesCwd: name === matchedName,
         }));
 
@@ -73,12 +71,12 @@ export function registerProfileTools(server: McpServer, options: ProfileToolOpti
               type: 'text',
               text: JSON.stringify(
                 {
-                  activeProfile: currentActive,
                   resolvedByDirectory: matchedName,
+                  ...(sessionProfile ? { sessionProfile } : {}),
                   profiles,
                   _meta: {
-                    activeProfile: currentActive,
                     resolvedByDirectory: matchedName,
+                    ...(sessionProfile ? { sessionProfile } : {}),
                     profilesPath: options.profilesPath || '~/.config/emit/profiles.yaml',
                   },
                 },
@@ -94,16 +92,12 @@ export function registerProfileTools(server: McpServer, options: ProfileToolOpti
     },
   );
 
-  // profile_switch: Switch active profile for this session or globally
+  // profile_switch: Switch active profile for this session only
   server.tool(
     'profile_switch',
-    'Switch the active site profile for the current MCP session (or globally with persist: true) when managing multiple EmDash instances.',
+    'Switch the active site profile for the current MCP session when managing multiple EmDash instances. Session-scoped only: it never writes to profiles.yaml.',
     {
       name: z.string().describe('Profile name to switch to'),
-      persist: z
-        .boolean()
-        .optional()
-        .describe('If true, updates active profile in profiles.yaml permanently'),
     },
     async (args) => {
       try {
@@ -121,9 +115,6 @@ export function registerProfileTools(server: McpServer, options: ProfileToolOpti
           };
         }
 
-        if (args.persist) {
-          setActiveProfile(args.name, options.profilesPath);
-        }
         options.setActiveOverride(args.name);
 
         const p = data.profiles[args.name];
@@ -131,7 +122,7 @@ export function registerProfileTools(server: McpServer, options: ProfileToolOpti
           content: [
             {
               type: 'text',
-              text: `✅ Switched active profile to "${args.name}" (origin: ${p.origin}, workspace: ${p.workspace}${args.persist ? ', persisted to profiles.yaml' : ''}).`,
+              text: `✅ Switched active profile to "${args.name}" for this MCP session (origin: ${p.origin}, workspace: ${p.workspace}).`,
             },
           ],
         };

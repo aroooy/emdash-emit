@@ -508,7 +508,6 @@ describe('Article Search & Snapshot-First Engine (v0.1.55)', () => {
     setProfile(
       'default',
       { origin: 'https://emdash.test', token: 'test-pat-123', workspace: tempDir },
-      true,
       profilesPath,
     );
     const server = createMcpServer({ workspaceRoot: tempDir, cache, profilesPath });

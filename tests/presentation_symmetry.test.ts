@@ -239,9 +239,6 @@ describe('Presentation Layer & CLI/MCP Symmetry (C2)', () => {
       'current directory match',
       'origin match (.emit/config.json',
       'only configured profile',
-      // The full marker, not the bare "active default" — `profile use` legitimately describes itself as
-      // setting the active default profile, and that is not a redefinition of the rationale wording.
-      '(active default — used only outside registered workspaces)',
     ]) {
       expect(helperSource, `helper must own: ${phrase}`).toContain(phrase);
       expect(cliCode, `CLI must not redefine: ${phrase}`).not.toContain(phrase);

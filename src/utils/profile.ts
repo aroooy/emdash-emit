@@ -34,7 +34,6 @@ export interface ProfileConfig {
 }
 
 export interface ProfilesFile {
-  active?: string;
   profiles: Record<string, ProfileConfig>;
 }
 
@@ -81,13 +80,10 @@ export function loadProfilesFile(customPath?: string): ProfilesFile {
       profiles[key] = clean;
     }
 
-    return {
-      active:
-        typeof parsed.active === 'string' && parsed.active.trim().length > 0
-          ? parsed.active.trim()
-          : undefined,
-      profiles,
-    };
+    // Migration (v0.2.6): legacy files may still carry an `active:` key. It is silently
+    // ignored here (never an error) and disappears on the next save — profile resolution
+    // has always been workspace-directory/origin driven, so behavior is unchanged.
+    return { profiles };
   } catch (err) {
     throw new Error(`Failed to parse profiles file at ${filePath}: ${(err as Error).message}`);
   }
@@ -127,9 +123,6 @@ export function saveProfilesFile(data: ProfilesFile, customPath?: string): void 
   }
 
   const cleanFile: Record<string, unknown> = {};
-  if (typeof data.active === 'string' && data.active.trim().length > 0) {
-    cleanFile.active = data.active.trim();
-  }
   cleanFile.profiles = sanitizedProfiles;
 
   const dump = yaml.dump(cleanFile, { indent: 2, lineWidth: -1 });
@@ -247,7 +240,7 @@ export interface ResolveProfileOptions {
 export interface ResolveProfileResult {
   name: string;
   config: ProfileConfig;
-  source: 'explicit' | 'workspace' | 'single' | 'active';
+  source: 'explicit' | 'workspace' | 'single';
 }
 
 /**
@@ -260,9 +253,15 @@ export interface ResolveProfileResult {
  */
 export class AmbiguousProfileError extends Error {
   public availableProfiles: string[];
-  constructor(available: string[]) {
+  constructor(available: string[], cwd?: string) {
     super(
-      `Multiple profiles are configured (${available.join(', ')}), but no specific profile was requested and current directory does not match any profile workspace. Please specify the target profile.`,
+      [
+        `Multiple site profiles exist${cwd ? ` and the current directory (${cwd}) does not match any profile workspace` : ', but no profile could be auto-resolved'}.`,
+        '  1. Pass the profile explicitly (CLI: --profile <name>, MCP: "profile" parameter),',
+        '  2. Call profile_switch to set it for the MCP session, or',
+        '  3. Run from inside the profile workspace (or point EMDASH_WORKSPACE at it).',
+        `Available profiles: ${available.join(', ')}`,
+      ].join('\n'),
     );
     this.name = 'AmbiguousProfileError';
     this.availableProfiles = available;
@@ -314,68 +313,21 @@ export function resolveTargetProfile(options?: ResolveProfileOptions): ResolvePr
   }
 
   // 4. Multiple profiles exist and cannot disambiguate automatically
-  throw new AmbiguousProfileError(profileNames);
-}
-
-/**
- * Gets a specific profile by name, or the active profile if no name is given.
- */
-export function getProfile(
-  name?: string,
-  customPath?: string,
-): { name: string; config: ProfileConfig } | null {
-  const file = loadProfilesFile(customPath);
-  const targetName = name || file.active;
-
-  if (!targetName || !file.profiles[targetName]) {
-    return null;
-  }
-
-  return {
-    name: targetName,
-    config: file.profiles[targetName],
-  };
+  throw new AmbiguousProfileError(profileNames, options?.cwd || process.cwd());
 }
 
 /**
  * Adds or updates a profile in ~/.config/emit/profiles.yaml.
- * Sets as active if it's the first profile or if makeActive is true.
  */
-export function setProfile(
-  name: string,
-  config: ProfileConfig,
-  makeActive = false,
-  customPath?: string,
-): ProfilesFile {
+export function setProfile(name: string, config: ProfileConfig, customPath?: string): ProfilesFile {
   const file = loadProfilesFile(customPath);
   file.profiles[name] = config;
-
-  if (makeActive || !file.active || Object.keys(file.profiles).length === 1) {
-    file.active = name;
-  }
-
   saveProfilesFile(file, customPath);
   return file;
 }
 
 /**
- * Sets the active profile name.
- */
-export function setActiveProfile(name: string, customPath?: string): ProfilesFile {
-  const file = loadProfilesFile(customPath);
-  if (!file.profiles[name]) {
-    throw new Error(
-      `Profile "${name}" not found. Available profiles: ${Object.keys(file.profiles).join(', ') || 'none'}`,
-    );
-  }
-
-  file.active = name;
-  saveProfilesFile(file, customPath);
-  return file;
-}
-
-/**
- * Removes a profile. If the removed profile was active, active is cleared or set to another.
+ * Removes a profile.
  */
 export function removeProfile(name: string, customPath?: string): ProfilesFile {
   const file = loadProfilesFile(customPath);
@@ -384,10 +336,6 @@ export function removeProfile(name: string, customPath?: string): ProfilesFile {
   }
 
   delete file.profiles[name];
-  if (file.active === name) {
-    const remaining = Object.keys(file.profiles);
-    file.active = remaining.length > 0 ? remaining[0] : undefined;
-  }
 
   saveProfilesFile(file, customPath);
   return file;

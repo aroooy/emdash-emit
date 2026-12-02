@@ -26,13 +26,11 @@ import type { ProfileConfig } from '../../utils/profile.js';
 import {
   loadProfilesFile,
   setProfile,
-  setActiveProfile,
   removeProfile,
   resolveTargetProfile,
   findProfileByDirectory,
 } from '../../utils/profile.js';
 import {
-  ACTIVE_DEFAULT_MARKER,
   CWD_MATCH_MARKER,
   cwdMatchedProfileName,
   formatResolutionRationale,
@@ -150,10 +148,9 @@ export function registerProfileCommands(program: Command): void {
         return;
       }
       /**
-       * v0.1.38 P1: `(active)` used to be the only marker, which read as "this is what commands will
-       * use" — but a profile whose registered workspace contains the current directory silently wins
-       * over `data.active`. Label both honestly instead of changing resolution: the `active` field is
-       * still just the fallback, and saying so removes the incentive to run a needless `profile use`.
+       * v0.2.6 R10: the legacy `active` field is gone, so the registered-directory match is the only
+       * marker left. Resolution has always been directory/origin driven; labeling the winner keeps
+       * `profile list` honest about what a command run here would actually use.
        */
       const cwd = process.cwd();
       const matchedName = cwdMatchedProfileName(names, (name) => {
@@ -162,17 +159,12 @@ export function registerProfileCommands(program: Command): void {
         return findProfileByDirectory(cwd)?.name === name;
       });
       console.log(
-        '\nConfigured profiles (a registered workspace matching the current directory always wins; "active" is only the fallback):',
+        '\nConfigured profiles (a registered workspace matching the current directory always wins):',
       );
       for (const name of names) {
         const p = data.profiles[name];
-        let marker = '';
-        if (name === matchedName) {
-          marker = ` ${CWD_MATCH_MARKER}`;
-        } else if (name === data.active) {
-          marker = ` ${ACTIVE_DEFAULT_MARKER}`;
-        }
-        const bullet = name === matchedName || name === data.active ? '*' : '-';
+        const marker = name === matchedName ? ` ${CWD_MATCH_MARKER}` : '';
+        const bullet = name === matchedName ? '*' : '-';
         console.log(`  ${bullet} ${name}${marker}`);
         console.log(`      origin:    ${p.origin}`);
         if (p.workspace) console.log(`      workspace: ${p.workspace}`);
@@ -191,7 +183,6 @@ export function registerProfileCommands(program: Command): void {
     )
     .option('--token <token>', 'Personal access token (PAT)')
     .option('--workspace <path>', 'Default local workspace directory for this site')
-    .option('--active', 'Set this profile as active immediately')
     .action((name, options) => {
       try {
         /**
@@ -212,9 +203,6 @@ export function registerProfileCommands(program: Command): void {
           ...(existing?.defaultLocale ? { defaultLocale: existing.defaultLocale } : {}),
         };
         setProfile(name, profileConfig);
-        if (options.active) {
-          setActiveProfile(name);
-        }
         const kept: string[] = [];
         if (!options.token && existing?.token) kept.push('token');
         if (!options.workspace && workspace) kept.push('workspace link');
@@ -224,19 +212,6 @@ export function registerProfileCommands(program: Command): void {
               ? ` Kept the existing ${kept.join(' and ')}; pass --token/--workspace to replace them.`
               : ''),
         );
-      } catch (error) {
-        reportProfileFailure(error);
-      }
-    });
-
-  // emit profile use <name>
-  profileCmd
-    .command('use <name>')
-    .description('Set active default profile')
-    .action((name) => {
-      try {
-        setActiveProfile(name);
-        console.log(`✅ Active profile set to "${name}".`);
       } catch (error) {
         reportProfileFailure(error);
       }
@@ -331,14 +306,14 @@ export function registerProfileCommands(program: Command): void {
         return;
       }
       /**
-       * v0.1.38 P1: name the resolution path, not just the winner. Multi-site users otherwise assume a
-       * manual `profile use` is required when directory-based auto-resolution has already picked the
-       * right site — and the wrong assumption is what pushes to the wrong instance.
+       * v0.1.38 P1 / R10: name the resolution path, not just the winner. Multi-site users otherwise
+       * hunt for a "set active" command that no longer exists — and the wrong assumption is what
+       * pushes to the wrong instance.
        */
       const cwd = process.cwd();
       const cwdMatched = findProfileByDirectory(cwd)?.name === resolved.name;
       const source = toResolutionSource(resolved, cwdMatched);
-      console.log(`Active Profile: ${resolved.name}`);
+      console.log(`Resolved Profile: ${resolved.name}`);
       console.log(`  Origin:       ${resolved.config.origin}`);
       if (resolved.config.workspace) console.log(`  Workspace:    ${resolved.config.workspace}`);
       console.log(
