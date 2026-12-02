@@ -146,12 +146,11 @@ describe('Emit CLI (Commander)', () => {
     expect(pushCmd?.description()).toContain('media/drafts/*');
   });
 
-  it('pull command enforces window concept without --limit or --all options', () => {
+  it('pull command enforces window concept without --all while exposing one-shot --limit (v0.2.9 S5)', () => {
     const pullCmd = program.commands.find((c) => c.name() === 'pull');
     expect(pullCmd).toBeDefined();
     const optionNames = pullCmd?.options.map((o) => o.long || o.short) || [];
-    expect(optionNames).not.toContain('--limit');
-    expect(optionNames).not.toContain('-l');
+    expect(optionNames).toContain('--limit');
     expect(optionNames).not.toContain('--all');
   });
 

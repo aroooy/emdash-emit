@@ -30,6 +30,7 @@ import {
   type WorkspaceStatusResult,
 } from '../../sync/status.js';
 import { formatToolError, formatToolSuccess, withResolvedContext } from '../tool-errors.js';
+import { resolvePostsSyncLimit } from '../../utils/sync-limit-precedence.js';
 
 const MAX_ACTION_REQUIRED = 30;
 const MAX_RECENT_SYNCED = 5;
@@ -174,6 +175,17 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
                 conflictsNote: `${status.summary.conflicts} preserved local copy(ies) exist in ${collection}/conflicts/ (sync conflicts and deletion rescue backups are both preserved here). Review each copy, merge valuable content manually, or use sync_conflicts (action: 'list' | 'diff' | 'resolve'). Preserved copies are never pushed or pruned automatically, and sync_push refuses a posts/conflicts/ path with QUARANTINED_COPY_NOT_PUSHABLE.`,
               }
             : {}),
+          window: {
+            postsSyncLimit: resolvePostsSyncLimit(ctx.config),
+            localTracked: status.summary.total,
+            ...(snapMeta
+              ? {
+                  remoteArticles: snapMeta.articleCount,
+                  localeBreakdown: ctx.cache.getSnapshotLocaleCounts(collection),
+                }
+              : {}),
+            note: 'localTracked counts all local Markdown files before filters (including draft-only and invalid), so it can differ from remoteArticles.',
+          },
           ...(snapMeta
             ? {
                 snapshot: {

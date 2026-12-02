@@ -32,6 +32,7 @@ import type { CliContextResolver } from '../context.js';
 import { sameOrigin } from '../context.js';
 import { reportActionFailure } from '../report-failure.js';
 import type { ResolveProfileResult, WorkspaceLinkDrift } from '../../utils/profile.js';
+import { resolvePostsSyncLimit } from '../../utils/sync-limit-precedence.js';
 
 export interface InitPlanResult {
   effectiveOrigin?: string;
@@ -242,6 +243,10 @@ export function registerStatusInitCommands(
           );
         }
 
+        const windowLimit = resolvePostsSyncLimit(ctx.config);
+        console.log(
+          `🪟 Window: postsSyncLimit=${windowLimit} per status · localTracked=${status.summary.total} (all local files before filters)`,
+        );
         const snapMeta = ctx.cache.getSnapshotMeta(collection);
         if (snapMeta) {
           const snapIso = new Date(snapMeta.capturedAt).toISOString();

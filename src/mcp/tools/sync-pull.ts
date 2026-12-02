@@ -137,6 +137,14 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
         .describe(
           'Snapshot staleness warning threshold in days when using fromSnapshot (default: 30)',
         ),
+      limit: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe(
+          'One-shot override for maximum ARTICLES per status window (defaults to config.postsSyncLimit or 30; does not mutate .emit/config.json)',
+        ),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>
@@ -188,7 +196,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
             );
           }
 
-          const limit = resolvePostsSyncLimit(ctx.config);
+          const limit = resolvePostsSyncLimit(ctx.config, { postsSyncLimit: args.limit });
           const batchRes = pullFromSnapshot({
             workspaceRoot: ctx.root,
             cache: ctx.cache,

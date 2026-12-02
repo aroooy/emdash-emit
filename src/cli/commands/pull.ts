@@ -273,6 +273,7 @@ async function runBatchPull(
     collection: string;
     status: 'all' | 'draft' | 'published';
     concurrencyOption?: string;
+    limitOverride?: number;
     force?: boolean;
     prune: boolean;
     postsOnly: boolean;
@@ -290,7 +291,7 @@ async function runBatchPull(
   }
 
   // Pull articles and taxonomies via orchestrator facade
-  const limit = resolvePostsSyncLimit(ctx.config);
+  const limit = resolvePostsSyncLimit(ctx.config, { postsSyncLimit: args.limitOverride });
 
   const concurrency = resolveConcurrency(ctx.config, {
     concurrency: args.concurrencyOption ? parseInt(args.concurrencyOption, 10) : undefined,
@@ -346,6 +347,10 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
     .option('-c, --collection <collection>', 'Collection name (defaults to "posts")')
     .option('-s, --status <status>', 'Filter by status: "all", "draft", or "published"', 'all')
     .option('--no-prune', 'Do not prune local articles outside the sync window')
+    .option(
+      '-l, --limit <number>',
+      'Maximum ARTICLES per status window (default: 30 or config.postsSyncLimit in .emit/config.json; one-shot override)',
+    )
     .option(
       '--concurrency <number>',
       'Number of parallel article processing tasks (default: 8 or config)',
@@ -491,7 +496,17 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
             return;
           }
 
-          const limit = resolvePostsSyncLimit(ctx.config);
+          const limitOverride =
+            options.limit !== undefined ? Number.parseInt(String(options.limit), 10) : undefined;
+          if (
+            limitOverride !== undefined &&
+            (!Number.isFinite(limitOverride) || limitOverride <= 0)
+          ) {
+            throw new Error(
+              `Invalid --limit value "${options.limit}": expected a positive integer.`,
+            );
+          }
+          const limit = resolvePostsSyncLimit(ctx.config, { postsSyncLimit: limitOverride });
           const batchRes = pullFromSnapshot({
             workspaceRoot: ctx.root,
             cache: ctx.cache,
@@ -537,10 +552,21 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
         }
 
         if (!targetId) {
+          const limitOverride =
+            options.limit !== undefined ? Number.parseInt(String(options.limit), 10) : undefined;
+          if (
+            limitOverride !== undefined &&
+            (!Number.isFinite(limitOverride) || limitOverride <= 0)
+          ) {
+            throw new Error(
+              `Invalid --limit value "${options.limit}": expected a positive integer.`,
+            );
+          }
           await runBatchPull(ctx, {
             collection,
             status: options.status,
             concurrencyOption: options.concurrency,
+            limitOverride,
             force: options.force,
             prune: options.prune,
             postsOnly,
