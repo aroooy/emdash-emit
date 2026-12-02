@@ -21,6 +21,7 @@ describe('v0.2.9 S5: pull --limit / sync_pull(limit) & sync_status window visibi
 
   afterEach(() => {
     cache.close();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
@@ -222,5 +223,53 @@ describe('v0.2.9 S5: pull --limit / sync_pull(limit) & sync_status window visibi
     };
     expect(after.window.remoteArticles).toBe(2);
     expect(after.window.localeBreakdown).toEqual({ en: 1, ja: 1 });
+  });
+
+  it('sync_pull({ limit: 7 }) online batch path passes limit=7 to remote posts list API', async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        requestedUrls.push(url);
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+
+    let pullHandler!: (args: Record<string, unknown>) => Promise<{
+      isError?: boolean;
+      content: Array<{ type: string; text: string }>;
+    }>;
+    const server = {
+      tool: (name: string, _d: string, _s: unknown, fn: typeof pullHandler) => {
+        if (name === 'sync_pull') pullHandler = fn;
+      },
+    } as unknown as McpServer;
+    registerSyncPullTools(server, () => ({
+      root: tempDir,
+      paths: { root: tempDir } as never,
+      cache,
+      config: loadConfig(tempDir),
+      auth: { token: 'tok', origin: 'https://example.test', source: 'env' },
+      origin: 'https://example.test',
+      meta: {
+        profile: 'test',
+        workspace: tempDir,
+        origin: 'https://example.test',
+        resolvedBy: 'env',
+      },
+    }));
+
+    const res = await pullHandler({ limit: 7 });
+    expect(res.isError).toBeUndefined();
+    const postListUrls = requestedUrls.filter((u) => u.includes('/_emdash/api/content/posts'));
+    expect(postListUrls.length).toBeGreaterThan(0);
+    for (const url of postListUrls) {
+      expect(new URL(url).searchParams.get('limit')).toBe('7');
+    }
   });
 });

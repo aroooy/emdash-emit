@@ -31,6 +31,7 @@ import {
 } from '../../sync/status.js';
 import { formatToolError, formatToolSuccess, withResolvedContext } from '../tool-errors.js';
 import { resolvePostsSyncLimit } from '../../utils/sync-limit-precedence.js';
+import { isSnapshotStale, snapshotAgeDays } from '../../utils/snapshot-freshness.js';
 
 const MAX_ACTION_REQUIRED = 30;
 const MAX_RECENT_SYNCED = 5;
@@ -130,9 +131,7 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
         }
 
         const snapMeta = ctx.cache.getSnapshotMeta(collection);
-        const snapAgeDays = snapMeta
-          ? Math.max(0, Math.floor((Date.now() - snapMeta.capturedAt) / 86_400_000))
-          : null;
+        const snapAgeDays = snapMeta ? snapshotAgeDays(snapMeta.capturedAt) : null;
 
         const responsePayload = {
           summary: status.summary,
@@ -192,7 +191,7 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
                   capturedAt: snapMeta.capturedAt,
                   capturedAtIso: new Date(snapMeta.capturedAt).toISOString(),
                   ageDays: snapAgeDays,
-                  stale: snapAgeDays !== null && snapAgeDays >= 7,
+                  stale: snapMeta ? isSnapshotStale(snapMeta.capturedAt) : false,
                   articleCount: snapMeta.articleCount,
                   mediaCount: snapMeta.mediaCount,
                 },

@@ -315,7 +315,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
         }
 
         // Batch sync mode: taxonomies + articles (+ media if includeMedia)
-        const limit = resolvePostsSyncLimit(ctx.config);
+        const limit = resolvePostsSyncLimit(ctx.config, { postsSyncLimit: args.limit });
         const shouldPrune =
           args.prune !== undefined ? args.prune : args.noPrune ? false : undefined;
         const postsOnly = args.postsOnly === true;

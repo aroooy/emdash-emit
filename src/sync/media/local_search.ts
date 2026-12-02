@@ -23,6 +23,7 @@
 import path from 'node:path';
 import { ApiError } from '../../client/error.js';
 import type { CacheDatabase } from '../../db/cache.js';
+import { isSnapshotStale, snapshotAgeDays } from '../../utils/snapshot-freshness.js';
 import { resolveSearchDateBoundaries } from '../../utils/search-date.js';
 import { clampSearchLimit } from '../../utils/search-options.js';
 import { storageKeyToMarkdownRef } from '../../utils/naming.js';
@@ -135,11 +136,11 @@ export function searchLocalMirrorMedia(options: {
   // regardless of which collection captured it.
   const snapshotMeta = options.cache?.getLatestSnapshotMeta() ?? null;
   if (snapshotMeta && !options.mirroredOnly && options.cache) {
-    const ageDays = Math.max(0, Math.floor((Date.now() - snapshotMeta.capturedAt) / 86_400_000));
+    const ageDays = snapshotAgeDays(snapshotMeta.capturedAt);
     snapshotInfo = {
       capturedAt: new Date(snapshotMeta.capturedAt).toISOString(),
       ageDays: Number.isFinite(ageDays) ? ageDays : 0,
-      stale: Number.isFinite(ageDays) ? ageDays >= 7 : false,
+      stale: isSnapshotStale(snapshotMeta.capturedAt),
       mediaCount: snapshotMeta.mediaCount,
     };
 

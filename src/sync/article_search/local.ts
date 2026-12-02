@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readTaxonomyDir } from '../taxonomies.js';
 import { parseMarkdownLenient } from '../../utils/frontmatter.js';
+import { isSnapshotStale, snapshotAgeDays } from '../../utils/snapshot-freshness.js';
 import { resolveSearchDateBoundaries } from '../../utils/search-date.js';
 import { clampSearchLimit } from '../../utils/search-options.js';
 import { iterWorkspaceArticles } from '../workspace/index.js';
@@ -248,11 +249,11 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
   let snapshotInfo: ArticleSearchResult['snapshot'];
   const snapshotMeta = options.cache?.getSnapshotMeta(collection) ?? null;
   if (snapshotMeta && options.cache) {
-    const ageDays = Math.max(0, Math.floor((Date.now() - snapshotMeta.capturedAt) / 86_400_000));
+    const ageDays = snapshotAgeDays(snapshotMeta.capturedAt);
     snapshotInfo = {
       capturedAt: new Date(snapshotMeta.capturedAt).toISOString(),
-      ageDays: Number.isFinite(ageDays) ? ageDays : 0,
-      stale: Number.isFinite(ageDays) ? ageDays >= 7 : false,
+      ageDays,
+      stale: isSnapshotStale(snapshotMeta.capturedAt),
       articleCount: snapshotMeta.articleCount,
     };
 

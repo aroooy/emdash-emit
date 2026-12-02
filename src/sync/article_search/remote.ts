@@ -25,6 +25,7 @@ import { ApiError } from '../../client/error.js';
 import { searchEndpoint } from '../../client/endpoints.js';
 import { unwrapEnvelope, isSameRev, extractComparisonRev, extractRev } from '../../client/api.js';
 import type { CacheDatabase } from '../../db/cache.js';
+import { isSnapshotStale, snapshotAgeDays } from '../../utils/snapshot-freshness.js';
 import { resolveSearchDateBoundaries } from '../../utils/search-date.js';
 import { clampSearchLimit } from '../../utils/search-options.js';
 import { findLocalFilesByUlid } from '../workspace/index.js';
@@ -53,11 +54,10 @@ function buildArticleSnapshotInfo(
 ): ArticleSearchResult['snapshot'] {
   const meta = cache?.getSnapshotMeta(collection) ?? null;
   if (!meta) return undefined;
-  const ageDays = Math.max(0, Math.floor((Date.now() - meta.capturedAt) / 86_400_000));
   return {
     capturedAt: new Date(meta.capturedAt).toISOString(),
-    ageDays: Number.isFinite(ageDays) ? ageDays : 0,
-    stale: Number.isFinite(ageDays) ? ageDays >= 7 : false,
+    ageDays: snapshotAgeDays(meta.capturedAt),
+    stale: isSnapshotStale(meta.capturedAt),
     articleCount: meta.articleCount,
   };
 }
