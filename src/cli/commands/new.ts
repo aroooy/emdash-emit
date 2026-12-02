@@ -46,6 +46,10 @@ export function registerNewCommand(program: Command, resolveContext: CliContextR
     )
     .option('--no-taxonomies', 'Skip taxonomy auto-mapping when using --translation-of')
     .option(
+      '--no-inherit-published-at',
+      'Do not inherit publishedAt from the --translation-of source article (leave null)',
+    )
+    .option(
       '-b, --byline <slug>',
       'Author byline slug (defaults to first cached non-guest author by slug)',
     )
@@ -72,6 +76,7 @@ export function registerNewCommand(program: Command, resolveContext: CliContextR
           translationOf: options.translationOf,
           inheritTaxonomies: options.inheritTaxonomies,
           noTaxonomies: options.taxonomies === false,
+          inheritPublishedAt: options.inheritPublishedAt !== false,
           byline: options.byline,
           categories: options.categories,
           tags: options.tags,
@@ -102,6 +107,9 @@ export function registerNewCommand(program: Command, resolveContext: CliContextR
         }
         if (res.assigned.featuredImage) {
           assignedParts.push(`featuredImage=${res.assigned.featuredImage}`);
+        }
+        if (res.assigned.publishedAt) {
+          assignedParts.push(`publishedAt=${res.assigned.publishedAt}`);
         }
         if (res.assigned.description) {
           assignedParts.push(`description="${res.assigned.description}"`);

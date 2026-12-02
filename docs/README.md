@@ -17,14 +17,14 @@ Emit (`emdash-emit`) の公式ドキュメント・詳細設計書・過去計�
 | 5   | **[media-id-spaces.md](./media-id-spaces.md)**                             | **二重メディア識別子空間仕様**<br>_(AGENTS.md 指定の最重要仕様書)_                                                                                                             | D1 media record `id` と R2 `storageKey` の分離仕様、エンドポイント別受付マトリクス、移行データセットの挙動、`verifiedStorageKeys` / `orphanStorageKeys` の解決順序                                                                                       |
 | 6   | **[taxonomies-and-bylines.md](./taxonomies-and-bylines.md)**               | **タクソノミー二層表現・著者管理**<br>(`src/sync/taxonomies.ts`, `src/sync/terms.ts`, `src/sync/bylines.ts`, `src/utils/taxonomy-*.ts`)                                        | Two-Layer Representation（Layer A パーセントエンコード ⇔ Layer B デコード表示）、スラッグ衝突解決、0-GET 削除ターム自動自己修復、Pre-PUT Remote Audit と G19 Wipe Guard、Bylines 同期                                                                    |
 | 7   | **[safety-guards-and-diagnostics.md](./safety-guards-and-diagnostics.md)** | **安全ガード G1〜G24・診断・検索・FAQ**<br>(`src/sync/guards.ts`, `src/sync/preflight.ts`, `src/sync/doctor.ts`, `src/sync/article_search/*`)                                  | Guard Registry (G1〜G24) 完全一覧と静的検証 Rules 1〜5、`emit doctor` 6検査ベクトルとオフライン原則、Snapshot-First 検索 (`snapshotStatus` / `--live` FTS)、Troubleshooting & FAQ                                                                        |
-| 8   | **[cli-and-mcp-reference.md](./cli-and-mcp-reference.md)**                 | **CLI コマンド & MCP ツール完全リファレンス**<br>(`src/bin/emit.ts`, `src/cli/commands/*`, `src/mcp/tools/*`)                                                                  | 全 19 Top-level CLI コマンド（＋10 サブコマンド）および全 17 MCP ツールの全オプション、パラメータスキーマ、出力例                                                                                                                                        |
+| 8   | **[cli-and-mcp-reference.md](./cli-and-mcp-reference.md)**                 | **CLI コマンド & MCP ツール完全リファレンス**<br>(`src/bin/emit.ts`, `src/cli/commands/*`, `src/mcp/tools/*`)                                                                  | 全 24 Top-level CLI コマンド（＋9 サブコマンド）および全 21 MCP ツールの全オプション、パラメータスキーマ、出力例                                                                                                                                         |
 | 9   | **[npm-publish-guide.md](./npm-publish-guide.md)**                         | **パッケージ公開・リリース運用手順**                                                                                                                                           | npm パッケージビルド、品質ゲート検証、公開・バージョニング手順                                                                                                                                                                                           |
 
 ---
 
 ## 2. バージョン別 実装計画書・評価アーカイブ（`docs/plans/`）
 
-各リリースごとの設計、レビュー、検証記録のアーカイブです（SemVer ゼロ埋め `v0.1.xxx-<topic>` 形式で時系列ソート可能）。
+各リリースごとの設計、レビュー、検証記録のアーカイブです（SemVer ゼロ埋め `v0.1.xxx-<topic>` / `v0.2.xxx-<topic>` 形式で時系列ソート可能。`v0.1.047` 以降は [`docs/plans/`](./plans/) を直接参照してください）。
 
 - [v0.1.046](./plans/v0.1.046-documentation-architecture-reorg.md) — ドキュメント体系再編・境界別詳細設計書整備・README/AGENTS.md 再構成計画書
 - [v0.1.045](./plans/v0.1.045-search-scanner-and-layer-convergence.md) — 検索系スキャナの収束・重複ロジックの正本化・層境界の是正

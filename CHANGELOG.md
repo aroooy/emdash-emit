@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.7] - 2026-12-02
+
+### Added
+
+- **Translation `publishedAt` inheritance (`emit new --translation-of` / `sync_new`) (D2)**:
+  - Inherit source `publishedAt` by default when scaffolding a translation (`assigned.publishedAt` is populated only when non-null). Pass `--no-inherit-published-at` (MCP `inheritPublishedAt: false`) to leave `publishedAt: null`. Because `commitPostPush` prioritizes `publishedAt` for the filename date prefix, the first push renames the translation file to match that date.
+- **Sibling `raw_json` confirmation for `featuredImage` (R6 third evidence source, D3)**:
+  - When neither a local media companion nor `snapshot_media` confirms `featuredImage`, `preserveOrResolveFeaturedImage` now checks `cache.listEntries(collection)` for a synced sibling in the same `translationGroup` whose cached `raw_json` names the same ULID with `provider !== 'external'` and a non-empty `id`. Confirmed assets emit an informational `notices` line instead of a warning (external-provider entries remain excluded).
+
+### Fixed
+
+- **`AmbiguousProfileError` CLI duplication (D1)**: removed the redundant `Please specify a profile...` and `Available profiles:` lines in `src/cli/context.ts` that duplicated `AmbiguousProfileError.message`.
+
+### Documentation
+
+- **Deterministic Preflight Validation philosophy & count alignment** (`README.md`, `docs/safety-guards-and-diagnostics.md`, `docs/README.md`, `docs/cli-and-mcp-reference.md`, `emit guide`):
+  - Reframed G1–G24 as code-level validation gates at the system boundary (not prompt rules for AI agents), aligned CLI/MCP/guard counts across `README.md` (`24` commands + `9` subcommands, `21` MCP tools, `24` guards) and `docs/README.md`, added `emit preview` / `emit push-media` / `emit delete-media` to the README CLI table, and fixed TOC numbering (`3. Recommended .gitignore`).
+
 ## [0.2.6] - 2026-12-02
 
 The i18n-feedback batch (requirements R1–R13 from the multi-locale production session, consolidated into this single release; see `docs/plans/v0.2.006-active-profile-removal.md`).

@@ -236,7 +236,11 @@ export async function pushArticle(
       options.cache,
       id,
       options.workspaceRoot,
-      { skipCompanionCheck: fiResolution?.autoUploaded },
+      {
+        skipCompanionCheck: fiResolution?.autoUploaded,
+        translationGroup: parsed.frontmatter.translationGroup,
+        collection,
+      },
     );
     warnings.push(...fiStage.warnings);
     notices.push(...fiStage.notices);
@@ -390,7 +394,11 @@ export async function pushArticle(
         options.cache,
         id,
         options.workspaceRoot,
-        { skipCompanionCheck: fiResolution?.autoUploaded },
+        {
+          skipCompanionCheck: fiResolution?.autoUploaded,
+          translationGroup: parsed.frontmatter.translationGroup,
+          collection,
+        },
       );
       warnings.push(...fiStageUpdate.warnings);
       notices.push(...fiStageUpdate.notices);
@@ -468,6 +476,8 @@ export async function pushArticle(
               skipCompanionCheck:
                 fiResolution?.mediaId === parsed.frontmatter.featuredImage &&
                 fiResolution?.autoUploaded,
+              translationGroup: parsed.frontmatter.translationGroup,
+              collection,
             },
           );
           warnings.push(...fiStageRepush.warnings);

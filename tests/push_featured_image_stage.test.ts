@@ -252,4 +252,128 @@ describe('featuredImage staging notices (v0.2.6 R6/R12)', () => {
     expect(fiWarnings[0]).not.toContain('media_upload');
     expect(res.notices).toBeUndefined();
   });
+
+  it('downgrades to info when a synced sibling in the same translationGroup has a non-external record id (v0.2.7 D3)', async () => {
+    writeCompanion({ id: recordUlid });
+    const groupUlid = '01HZZZZZZZZZZZZZZZZZZZZZ88';
+    const siblingId = '01HZZZZZZZZZZZZZZZZZZZZZ77';
+    cache.saveEntry({
+      id: siblingId,
+      collection: 'posts',
+      slug: 'source-ja',
+      status: 'published',
+      title: 'Source',
+      rev: 'rev_s1',
+      rawJson: JSON.stringify({
+        item: {
+          id: siblingId,
+          translationGroup: groupUlid,
+          data: { featured_image: { provider: 'local', id: unknownUlid } },
+        },
+      }),
+      updatedAt: 1700000000,
+    });
+
+    seedTrackedArticle();
+    const relPath = path.join('posts', 'en', 'draft', `20261202_${articleId}-test-post.md`);
+    const fullPath = path.join(tempDir, relPath);
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(
+      fullPath,
+      [
+        '---',
+        `id: ${articleId}`,
+        'slug: test-post',
+        'title: "Test Post"',
+        'collection: posts',
+        'status: draft',
+        'publishedAt: null',
+        'locale: en',
+        `translationGroup: ${groupUlid}`,
+        `featuredImage: ${unknownUlid}`,
+        '---',
+        '',
+        'Body',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+    const mock = pushMock();
+
+    const res = await pushArticle(relPath, {
+      ...options,
+      workspaceRoot: tempDir,
+      cache,
+      fetchFn: mock.fetchFn as unknown as typeof fetch,
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.warnings.filter((w) => w.includes('featuredImage'))).toEqual([]);
+    expect(res.notices?.some((n) => n.includes(siblingId))).toBe(true);
+  });
+
+  it('keeps warning when the synced sibling featured_image is provider: external (v0.2.7 D3)', async () => {
+    writeCompanion({ id: recordUlid });
+    const groupUlid = '01HZZZZZZZZZZZZZZZZZZZZZ88';
+    const siblingId = '01HZZZZZZZZZZZZZZZZZZZZZ77';
+    cache.saveEntry({
+      id: siblingId,
+      collection: 'posts',
+      slug: 'source-ja',
+      status: 'published',
+      title: 'Source',
+      rev: 'rev_s1',
+      rawJson: JSON.stringify({
+        item: {
+          id: siblingId,
+          translationGroup: groupUlid,
+          data: {
+            featured_image: {
+              provider: 'external',
+              id: '',
+              src: `/_emdash/api/media/file/${unknownUlid}.jpg`,
+            },
+          },
+        },
+      }),
+      updatedAt: 1700000000,
+    });
+
+    seedTrackedArticle();
+    const relPath = path.join('posts', 'en', 'draft', `20261202_${articleId}-test-post.md`);
+    const fullPath = path.join(tempDir, relPath);
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(
+      fullPath,
+      [
+        '---',
+        `id: ${articleId}`,
+        'slug: test-post',
+        'title: "Test Post"',
+        'collection: posts',
+        'status: draft',
+        'publishedAt: null',
+        'locale: en',
+        `translationGroup: ${groupUlid}`,
+        `featuredImage: ${unknownUlid}`,
+        '---',
+        '',
+        'Body',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+    const mock = pushMock();
+
+    const res = await pushArticle(relPath, {
+      ...options,
+      workspaceRoot: tempDir,
+      cache,
+      fetchFn: mock.fetchFn as unknown as typeof fetch,
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.warnings.filter((w) => w.includes('featuredImage'))).toHaveLength(1);
+    expect(res.notices).toBeUndefined();
+  });
 });

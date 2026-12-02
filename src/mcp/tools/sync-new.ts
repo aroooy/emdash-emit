@@ -95,6 +95,12 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
         .describe(
           'Include the available categories/tags hint block in the response (default: true). Set false in batch translation sessions to keep responses small. When included, the list is scoped to the scaffold target locale.',
         ),
+      inheritPublishedAt: z
+        .boolean()
+        .optional()
+        .describe(
+          'When translationOf is set, inherit publishedAt from the source article (default: true; first push renames the file to that date prefix). Set false to leave publishedAt: null.',
+        ),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>
@@ -110,6 +116,7 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
           translationOf: args.translationOf,
           inheritTaxonomies: args.inheritTaxonomies,
           noTaxonomies: args.noTaxonomies,
+          inheritPublishedAt: args.inheritPublishedAt,
           byline: args.byline,
           categories: args.categories,
           tags: args.tags,
@@ -127,6 +134,9 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
         }
         if (res.assigned.featuredImage) {
           assignedParts.push(`featuredImage=${res.assigned.featuredImage}`);
+        }
+        if (res.assigned.publishedAt) {
+          assignedParts.push(`publishedAt=${res.assigned.publishedAt}`);
         }
         if (res.assigned.description) {
           assignedParts.push(`description="${res.assigned.description}"`);

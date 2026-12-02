@@ -211,9 +211,7 @@ export function createCliContextResolver(): CliContextResolver {
       }
     } catch (err: unknown) {
       if (err instanceof AmbiguousProfileError) {
-        console.error(`\n❌ Error: ${err.message}`);
-        console.error('   Please specify a profile with --profile <name>.');
-        console.error(`   Available profiles: ${err.availableProfiles.join(', ')}\n`);
+        console.error(`\n❌ Error: ${err.message}\n`);
         process.exit(1);
       }
       throw err;

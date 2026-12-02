@@ -41,6 +41,54 @@ import type { PushOptions } from './types.js';
 
 export interface FeaturedImageResolveOptions {
   skipCompanionCheck?: boolean;
+  /** Translation group ULID of the article being pushed, used for v0.2.7 D3 sibling confirmation. */
+  translationGroup?: string;
+  /** Collection name scoping `cache.listEntries()` for D3 (default: `'posts'`). */
+  collection?: string;
+}
+
+/**
+ * Checks whether a synced sibling in the same `translationGroup` already carries `targetUlid` as a
+ * non-external (D1 record id) `featured_image` in its cached remote payload (v0.2.7 D3, 0-HTTP).
+ *
+ * External-provider entries are deliberately excluded because their `src` ULID is an R2 `storageKey`,
+ * which would 404 if sent as `{ id }` on a translation push.
+ */
+function findGroupRecordIdConfirmation(
+  cache: CacheDatabase | undefined,
+  articleId: string,
+  collection: string | undefined,
+  translationGroup: string | undefined,
+  targetUlid: string,
+): string | undefined {
+  if (!cache || !translationGroup) return undefined;
+  for (const entry of cache.listEntries(collection ?? 'posts')) {
+    if (entry.id === articleId) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(entry.rawJson);
+    } catch {
+      continue;
+    }
+    if (!parsed || typeof parsed !== 'object') continue;
+    const envelope = parsed as Record<string, unknown>;
+    const item = (
+      envelope.item && typeof envelope.item === 'object' ? envelope.item : envelope
+    ) as Record<string, unknown>;
+    const rawGroup = item.translationGroup ?? item.translation_group ?? item.translationGroupId;
+    if (typeof rawGroup !== 'string' || rawGroup !== translationGroup) continue;
+    const itemData = (item.data && typeof item.data === 'object' ? item.data : {}) as Record<
+      string,
+      unknown
+    >;
+    const remoteFi = itemData.featured_image;
+    if (!remoteFi || typeof remoteFi !== 'object') continue;
+    const fiObj = remoteFi as Record<string, unknown>;
+    if (fiObj.provider === 'external') continue;
+    if (typeof fiObj.id !== 'string' || !fiObj.id.trim()) continue;
+    if (extractMediaUlid(remoteFi) === targetUlid) return entry.id;
+  }
+  return undefined;
 }
 
 /**
@@ -218,9 +266,22 @@ export function preserveOrResolveFeaturedImage(
             `featuredImage ${targetUlid} exists in the local media snapshot${snapshotRecord.storageKey ? ` (storageKey: ${snapshotRecord.storageKey})` : ''}; the local mirror file is not created yet. Nothing to do — optionally run "emit pull-media --storage-key ${snapshotRecord.storageKey ?? '<key>'}" to mirror it locally.`,
           );
         } else {
-          warnings.push(
-            `featuredImage ${targetUlid} was not found in the mirrored media under media/ nor in the local media snapshot, so Emit could not confirm this media ID exists. The ID is sent as-is and EmDash resolves it, but if the ID is wrong the hero image will be missing. Double-check it is a media record id and not an R2 storageKey (docs/media-id-spaces.md); run "emit pull-media" to mirror remote media locally.`,
+          const siblingId = findGroupRecordIdConfirmation(
+            cache,
+            id,
+            options?.collection,
+            options?.translationGroup,
+            targetUlid,
           );
+          if (siblingId) {
+            notices.push(
+              `featuredImage ${targetUlid} is confirmed as a non-external media record id on synced translation-group sibling ${siblingId}; the local mirror file is not created yet. Nothing to do — optionally run "emit pull-media --article ${siblingId}" to mirror it locally.`,
+            );
+          } else {
+            warnings.push(
+              `featuredImage ${targetUlid} was not found in the mirrored media under media/ nor in the local media snapshot, so Emit could not confirm this media ID exists. The ID is sent as-is and EmDash resolves it, but if the ID is wrong the hero image will be missing. Double-check it is a media record id and not an R2 storageKey (docs/media-id-spaces.md); run "emit pull-media" to mirror remote media locally.`,
+            );
+          }
         }
       }
     }

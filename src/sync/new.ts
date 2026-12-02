@@ -242,6 +242,7 @@ interface ResolvedTranslationSource {
   slug: string;
   locale: string;
   translationGroup?: string;
+  publishedAt?: string | null;
   featuredImage?: string | null;
   bylines: string[];
   taxonomies: {
@@ -271,6 +272,7 @@ function resolveTranslationSource(
       slug: parsed.frontmatter.slug,
       locale: parsed.frontmatter.locale || 'ja',
       translationGroup: parsed.frontmatter.translationGroup,
+      publishedAt: parsed.frontmatter.publishedAt,
       featuredImage: parsed.frontmatter.featuredImage,
       bylines: parsed.frontmatter.bylines ?? [],
       taxonomies: {
@@ -300,6 +302,7 @@ function resolveTranslationSource(
             slug: fm.slug,
             locale: fm.locale || 'ja',
             translationGroup: fm.translationGroup,
+            publishedAt: fm.publishedAt,
             featuredImage: fm.featuredImage,
             bylines: Array.isArray(fm.bylines) ? fm.bylines : [],
             taxonomies: {
@@ -336,6 +339,8 @@ export interface CreateArticleOptions {
   translationOf?: string;
   inheritTaxonomies?: boolean;
   noTaxonomies?: boolean;
+  /** Inherit source `publishedAt` when `--translation-of` is used (default: true; v0.2.7 D2). */
+  inheritPublishedAt?: boolean;
   byline?: string;
   cache?: CacheDatabase;
   candidates?: TaxonomyCandidates;
@@ -365,6 +370,7 @@ export interface CreateArticleResult {
     featuredImageSourceId?: string;
     /** The storageKey local evidence recorded for the normalized value, when it did. */
     featuredImageStorageKey?: string;
+    publishedAt?: string;
     description?: string;
   };
   /**
@@ -596,13 +602,18 @@ export function createArticleScaffold(options: CreateArticleOptions): CreateArti
     }
   }
 
+  const inheritedPublishedAt =
+    translationSource && options.inheritPublishedAt !== false && translationSource.publishedAt
+      ? translationSource.publishedAt
+      : null;
+
   const frontmatter: Frontmatter = {
     id,
     slug,
     title,
     collection,
     status: 'draft',
-    publishedAt: null,
+    publishedAt: inheritedPublishedAt,
     locale,
     ...(translationSource ? { translationOf: translationSource.id } : {}),
     ...(translationSource?.translationGroup
@@ -657,6 +668,7 @@ export function createArticleScaffold(options: CreateArticleOptions): CreateArti
         ? { featuredImageSourceId: translationSource.id }
         : {}),
       ...(featuredImageStorageKey ? { featuredImageStorageKey } : {}),
+      ...(inheritedPublishedAt ? { publishedAt: inheritedPublishedAt } : {}),
       ...(initialSeo?.description ? { description: initialSeo.description } : {}),
     },
   };

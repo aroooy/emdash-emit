@@ -400,8 +400,10 @@ export function registerStatusInitCommands(
 
 ■ Batch Translation Workflow (low-token, v0.2.6)
   1. emit new --translation-of <fileOrId> --locale <ll> --no-term-hints   (repeat per locale;
-     omit the slug argument to inherit the source slug; the source ULID/slug mismatch infos are
-     informational only — same-group slugs are a site convention, not an Emit guard)
+     omit the slug argument to inherit the source slug; publishedAt is also inherited by default
+     — pass --no-inherit-published-at to leave null, and note first push renames the file to
+     that date prefix; the source ULID/slug mismatch infos are informational only — same-group
+     slugs are a site convention, not an Emit guard)
   2. Edit the generated posts/<locale>/draft/*.md files.
   3. emit push --all
      (MCP: sync_new(translationOf, termHints:false) x N, then sync_push(pushPending:true) —

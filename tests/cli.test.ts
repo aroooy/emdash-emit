@@ -245,6 +245,11 @@ describe('Emit CLI (Commander)', () => {
       expect(errLines.join('\n')).toContain('❌ Multiple site profiles exist');
       expect(errLines.join('\n')).toContain('site-a');
       expect(errLines.join('\n')).not.toContain('    at ');
+
+      // Context-resolved commands (e.g. `status`) must not duplicate `Available profiles:` (v0.2.7 D1).
+      await runCli(['status']);
+      expect(exitCode).toBe(1);
+      expect(errLines.join('\n').match(/Available profiles:/g)).toHaveLength(1);
     } finally {
       console.error = originalError;
       process.exit = originalExit;
