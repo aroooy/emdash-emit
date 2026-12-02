@@ -23,7 +23,9 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ContextResolver } from '../context.js';
+import type { CacheDatabase } from '../../db/cache.js';
 import { pushArticle } from '../../sync/push/index.js';
+import { pushAll } from '../../sync/orchestrator.js';
 import { promoteAllDraftTerms } from '../../sync/taxonomies.js';
 import { getWorkspaceStatus } from '../../sync/status.js';
 import {
@@ -33,10 +35,103 @@ import {
 import { resolveNoTaxonomyAuditOption } from '../../utils/config.js';
 import { formatToolSuccess, formatToolTextWithMeta, withResolvedContext } from '../tool-errors.js';
 
+const MAX_BATCH_ACTIONABLE = 10;
+const MAX_BATCH_NOTICES = 10;
+
+// Derived instead of imported: Axis 2 pins ALLOWED_LAYER_2_SYMBOLS to runtime symbols, and widening
+// it for a type-only import would need owner approval. `pushAll` itself is already allow-listed.
+type PushAllResult = Awaited<ReturnType<typeof pushAll>>;
+
+/**
+ * v0.2.6 R7 — summary-first batch push response. Counts, then at most 10 actionable items, folded
+ * renames (`renamed: [{from,to}]` instead of 14 `Local file renamed` lines), and folded notices
+ * (per-article ℹ️ lines with a `filePath: ` prefix plus the total, so R6/R12/R9 infos survive a
+ * batch without dominating it). 0-HTTP: draft-vs-published classification reads the just-pushed
+ * disk status items, never the remote.
+ */
+function buildPushBatchSummary(
+  batch: PushAllResult,
+  workspaceRoot: string,
+  cache: CacheDatabase,
+  collection: string,
+): Record<string, unknown> {
+  const items = getWorkspaceStatus(workspaceRoot, cache, collection).items;
+  let pushed = 0;
+  let stagedAsDraft = 0;
+  let published = 0;
+  let conflicts = 0;
+  let failed = 0;
+  const renamed: Array<{ from: string; to: string }> = [];
+  const notices: string[] = [];
+  const actionable: Array<{ filePath: string; id: string; reason: string }> = [];
+
+  for (const r of batch.results) {
+    if (r.previousFilePath) renamed.push({ from: r.previousFilePath, to: r.filePath });
+    if (r.conflict) {
+      conflicts += 1;
+      actionable.push({
+        filePath: r.filePath,
+        id: r.id,
+        reason: 'conflict — resolve with sync_conflicts',
+      });
+      continue;
+    }
+    if (!r.success) {
+      failed += 1;
+      actionable.push({
+        filePath: r.filePath,
+        id: r.id,
+        reason: r.errors?.[0]?.message ?? 'push failed',
+      });
+      continue;
+    }
+    pushed += 1;
+    const disk = items.find((it) => it.id === r.id);
+    if (disk?.status === 'published' && !r.hasDraftRevision) published += 1;
+    else stagedAsDraft += 1;
+    for (const n of r.notices ?? []) notices.push(`${r.filePath}: ${n}`);
+    const mismatch = findTranslationGroupSlugMismatch(items, r.id);
+    if (mismatch) notices.push(`${r.filePath}: ${formatTranslationSlugMismatchNotice(mismatch)}`);
+    if (r.warnings.length > 0) {
+      actionable.push({
+        filePath: r.filePath,
+        id: r.id,
+        reason: `warnings (${r.warnings.length}) — read them before trusting this push`,
+      });
+    }
+  }
+
+  return {
+    summary: {
+      pushed,
+      stagedAsDraft,
+      published,
+      conflicts,
+      failed,
+      skipped: batch.skipped,
+      invalid: batch.invalid,
+    },
+    ...(renamed.length > 0 ? { renamed } : {}),
+    ...(notices.length > 0
+      ? { notices: notices.slice(0, MAX_BATCH_NOTICES), noticesTotal: notices.length }
+      : {}),
+    ...(actionable.length > 0
+      ? {
+          actionable: actionable.slice(0, MAX_BATCH_ACTIONABLE),
+          ...(actionable.length > MAX_BATCH_ACTIONABLE ? { actionableTruncated: true } : {}),
+        }
+      : {}),
+    message:
+      batch.total === 0
+        ? 'Nothing to push: no locally modified/untracked articles found.'
+        : `Pushed ${pushed} of ${batch.total} pending article(s) (${stagedAsDraft} staged as draft, ${published} published). ${conflicts} conflict(s), ${failed} failure(s), ${batch.skipped} skipped.`,
+  };
+}
+
 export function registerSyncPushTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
     'sync_push',
-    'Push local Markdown article modifications or new articles to remote EmDash CMS. Automatically uploads standalone draft images in media/drafts/<file>, rewrites body URLs to /_emdash/api/media/file/<storageKey>, and promotes (moves) files to media/ (the original file in media/drafts/ is removed upon promotion). Performs 3-way merge to protect remote edits. Requires allowPublish=true when transitioning status from draft to published. If conflict markers are inserted, resolve them locally before re-pushing. Paths under posts/conflicts/ are preserved rescue copies and are refused with QUARANTINED_COPY_NOT_PUSHABLE: merge their content into the canonical article first. Note: On <!--ec:block ... --> opaque fences, safe image layout/caption attributes (alignment, displayWidth, displayHeight, caption, title, alt), block removal, and reordering are permitted, while modifying structural keys (_key, asset, etc.) or unknown blocks is rejected by Guard G9 unless allowModifiedOpaqueBlocks=true.',
+    'Push local Markdown article modifications or new articles to remote EmDash CMS. Set pushPending=true (no filePath) to push ALL locally modified/untracked articles in one batch, like "emit push --all" — the response is then summary-first. Automatically uploads standalone draft images in media/drafts/<file>, rewrites body URLs to /_emdash/api/media/file/<storageKey>, and promotes (moves) files to media/ (the original file in media/drafts/ is removed upon promotion). Performs 3-way merge to protect remote edits. Requires allowPublish=true when transitioning status from draft to published. If conflict markers are inserted, resolve them locally before re-pushing. Paths under posts/conflicts/ are preserved rescue copies and are refused with QUARANTINED_COPY_NOT_PUSHABLE: merge their content into the canonical article first. Note: On <!--ec:block ... --> opaque fences, safe image layout/caption attributes (alignment, displayWidth, displayHeight, caption, title, alt), block removal, and reordering are permitted, while modifying structural keys (_key, asset, etc.) or unknown blocks is rejected by Guard G9 unless allowModifiedOpaqueBlocks=true.',
     {
       filePath: z
         .string()
@@ -49,6 +144,12 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
         .optional()
         .describe(
           'When true, promotes all staged offline draft taxonomy terms under drafts/ without pushing any articles.',
+        ),
+      pushPending: z
+        .boolean()
+        .optional()
+        .describe(
+          'When true, pushes ALL locally modified/untracked articles in one batch — the same candidate discovery as "emit push --all". Do not pass filePath. The response is summary-first: { pushed, stagedAsDraft, published, conflicts, skipped } counts plus up to 10 actionable items, renamed paths, and folded notices, so a 14-article batch stays one small response. Per-article entry locks and 7-min lock behavior are unchanged.',
         ),
       allowPublish: z
         .boolean()
@@ -100,9 +201,17 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
       withResolvedContext(resolveContext, args, async (ctx) => {
         const origin = ctx.origin;
 
+        const noTaxonomyAudit = resolveNoTaxonomyAuditOption({
+          cliFlag: args.noTaxonomyAudit,
+          configValue: ctx.config.noTaxonomyAudit,
+        });
+
         if (args.termsOnly) {
           if (args.filePath) {
             throw new Error('Cannot specify both filePath and termsOnly=true.');
+          }
+          if (args.pushPending) {
+            throw new Error('Cannot specify both pushPending=true and termsOnly=true.');
           }
           const promoted = await promoteAllDraftTerms({
             workspaceRoot: ctx.root,
@@ -124,14 +233,35 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
           );
         }
 
-        if (!args.filePath) {
-          throw new Error('filePath is required unless termsOnly=true.');
+        // v0.2.6 R7: batch mode calls `pushAll()` (Layer 2, already allow-listed) with the same
+        // candidate discovery as `emit push --all`; MCP and CLI symmetry comes for free because no
+        // candidate arguments are invented here. Per-article locks stay inside pushArticle.
+        if (args.pushPending) {
+          if (args.filePath) {
+            throw new Error('Cannot specify both filePath and pushPending=true.');
+          }
+          const batch = await pushAll({
+            workspaceRoot: ctx.root,
+            cache: ctx.cache,
+            collection: ctx.config.defaultCollection,
+            origin,
+            token: ctx.auth.token,
+            refreshToken: ctx.auth.refreshToken,
+            allowPublish: args.allowPublish,
+            allowModifiedOpaqueBlocks: args.allowModifiedOpaqueBlocks,
+            noTaxonomyAudit,
+            localMediaRefs:
+              args.localMediaRefs === undefined ? ctx.config.localMediaRefs : args.localMediaRefs,
+          });
+          return formatToolSuccess(
+            buildPushBatchSummary(batch, ctx.root, ctx.cache, ctx.config.defaultCollection),
+            ctx.meta,
+          );
         }
 
-        const noTaxonomyAudit = resolveNoTaxonomyAuditOption({
-          cliFlag: args.noTaxonomyAudit,
-          configValue: ctx.config.noTaxonomyAudit,
-        });
+        if (!args.filePath) {
+          throw new Error('filePath is required unless termsOnly=true or pushPending=true.');
+        }
 
         const res = await pushArticle(args.filePath, {
           workspaceRoot: ctx.root,

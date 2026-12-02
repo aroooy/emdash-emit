@@ -43,6 +43,13 @@ All safety guardrails are centrally registered in `GUARD_REGISTRY` (`src/sync/gu
 4. **Rule 4 (Code-less Guard Validation)**: Validates runtime behavior for informational/auto-trim guards (`G1`, `G7`, `G8`, `G11` label).
 5. **Rule 5 (Test Coverage Enforcement)**: Every one of the 21 unique guard error codes across 17 active guards must appear as an explicit string literal in `tests/` (excluding dynamic registry tests `tests/guards.test.ts` and `tests/presentation_symmetry.test.ts`).
 
+### Deliberate Non-Guards (info-level surfaces)
+
+Not every push-time observation is a guard. Emit keeps the following as `ℹ️` info lines (CLI and MCP alike) that never block, never appear under `Warnings`, and carry no bypass flag, because they name site conventions rather than correctness defects:
+
+- **Translation-group slug divergence (v0.2.6 R9)**: articles sharing a frontmatter `translationGroup` but using different slugs are reported once at `sync_new(translationOf)` (explicit slug) and after `emit push` / `sync_push` (0-HTTP, local evidence only). Cross-locale slug identity is a site convention — some sites rely on a locale/404 fallback instead — so Emit must not enforce or block either choice.
+- **featuredImage snapshot confirmations (v0.2.6 R6/R12)**: an id confirmed only by the local media snapshot, and a storageKey→record-id normalization, are info notices, not warnings.
+
 ---
 
 ## 2. Workspace Doctor Diagnostics (`src/sync/doctor.ts`)

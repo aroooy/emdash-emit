@@ -398,6 +398,15 @@ export function registerStatusInitCommands(
   4. Publish Live:  Update frontmatter status to "published", then run:
                     emit push <file> --allow-publish
 
+■ Batch Translation Workflow (low-token, v0.2.6)
+  1. emit new --translation-of <fileOrId> --locale <ll> --no-term-hints   (repeat per locale;
+     omit the slug argument to inherit the source slug; the source ULID/slug mismatch infos are
+     informational only — same-group slugs are a site convention, not an Emit guard)
+  2. Edit the generated posts/<locale>/draft/*.md files.
+  3. emit push --all
+     (MCP: sync_new(translationOf, termHints:false) x N, then sync_push(pushPending:true) —
+      summary-first counts + top actionable items, small even for 14 articles)
+
 ■ Handy Commands
   - emit status       ... View local editing status and diff against remote
   - emit pull [id]    ... Sync remote articles + taxonomies into local workspace

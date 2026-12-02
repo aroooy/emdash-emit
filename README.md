@@ -280,6 +280,13 @@ Emit supports two primary entry flows—**Workflow A (One-Shot New Draft)** and 
                          unpublished draft revision [published*] without altering live!*)
    • Publish Live:     Set "status: published" in frontmatter, then run:
                        emit push <file> --allow-publish
+
+  [4. BATCH TRANSLATION (low-token; MCP workflow)]
+   • Scaffold per locale:  emit new --translation-of <idOrFile> --locale en --no-term-hints
+                           (MCP: sync_new(translationOf, termHints: false) — omit slug to inherit
+                            the source slug; group slug mismatches print info lines, never guards)
+   • Edit the generated Markdown files, then push everything at once:
+     emit push --all   (CLI)   |   sync_push(pushPending: true)  (MCP summary-first response)
 ```
 
 ### Canonical Frontmatter Example
@@ -330,29 +337,29 @@ Write your Markdown body here (do not repeat `# Building AI-Powered CMS Tools` a
 
 Emit provides **17 top-level CLI commands** (plus **10 subcommands** under `profile` and `conflicts`). For all flags, parameters, and output examples, see **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)**.
 
-| Command                       | Summary                                                                                                                           | Common Example                                                                                             |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `emit init`                   | Initialize workspace (`.emit/config.json`, `cache.db`, `.emit/.gitignore`) or re-link a moved folder                              | `emit init` / `emit init --profile work`                                                                   |
-| `emit profile`                | Manage site profiles (`list`, `add`, `current`, `set-token`, `remove`, `use`)                                                     | `emit profile add blog --origin <url> --workspace .`                                                       |
-| `emit new <slug>`             | Scaffold a new draft offline (or localized translation via `--translation-of` with Auto-Map) & G18 duplicate-slug guard           | `emit new my-post -t "Title" -l ja -C tech -T ai`                                                          |
-| `emit new-term <tax> <slug>`  | Stage a new category or tag term offline in `<tax>/drafts/<locale>/` (auto-created & promoted on `emit push`)                     | `emit new-term tag typescript --name "TypeScript" -l ja`                                                   |
-| `emit update-term <tax> <tgt>`| Update an existing category or tag term (`--name`, `--slug`, `--parent`, `--clear-parent`, `--description`) and refresh local YAML | `emit update-term category news --name "お知らせ" -l ja`                                                   |
-| `emit pull [target]`          | Pull sliding window (articles + taxonomies + referenced media) or a single article by ULID/path                                   | `emit pull` / `emit pull 01M6ABCDEF...`                                                                    |
-| `emit push [file]`            | Validate (G1–G24), promote `drafts/` terms & images, acquire lock, 3-way merge, and push to EmDash                                | `emit push` / `emit push posts/ja/draft/20261104_01M6...md`                                                |
-| `emit status`                 | Inspect workspace sync status (`synced`, `published*`, `modified`, `untracked`, `invalid`) & `--i18n` coverage matrix             | `emit status --i18n` / `emit status --search "AI"`                                                         |
-| `emit diff [file]`            | Show unified diff between local working file(s) and reconstructed baseline snapshot (omit `[file]` to diff all modified articles) | `emit diff` / `emit diff posts/ja/draft/20261104_01M6...md`                                                |
-| `emit publish <target>`       | Promote a staged remote draft (`published*`) or `draft` article to live `published` status                                        | `emit publish 01M6ABCDEF...`                                                                               |
-| `emit discard-draft <target>` | Discard a staged remote draft on a `published` article and re-pull the live version (G21)                                         | `emit discard-draft 01M6ABCDEF...`                                                                         |
-| `emit delete <target>`        | Delete article locally & remotely after creating a `.deleted.md` backup in `posts/conflicts/`                                     | `emit delete <file> --allow-delete-published`                                                              |
-| `emit conflicts`              | Inspect and resolve rescue copies in `posts/conflicts/` (`list`, `diff`, `resolve`, `prune`)                                      | `emit conflicts list` / `emit conflicts resolve <path> --accept-local`                                     |
-| `emit doctor`                 | Run offline workspace health checks + opt-in probes (`--check-auth`, `--check-media-library`, `--check-media-urls`)               | `emit doctor` / `emit doctor --check-auth`                                                                 |
-| `emit article-search [q]`     | Exhaustive 0-HTTP search across local Markdown and `snapshot_articles` (or keyword-only remote FTS via `--live`)                  | `emit article-search "Cloudflare" --tag ai --since 2026-01-01` / `emit article-search "Cloudflare" --live` |
-| `emit media-search [q]`       | Exhaustive 0-HTTP search across local mirrors and `snapshot_media` by keyword and date range                                      | `emit media-search "header" --mirrored-only`                                                               |
-| `emit pull-taxonomies`        | Standalone download of remote categories and tags into `categories/<locale>/*.yaml` and `tags/<locale>/*.yaml`                    | `emit pull-taxonomies`                                                                                     |
-| `emit pull-media`             | Mirror media assets by `--article <id>`, `--storage-key <key>`, or bounded library window                                         | `emit pull-media --article 01M6ABCDEF...`                                                                  |
-| `emit snapshot`               | Capture full-library metadata snapshot (`articles`, `media`, `taxonomies`) into `cache.db` and optionally cache media binaries    | `emit snapshot --include-media` / `emit snapshot --status`                                                 |
-| `emit guide`                  | Print the concise Golden Path cheat sheet and AI safety rules to the console                                                      | `emit guide`                                                                                               |
-| `emit mcp`                    | Launch Emit as a Model Context Protocol (MCP) stdio server for AI coding agents                                                   | `emit mcp`                                                                                                 |
+| Command                        | Summary                                                                                                                            | Common Example                                                                                             |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `emit init`                    | Initialize workspace (`.emit/config.json`, `cache.db`, `.emit/.gitignore`) or re-link a moved folder                               | `emit init` / `emit init --profile work`                                                                   |
+| `emit profile`                 | Manage site profiles (`list`, `add`, `current`, `set-token`, `remove`, `use`)                                                      | `emit profile add blog --origin <url> --workspace .`                                                       |
+| `emit new <slug>`              | Scaffold a new draft offline (or localized translation via `--translation-of` with Auto-Map) & G18 duplicate-slug guard            | `emit new my-post -t "Title" -l ja -C tech -T ai`                                                          |
+| `emit new-term <tax> <slug>`   | Stage a new category or tag term offline in `<tax>/drafts/<locale>/` (auto-created & promoted on `emit push`)                      | `emit new-term tag typescript --name "TypeScript" -l ja`                                                   |
+| `emit update-term <tax> <tgt>` | Update an existing category or tag term (`--name`, `--slug`, `--parent`, `--clear-parent`, `--description`) and refresh local YAML | `emit update-term category news --name "お知らせ" -l ja`                                                   |
+| `emit pull [target]`           | Pull sliding window (articles + taxonomies + referenced media) or a single article by ULID/path                                    | `emit pull` / `emit pull 01M6ABCDEF...`                                                                    |
+| `emit push [file]`             | Validate (G1–G24), promote `drafts/` terms & images, acquire lock, 3-way merge, and push to EmDash                                 | `emit push` / `emit push posts/ja/draft/20261104_01M6...md`                                                |
+| `emit status`                  | Inspect workspace sync status (`synced`, `published*`, `modified`, `untracked`, `invalid`) & `--i18n` coverage matrix              | `emit status --i18n` / `emit status --search "AI"`                                                         |
+| `emit diff [file]`             | Show unified diff between local working file(s) and reconstructed baseline snapshot (omit `[file]` to diff all modified articles)  | `emit diff` / `emit diff posts/ja/draft/20261104_01M6...md`                                                |
+| `emit publish <target>`        | Promote a staged remote draft (`published*`) or `draft` article to live `published` status                                         | `emit publish 01M6ABCDEF...`                                                                               |
+| `emit discard-draft <target>`  | Discard a staged remote draft on a `published` article and re-pull the live version (G21)                                          | `emit discard-draft 01M6ABCDEF...`                                                                         |
+| `emit delete <target>`         | Delete article locally & remotely after creating a `.deleted.md` backup in `posts/conflicts/`                                      | `emit delete <file> --allow-delete-published`                                                              |
+| `emit conflicts`               | Inspect and resolve rescue copies in `posts/conflicts/` (`list`, `diff`, `resolve`, `prune`)                                       | `emit conflicts list` / `emit conflicts resolve <path> --accept-local`                                     |
+| `emit doctor`                  | Run offline workspace health checks + opt-in probes (`--check-auth`, `--check-media-library`, `--check-media-urls`)                | `emit doctor` / `emit doctor --check-auth`                                                                 |
+| `emit article-search [q]`      | Exhaustive 0-HTTP search across local Markdown and `snapshot_articles` (or keyword-only remote FTS via `--live`)                   | `emit article-search "Cloudflare" --tag ai --since 2026-01-01` / `emit article-search "Cloudflare" --live` |
+| `emit media-search [q]`        | Exhaustive 0-HTTP search across local mirrors and `snapshot_media` by keyword and date range                                       | `emit media-search "header" --mirrored-only`                                                               |
+| `emit pull-taxonomies`         | Standalone download of remote categories and tags into `categories/<locale>/*.yaml` and `tags/<locale>/*.yaml`                     | `emit pull-taxonomies`                                                                                     |
+| `emit pull-media`              | Mirror media assets by `--article <id>`, `--storage-key <key>`, or bounded library window                                          | `emit pull-media --article 01M6ABCDEF...`                                                                  |
+| `emit snapshot`                | Capture full-library metadata snapshot (`articles`, `media`, `taxonomies`) into `cache.db` and optionally cache media binaries     | `emit snapshot --include-media` / `emit snapshot --status`                                                 |
+| `emit guide`                   | Print the concise Golden Path cheat sheet and AI safety rules to the console                                                       | `emit guide`                                                                                               |
+| `emit mcp`                     | Launch Emit as a Model Context Protocol (MCP) stdio server for AI coding agents                                                    | `emit mcp`                                                                                                 |
 
 ---
 
@@ -379,29 +386,29 @@ _(If Emit is not installed globally, use `"command": "npx", "args": ["-y", "emda
 
 Every tool attaches structured `_meta` (`profile`, `workspace`, `origin`, `resolvedBy`) and returns actionable error codes and remediation hints. See **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)** for full parameter schemas.
 
-| Tool                   | Purpose                                                                                                                                             |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sync_status`          | Inspect local workspace tracking status, summary counts, and `actionRequired` files                                                                 |
-| `sync_diff`            | View unified diff between local working file and baseline snapshot                                                                                  |
-| `sync_new`             | Scaffold new draft article (or `translationOf` translation with locale Auto-Map) offline with canonical ULID, one-shot metadata, and taxonomy hints |
-| `sync_new_term`        | Stage a new category or tag term offline under `categories/drafts/<locale>/` or `tags/drafts/<locale>/` (auto-promoted on `sync_push`)              |
-| `sync_update_term`     | Update an existing category or tag term (`name`, `slug`, `parent`, `clearParent`, `description`) and refresh local YAML mirrors                      |
-| `sync_pull`            | Pull batch sliding window (articles + taxonomies + referenced media), single article by `id`/`filePath`, or offline `fromSnapshot: true`            |
-| `sync_push`            | Push local article changes with preflight guards (G1–G24), distributed lock, 3-way merge, `drafts/` term promotion & `media/drafts/*` auto-upload   |
-| `sync_publish`         | Promote a staged remote draft (`published*`) or `draft` article to live `published` status (enforces Guard G22)                                     |
-| `sync_discard_draft`   | Discard a staged remote draft on a `published` article and re-pull the live version (enforces Guard G21)                                            |
-| `sync_delete`          | Safely delete an article locally and remotely with `.deleted.md` rescue backup                                                                      |
-| `sync_conflicts`       | `list`, `diff`, `resolve`, or `prune` quarantined rescue copies in `posts/conflicts/`                                                               |
-| `sync_doctor`          | Run workspace diagnostics (offline by default; opt-in `checkAuth`, `checkMediaLibrary`, `checkMediaUrls`)                                           |
-| `sync_article_search`  | Exhaustive 0-HTTP search across local Markdown and `snapshot_articles` (`snapshotStatus` framing), or keyword-only remote FTS with `live: true`     |
-| `sync_media_search`    | Exhaustive 0-HTTP search across local mirrors and `snapshot_media` (`snapshotStatus` framing) by keyword and date range                             |
-| `sync_pull_taxonomies` | Standalone sync of remote category and tag YAML definitions                                                                                         |
-| `sync_pull_media`      | Mirror media assets by `article`, `storageKey`, or bounded library window                                                                           |
-| `sync_push_media`      | Upload standalone local image files (`media/drafts/*` or external) and/or sync `alt`/`caption` metadata                                             |
-| `sync_delete_media`    | Delete unreferenced media assets with Guard G20 (`MEDIA_IN_USE_PROTECTION`) and `media/_trash/` backup                                              |
-| `sync_snapshot`        | `capture`, `status`, `clear`, or `prune-cache` for full-library metadata snapshots and opt-in `media/_cache/` binaries in `cache.db`                |
-| `profile_list`         | List all configured EmDash connection profiles and resolution rationale                                                                             |
-| `profile_switch`       | Switch active profile for the current MCP session (multi-site)                                                                                      |
+| Tool                   | Purpose                                                                                                                                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sync_status`          | Inspect local workspace tracking status, summary counts, and `actionRequired` files                                                                                                                                  |
+| `sync_diff`            | View unified diff between local working file and baseline snapshot                                                                                                                                                   |
+| `sync_new`             | Scaffold new draft article (or `translationOf` translation with locale Auto-Map) offline with canonical ULID, one-shot metadata, and locale-scoped taxonomy hints (`termHints: false` to skip)                       |
+| `sync_new_term`        | Stage a new category or tag term offline under `categories/drafts/<locale>/` or `tags/drafts/<locale>/` (auto-promoted on `sync_push`)                                                                               |
+| `sync_update_term`     | Update an existing category or tag term (`name`, `slug`, `parent`, `clearParent`, `description`) and refresh local YAML mirrors                                                                                      |
+| `sync_pull`            | Pull batch sliding window (articles + taxonomies + referenced media), single article by `id`/`filePath`, or offline `fromSnapshot: true`                                                                             |
+| `sync_push`            | Push local article changes with preflight guards (G1–G24), distributed lock, 3-way merge, `drafts/` term promotion & `media/drafts/*` auto-upload — or ALL pending articles with `pushPending: true` (summary-first) |
+| `sync_publish`         | Promote a staged remote draft (`published*`) or `draft` article to live `published` status (enforces Guard G22)                                                                                                      |
+| `sync_discard_draft`   | Discard a staged remote draft on a `published` article and re-pull the live version (enforces Guard G21)                                                                                                             |
+| `sync_delete`          | Safely delete an article locally and remotely with `.deleted.md` rescue backup                                                                                                                                       |
+| `sync_conflicts`       | `list`, `diff`, `resolve`, or `prune` quarantined rescue copies in `posts/conflicts/`                                                                                                                                |
+| `sync_doctor`          | Run workspace diagnostics (offline by default; opt-in `checkAuth`, `checkMediaLibrary`, `checkMediaUrls`)                                                                                                            |
+| `sync_article_search`  | Exhaustive 0-HTTP search across local Markdown and `snapshot_articles` (`snapshotStatus` framing), or keyword-only remote FTS with `live: true`                                                                      |
+| `sync_media_search`    | Exhaustive 0-HTTP search across local mirrors and `snapshot_media` (`snapshotStatus` framing) by keyword and date range                                                                                              |
+| `sync_pull_taxonomies` | Standalone sync of remote category and tag YAML definitions                                                                                                                                                          |
+| `sync_pull_media`      | Mirror media assets by `article`, `storageKey`, or bounded library window                                                                                                                                            |
+| `sync_push_media`      | Upload standalone local image files (`media/drafts/*` or external) and/or sync `alt`/`caption` metadata                                                                                                              |
+| `sync_delete_media`    | Delete unreferenced media assets with Guard G20 (`MEDIA_IN_USE_PROTECTION`) and `media/_trash/` backup                                                                                                               |
+| `sync_snapshot`        | `capture`, `status`, `clear`, or `prune-cache` for full-library metadata snapshots and opt-in `media/_cache/` binaries in `cache.db`                                                                                 |
+| `profile_list`         | List all configured EmDash connection profiles and the one the server's working directory resolves to (session switch shown as `sessionProfile`)                                                                     |
+| `profile_switch`       | Switch active profile for the current MCP session (multi-site)                                                                                                                                                       |
 
 ---
 
