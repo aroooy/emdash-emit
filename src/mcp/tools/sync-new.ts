@@ -89,6 +89,12 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
             'or a 26-char remote media record ULID (e.g. "01M67P0MBMJQQXH2K95HHCYRYB"). ' +
             'If a local draft path is given, Emit will automatically upload it and resolve the canonical ULID on sync_push.',
         ),
+      termHints: z
+        .boolean()
+        .optional()
+        .describe(
+          'Include the available categories/tags hint block in the response (default: true). Set false in batch translation sessions to keep responses small. When included, the list is scoped to the scaffold target locale.',
+        ),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>
@@ -143,9 +149,15 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
             ? `\n\n⚠️ Warnings:\n${res.warnings.map((w) => `  👉 ${w}`).join('\n')}`
             : '';
 
-        const taxSummary = getLocalTaxonomiesSummary(ctx.root);
-        const taxHint = formatTaxonomiesHint(taxSummary, { maxTags: 60 });
-        const hintBlock = taxHint ? `\n\n${taxHint}` : '';
+        // v0.2.6 R3: opt out via termHints:false; when shown, scope the list to the scaffold target locale.
+        let hintBlock = '';
+        if (args.termHints !== false) {
+          const taxSummary = getLocalTaxonomiesSummary(ctx.root, {
+            locale: args.locale || ctx.config.defaultLocale,
+          });
+          const taxHint = formatTaxonomiesHint(taxSummary, { maxTags: 60 });
+          hintBlock = taxHint ? `\n\n${taxHint}` : '';
+        }
 
         return formatToolTextWithMeta(
           `✅ Created new draft article '${res.slug}' (ID: ${res.id}) at ${res.filePath}.${assignedBlock}${normalizedNoticeBlock}${warningBlock}${hintBlock}\n\n{"remoteId": null, "note": "remote ULID is assigned on first push"}\n\nYou can now edit the file directly and sync it with sync_push.`,

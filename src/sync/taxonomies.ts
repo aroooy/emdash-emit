@@ -791,17 +791,32 @@ export function dedupeTermsBySlug(
  * Tags are sorted by count descending (most used first), then by ULID descending (newest first).
  * Categories are sorted alphabetically by slug using deterministic ordinal comparison,
  * with ties broken by count descending and ULID descending.
+ *
+ * `options.locale` (v0.2.6 R3) restricts the summary to `categories/<locale>/` and `tags/<locale>/`
+ * entries. The filter runs BEFORE `dedupeTermsBySlug`: dedupe keeps one item per slug globally, so
+ * filtering afterwards could drop the requested locale's term behind a same-slug term belonging to
+ * another locale. Omitted = all locales (pre-v0.2.6 behavior).
  */
-export function getLocalTaxonomiesSummary(workspaceRoot: string): LocalTaxonomiesSummary {
+export function getLocalTaxonomiesSummary(
+  workspaceRoot: string,
+  options?: { locale?: string },
+): LocalTaxonomiesSummary {
   const categoriesDir = path.join(workspaceRoot, 'categories');
   const tagsDir = path.join(workspaceRoot, 'tags');
+
+  // Items without a locale (legacy flat `categories/<slug>.yaml` layout) are unscoped and stay visible.
+  const wantedLocale = options?.locale?.trim().toLowerCase();
+  const inLocale = (items: LocalTaxonomyItem[]): LocalTaxonomyItem[] =>
+    wantedLocale
+      ? items.filter((item) => !item.locale || item.locale.toLowerCase() === wantedLocale)
+      : items;
 
   // Primary sort key `slug` asc orders distinct categories for display; within identical `slug` groups
   // (`a.slug === b.slug`), `compareTaxonomyTermDeterministically` decides the winner kept by `dedupeTermsBySlug`,
   // guaranteeing 100% winner parity with `loadLocalTaxonomyMaps`.
-  const categories = dedupeTermsBySlug(readTaxonomyDir(categoriesDir), 'slug-grouped');
+  const categories = dedupeTermsBySlug(inLocale(readTaxonomyDir(categoriesDir)), 'slug-grouped');
   // Sort tags: highest count (usage frequency) first; ties broken by newest ULID (descending)
-  const tags = dedupeTermsBySlug(readTaxonomyDir(tagsDir), 'frequency');
+  const tags = dedupeTermsBySlug(inLocale(readTaxonomyDir(tagsDir)), 'frequency');
 
   return { categories, tags };
 }

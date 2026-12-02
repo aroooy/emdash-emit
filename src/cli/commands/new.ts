@@ -56,6 +56,7 @@ export function registerNewCommand(program: Command, resolveContext: CliContextR
       '-f, --featured-image <pathOrId>',
       'Featured image (local draft path like "../../../media/drafts/cover.jpg" or 26-char media ULID)',
     )
+    .option('--no-term-hints', 'Skip the available categories/tags hint block after scaffolding')
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
     .action(async (slug, options) => {
       try {
@@ -119,10 +120,13 @@ export function registerNewCommand(program: Command, resolveContext: CliContextR
           }
         }
 
-        const taxSummary = getLocalTaxonomiesSummary(ctx.root);
-        const taxHint = formatTaxonomiesHint(taxSummary, { maxTags: 30 });
-        if (taxHint) {
-          console.log(`\n${taxHint}`);
+        // v0.2.6 R3: --no-term-hints skips the block; when shown, scoped to the scaffold target locale.
+        if (options.termHints !== false) {
+          const taxSummary = getLocalTaxonomiesSummary(ctx.root, { locale });
+          const taxHint = formatTaxonomiesHint(taxSummary, { maxTags: 30 });
+          if (taxHint) {
+            console.log(`\n${taxHint}`);
+          }
         }
 
         console.log(`\nNext: Write your content in Markdown, then run:`);

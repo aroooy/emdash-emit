@@ -97,6 +97,12 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
         .boolean()
         .optional()
         .describe('Skip taxonomy (categories/tags) sync. Pull articles only.'),
+      termHints: z
+        .boolean()
+        .optional()
+        .describe(
+          'Include the available categories/tags hint block in batch responses (default: true). Set false in batch translation sessions to conserve tokens.',
+        ),
       noMedia: z
         .boolean()
         .optional()
@@ -336,10 +342,13 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
           }
         }
 
-        const taxSummary = getLocalTaxonomiesSummary(ctx.root);
-        const taxHint = formatTaxonomiesHint(taxSummary, { maxTags: 60 });
-        if (taxHint) {
-          taxonomiesMsg += `\n\n${taxHint}`;
+        // v0.2.6 R3: termHints:false drops the hint block (batch token budget), taxonomies still sync.
+        if (args.termHints !== false) {
+          const taxSummary = getLocalTaxonomiesSummary(ctx.root);
+          const taxHint = formatTaxonomiesHint(taxSummary, { maxTags: 60 });
+          if (taxHint) {
+            taxonomiesMsg += `\n\n${taxHint}`;
+          }
         }
 
         const deletedMsg = batchResult.deleted ? `, ${batchResult.deleted} pruned` : '';

@@ -183,12 +183,14 @@ function printBatchPullProgress(progress: {
   }
 }
 
-/** Taxonomy sync summary plus the local term hint that follows it in batch mode. */
+/** Taxonomy sync summary plus the local term hint that follows it in batch mode (v0.2.6 R3: hint is opt-out). */
 function printBatchTaxonomyHint(
   taxResult: PullTaxonomiesResult & { error?: string },
   workspaceRoot: string,
+  showHint = true,
 ): void {
   printTaxonomySyncSummary(taxResult, '  ', 'Taxonomies:');
+  if (!showHint) return;
   const taxSummary = getLocalTaxonomiesSummary(workspaceRoot);
   const taxHint = formatTaxonomiesHint(taxSummary, { maxTags: 30 });
   if (taxHint) {
@@ -277,6 +279,8 @@ async function runBatchPull(
     localMediaRefs: boolean | undefined;
     includeMedia: boolean;
     metadataOnly?: boolean;
+    /** v0.2.6 R3: --no-term-hints suppresses only the hint block (taxonomy sync still runs). */
+    termHints?: boolean;
   },
 ): Promise<void> {
   const { collection, status, postsOnly, localMediaRefs } = args;
@@ -310,7 +314,8 @@ async function runBatchPull(
     concurrency,
     prune: args.prune,
     postsOnly,
-    onTaxonomySync: (taxResult) => printBatchTaxonomyHint(taxResult, ctx.root),
+    onTaxonomySync: (taxResult) =>
+      printBatchTaxonomyHint(taxResult, ctx.root, args.termHints !== false),
     // Local-first media mirroring is default-ON for a batch pull. `--posts-only` skips it entirely;
     // the full-library walk stays on the dedicated `emit pull-media --all` command below. The shared
     // walk is bounded by `mediaSyncLimit`, so a fleet-scale library never costs an unbounded scan.
@@ -347,6 +352,10 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
     )
     .option('--force', 'Force overwrite local files and bypass differential skip')
     .option('--posts-only', 'Skip automatic taxonomy (categories/tags) sync. Pull articles only.')
+    .option(
+      '--no-term-hints',
+      'Skip the available categories/tags hint block after batch pull (taxonomies still sync)',
+    )
     .option('--no-media', 'Skip automatic on-demand media mirroring')
     .option(
       '--media',
@@ -538,6 +547,7 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
             localMediaRefs,
             includeMedia,
             metadataOnly: options.metadataOnly,
+            termHints: options.termHints,
           });
         } else {
           // Single article mode: pull article and synchronize taxonomies (unless --posts-only)
