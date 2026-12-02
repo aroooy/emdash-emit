@@ -60,6 +60,12 @@ export function registerSyncDoctorTool(server: McpServer, resolveContext: Contex
         .describe(
           'Opt-in credential validity probe: one authenticated GET /_emdash/api/content/<collection>?limit=1 against the resolved origin. 2xx is accepted; 401/403 is reported as an error with a "emit profile set-token" remediation; any other status or an unreachable origin only says the token could not be verified. Without this flag the doctor performs no auth request',
         ),
+      checkFeaturedImages: z
+        .boolean()
+        .optional()
+        .describe(
+          'Opt-in (0 HTTP): audit every local article featuredImage against local mirrors and snapshot_media to detect storageKey landmines before push',
+        ),
     },
     async (args) =>
       withResolvedContext(resolveContext, args, async (ctx) => {
@@ -75,6 +81,7 @@ export function registerSyncDoctorTool(server: McpServer, resolveContext: Contex
           checkMediaUrls: Boolean(args.checkMediaUrls),
           checkMediaLibrary: Boolean(args.checkMediaLibrary),
           checkAuth: Boolean(args.checkAuth),
+          checkFeaturedImages: Boolean(args.checkFeaturedImages),
           token: ctx.auth.token,
           refreshToken: ctx.auth.refreshToken,
         });

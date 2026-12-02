@@ -50,6 +50,10 @@ export function registerDoctorCommand(program: Command, resolveContext: CliConte
       '--check-auth',
       'Opt-in: probe credential validity with one authenticated GET /_emdash/api/content/<collection>?limit=1 and report the HTTP status (plain doctor stays offline without this flag)',
     )
+    .option(
+      '--check-featured-images',
+      'Opt-in (0 HTTP): audit every local article featuredImage against local mirrors and snapshot_media to detect storageKey landmines',
+    )
     .action(async (options) => {
       try {
         const ctx = resolveContext(options.profile, { optionalAuth: true });
@@ -69,6 +73,7 @@ export function registerDoctorCommand(program: Command, resolveContext: CliConte
           checkMediaUrls: Boolean(options.checkMediaUrls),
           checkMediaLibrary: Boolean(options.checkMediaLibrary),
           checkAuth: Boolean(options.checkAuth),
+          checkFeaturedImages: Boolean(options.checkFeaturedImages),
           token: ctx.auth?.token,
           refreshToken: ctx.auth?.refreshToken,
         });

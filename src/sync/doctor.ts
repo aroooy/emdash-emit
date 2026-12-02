@@ -36,7 +36,13 @@ import { storageKeyFromMediaMeta } from '../utils/media-companion.js';
 import { mediaFileEndpoint, articleContentEndpoint } from '../client/endpoints.js';
 import { createAuthedFetch } from '../client/http.js';
 import { calculateHash, iterWorkspaceArticles } from './workspace/index.js';
-import { collectRemoteStorageKeys } from './media/index.js';
+import {
+  collectLocalMediaMirrorCandidates,
+  collectRemoteStorageKeys,
+  resolveFeaturedImageProvenance,
+} from './media/index.js';
+import { isSnapshotStale } from '../utils/snapshot-freshness.js';
+import { isCanonicalUlid } from '../utils/ulid.js';
 import { checkMcpProcess } from '../utils/mcp-heartbeat.js';
 import { detectWorkspaceLinkDrift } from '../utils/profile.js';
 import { workspaceLinkDriftLines } from '../utils/profile-resolution.js';
@@ -110,6 +116,11 @@ export interface RunWorkspaceDoctorOptions {
    * a token that can sync articles but not manage terms.
    */
   checkAuth?: boolean;
+  /**
+   * Audit every local article's `featuredImage` against local media companions and `snapshot_media`
+   * (0 HTTP requests) to surface `storageKey`-derived landmines before push (v0.2.9 S4).
+   */
+  checkFeaturedImages?: boolean;
   /** Optional fetch override used by the file-route probe (tests inject stubs here). */
   fetchFn?: typeof fetch;
 }
@@ -1070,6 +1081,127 @@ async function runMediaIntegrityChecks(ctx: DoctorCheckContext): Promise<void> {
       invalidMediaRefs.length > 0
         ? { details: [...verifiedFileRouteOnly, ...informationalUnresolved, ...invalidMediaRefs] }
         : {}),
+    });
+  }
+
+  // Check: Opt-in 0-HTTP Featured Image Landmine Audit (v0.2.9 S4)
+  if (options.checkFeaturedImages) {
+    const mirrorCandidates = collectLocalMediaMirrorCandidates(
+      path.join(options.workspaceRoot, 'media'),
+    );
+    const latestMeta = options.cache?.getLatestSnapshotMeta() ?? null;
+    const snapshotStatus: 'fresh' | 'stale' | 'missing' = !latestMeta
+      ? 'missing'
+      : isSnapshotStale(latestMeta.capturedAt)
+        ? 'stale'
+        : 'fresh';
+
+    const landmines: Array<{
+      filePath: string;
+      featuredImage: string;
+      kind: 'normalized' | 'ambiguous' | 'stale-snapshot';
+      resolvedRecordId?: string;
+      matchingMediaIds?: string[];
+      storageKey?: string;
+      via?: 'companion' | 'snapshot';
+    }> = [];
+    const unverified: Array<{ filePath: string; featuredImage: string }> = [];
+
+    for (const entry of iterWorkspaceArticles(options.workspaceRoot, collection, {
+      statuses: ['draft', 'published'],
+    })) {
+      let parsed: ReturnType<typeof parseMarkdownLenient>;
+      try {
+        parsed = parseMarkdownLenient(fs.readFileSync(entry.fullPath, 'utf8'), entry.fullPath);
+      } catch {
+        continue;
+      }
+      const rawFi = parsed?.frontmatter.featuredImage;
+      if (typeof rawFi !== 'string' || !isCanonicalUlid(rawFi.trim())) continue;
+      const ulid = rawFi.trim().toUpperCase();
+
+      const prov = resolveFeaturedImageProvenance(options.workspaceRoot, ulid, options.cache);
+      if (prov.kind === 'normalized') {
+        landmines.push({
+          filePath: entry.relPath,
+          featuredImage: ulid,
+          kind: 'normalized',
+          resolvedRecordId: prov.recordId,
+          storageKey: prov.storageKey,
+          via: prov.via,
+        });
+      } else if (prov.kind === 'ambiguous') {
+        landmines.push({
+          filePath: entry.relPath,
+          featuredImage: ulid,
+          kind: 'ambiguous',
+          matchingMediaIds: prov.matchingMediaIds,
+        });
+      } else if (prov.kind === 'stale-snapshot') {
+        landmines.push({
+          filePath: entry.relPath,
+          featuredImage: ulid,
+          kind: 'stale-snapshot',
+          resolvedRecordId: prov.recordId,
+          storageKey: prov.storageKey,
+        });
+      } else {
+        const companionOk = mirrorCandidates.get(ulid)?.mediaId === ulid;
+        const snapshotOk = Boolean(options.cache?.getSnapshotMediaById(ulid));
+        if (!companionOk && !snapshotOk) {
+          unverified.push({ filePath: entry.relPath, featuredImage: ulid });
+        }
+      }
+    }
+
+    const hasStaleLandmine = landmines.some((l) => l.kind === 'stale-snapshot');
+    const firstKey = landmines.find((l) => l.storageKey)?.storageKey;
+    const parts: string[] = [];
+    if (landmines.length > 0) {
+      parts.push(
+        `${landmines.length} article(s) have a storageKey-derived featuredImage on disk (auto-normalized on push when fresh/unambiguous; disk stays as storageKey until pushed)`,
+      );
+    }
+    if (unverified.length > 0) {
+      parts.push(
+        snapshotStatus === 'fresh'
+          ? `${unverified.length} article(s) have a featuredImage ULID not found in local mirrors or fresh media snapshot`
+          : `${unverified.length} article(s) have a featuredImage ULID that could not be verified locally because the media snapshot is ${snapshotStatus} (existence not disproved)`,
+      );
+    }
+
+    const suggestionParts: string[] = [];
+    if (hasStaleLandmine) {
+      suggestionParts.push(
+        'Run "emit snapshot" to refresh stale snapshot metadata before pushing stale-snapshot matches.',
+      );
+    }
+    if (landmines.some((l) => l.kind !== 'stale-snapshot')) {
+      suggestionParts.push(
+        firstKey
+          ? `Run "emit pull-media --storage-key ${firstKey}" (or "emit pull-media --article <id>") to mirror locally, or replace with the D1 record id.`
+          : 'Replace ambiguous featuredImage ULIDs with the exact 26-char D1 media record id.',
+      );
+    }
+    if (unverified.length > 0 && snapshotStatus !== 'fresh') {
+      suggestionParts.push(
+        'Run "emit snapshot" to capture the full media library for 0-HTTP checks.',
+      );
+    }
+
+    checks.push({
+      id: 'featured_images',
+      name: 'Featured Images',
+      status:
+        landmines.length > 0 || (unverified.length > 0 && snapshotStatus === 'fresh')
+          ? 'warning'
+          : 'ok',
+      message:
+        parts.length > 0
+          ? `${parts.join('; ')}. (snapshotStatus: ${snapshotStatus}, 0 HTTP)`
+          : `All scanned article featuredImage ULIDs are confirmed (snapshotStatus: ${snapshotStatus}, 0 HTTP).`,
+      ...(suggestionParts.length > 0 ? { suggestion: suggestionParts.join(' ') } : {}),
+      details: { snapshotStatus, landmines, unverified },
     });
   }
 
