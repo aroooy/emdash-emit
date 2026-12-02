@@ -388,7 +388,8 @@ describe('v0.2.0 Multi-Language First Workspace & DX', () => {
         status.items.find((i) => i.id === '01ART000000000000000000001')?.translationGroup,
       ).toBe(groupA);
 
-      const coverage = buildTranslationCoverage(status.items);
+      // v0.2.6 R1: per-group details are opt-in via includeGroups (summary-first default).
+      const coverage = buildTranslationCoverage(status.items, { includeGroups: true });
       expect(coverage.locales).toEqual(['en', 'fr', 'ja']);
       expect(coverage.ungroupedCount).toBe(1);
       expect(coverage.groups).toHaveLength(1);

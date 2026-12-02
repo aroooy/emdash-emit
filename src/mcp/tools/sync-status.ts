@@ -59,7 +59,13 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
       i18n: z
         .boolean()
         .optional()
-        .describe('Include translation group coverage matrix across locales'),
+        .describe(
+          'Include translation coverage across locales (summary-first: group counts + capped missing pairs; use coverageDetail for per-group articles)',
+        ),
+      coverageDetail: z
+        .boolean()
+        .optional()
+        .describe('With i18n: true, include full per-group article details (larger payload)'),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>
@@ -180,7 +186,13 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
                 },
               }
             : {}),
-          ...(args.i18n ? { translationCoverage: buildTranslationCoverage(status.items) } : {}),
+          ...(args.i18n
+            ? {
+                translationCoverage: buildTranslationCoverage(status.items, {
+                  includeGroups: args.coverageDetail === true,
+                }),
+              }
+            : {}),
         };
 
         return formatToolSuccess(responsePayload, ctx.meta);

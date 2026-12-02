@@ -111,7 +111,11 @@ export function registerStatusInitCommands(
     .option('--slug <slug>', 'Filter articles by slug')
     .option('--status <status>', 'Filter by publication status (draft or published)')
     .option('--sync-status <status>', 'Filter by sync state (synced, modified, untracked, invalid)')
-    .option('--i18n', 'Show translation group coverage matrix across locales')
+    .option('--i18n', 'Show translation group coverage summary across locales')
+    .option(
+      '--coverage-detail',
+      'With --i18n: include full per-group article details (default: summary only)',
+    )
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
     .action((options) => {
       try {
@@ -251,14 +255,16 @@ export function registerStatusInitCommands(
         }
 
         if (options.i18n) {
-          const coverage = buildTranslationCoverage(status.items);
+          const coverage = buildTranslationCoverage(status.items, {
+            includeGroups: Boolean(options.coverageDetail),
+          });
           console.log(
-            `--- Translation Coverage (${coverage.locales.join(', ') || 'none'} | ${coverage.groups.length} group(s), ${coverage.ungroupedCount} ungrouped) ---`,
+            `--- Translation Coverage (${coverage.locales.join(', ') || 'none'} | ${coverage.groupCount} group(s): ${coverage.completeGroups} complete, ${coverage.incompleteGroups} incomplete | ${coverage.ungroupedCount} ungrouped) ---`,
           );
-          if (coverage.groups.length === 0) {
+          if (coverage.groupCount === 0) {
             console.log('  (No translation groups found in local workspace)\n');
-          } else {
-            for (const group of coverage.groups) {
+          } else if (options.coverageDetail) {
+            for (const group of coverage.groups ?? []) {
               const missingEntry = coverage.missingPairs.find(
                 (m) => m.translationGroup === group.translationGroup,
               );
@@ -273,6 +279,21 @@ export function registerStatusInitCommands(
                   `     - [${art.locale}] (${art.status}, ${art.syncStatus}) ${art.filePath}`,
                 );
               }
+            }
+            console.log('');
+          } else {
+            for (const m of coverage.missingPairs) {
+              console.log(
+                `  🌐 ${m.translationGroup}: [${m.presentLocales.join(', ')}] missing: [${m.missingLocales.join(', ')}]`,
+              );
+            }
+            if (coverage.incompleteGroups === 0) {
+              console.log('  All translation groups complete.');
+            }
+            if (coverage.missingPairsTruncated) {
+              console.log(
+                `  … missing-pairs list capped at ${coverage.missingPairs.length} of ${coverage.incompleteGroups} incomplete groups; use --coverage-detail for the full matrix.`,
+              );
             }
             console.log('');
           }

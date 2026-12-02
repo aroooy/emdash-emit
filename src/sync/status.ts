@@ -360,19 +360,43 @@ export interface TranslationCoverageGroup {
 
 export interface TranslationCoverageResult {
   locales: string[];
-  groups: TranslationCoverageGroup[];
+  /** Total number of translation groups (summary-first; always returned). */
+  groupCount: number;
+  /** Groups that cover every known locale (summary-first; always returned). */
+  completeGroups: number;
+  /** Groups missing at least one known locale (summary-first; always returned). */
+  incompleteGroups: number;
+  /**
+   * Full per-group article details. Opt-in only (v0.2.6 R1): the default payload is
+   * summary-first so MCP responses stay small; pass `includeGroups: true` for the
+   * pre-v0.2.6 detail shape.
+   */
+  groups?: TranslationCoverageGroup[];
   ungroupedCount: number;
   missingPairs: Array<{
     translationGroup: string;
     presentLocales: string[];
     missingLocales: string[];
   }>;
+  /** True when `missingPairs` exceeded {@link MAX_COVERAGE_MISSING_PAIRS} and was truncated. */
+  missingPairsTruncated?: boolean;
 }
+
+/** Cap for `missingPairs` entries in a single coverage result (mirrors the 30-item action-required cap). */
+export const MAX_COVERAGE_MISSING_PAIRS = 30;
 
 /**
  * Computes a 0-HTTP translation coverage matrix from local workspace status items.
+ *
+ * Summary-first (v0.2.6 R1): by default returns aggregate counts (`groupCount`,
+ * `completeGroups`, `incompleteGroups`), `ungroupedCount`, and a capped `missingPairs`
+ * list (`missingPairsTruncated` signals truncation). Full per-group article details are
+ * opt-in via `options.includeGroups`.
  */
-export function buildTranslationCoverage(items: ArticleStatusItem[]): TranslationCoverageResult {
+export function buildTranslationCoverage(
+  items: ArticleStatusItem[],
+  options?: { includeGroups?: boolean },
+): TranslationCoverageResult {
   const localeSet = new Set<string>();
   const groupMap = new Map<string, TranslationCoverageEntry[]>();
   let ungroupedCount = 0;
@@ -400,6 +424,8 @@ export function buildTranslationCoverage(items: ArticleStatusItem[]): Translatio
   const locales = Array.from(localeSet).sort((a, b) => a.localeCompare(b));
   const groups: TranslationCoverageGroup[] = [];
   const missingPairs: TranslationCoverageResult['missingPairs'] = [];
+  let completeGroups = 0;
+  let incompleteGroups = 0;
 
   for (const [translationGroup, articles] of Array.from(groupMap.entries()).sort(([a], [b]) =>
     a.localeCompare(b),
@@ -415,9 +441,23 @@ export function buildTranslationCoverage(items: ArticleStatusItem[]): Translatio
       articles: articles.sort((a, b) => a.locale.localeCompare(b.locale)),
     });
     if (missingLocales.length > 0) {
+      incompleteGroups++;
       missingPairs.push({ translationGroup, presentLocales, missingLocales });
+    } else {
+      completeGroups++;
     }
   }
 
-  return { locales, groups, ungroupedCount, missingPairs };
+  const missingPairsTruncated = missingPairs.length > MAX_COVERAGE_MISSING_PAIRS;
+
+  return {
+    locales,
+    groupCount: groups.length,
+    completeGroups,
+    incompleteGroups,
+    ...(options?.includeGroups ? { groups } : {}),
+    ungroupedCount,
+    missingPairs: missingPairs.slice(0, MAX_COVERAGE_MISSING_PAIRS),
+    ...(missingPairsTruncated ? { missingPairsTruncated: true } : {}),
+  };
 }
