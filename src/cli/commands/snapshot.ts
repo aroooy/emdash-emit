@@ -33,6 +33,7 @@ import {
   formatMediaCacheSummary,
 } from '../../presentation/media_report.js';
 import { persistSnapshotMedia } from '../../utils/config.js';
+import { isSnapshotStale } from '../../utils/snapshot-freshness.js';
 import { resolveExplicitBooleanOption, type CliContextResolver } from '../context.js';
 import { reportActionFailure } from '../report-failure.js';
 
@@ -100,9 +101,9 @@ export function registerSnapshotCommand(
             return;
           }
           const iso = new Date(status.meta.capturedAt).toISOString();
-          const ageMs = Date.now() - status.meta.capturedAt;
-          const staleNote =
-            ageMs >= 7 * 86_400_000 ? ' ⚠️ [STALE_SNAPSHOT: >7d old — run "emit snapshot"]' : '';
+          const staleNote = isSnapshotStale(status.meta.capturedAt)
+            ? ' ⚠️ [STALE_SNAPSHOT: >7d old — run "emit snapshot"]'
+            : '';
           console.log(
             `📸 Snapshot (${collection}): ${formatSnapshotTimestamp(iso)} (${formatSnapshotAge(iso)}) · ` +
               `${status.meta.articleCount} article(s) · ${status.meta.mediaCount} media record(s)${staleNote}`,

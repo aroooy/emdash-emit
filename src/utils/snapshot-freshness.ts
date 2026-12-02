@@ -20,6 +20,11 @@
  * SOFTWARE.
  */
 
+/**
+ * Single source of truth for snapshot freshness (search/status/diagnostic 7-day threshold).
+ * Intentionally separate from offline restore's `staleThresholdDays` (30d default, `>` check)
+ * in `src/sync/pull/snapshot_pull.ts`.
+ */
 export const SNAPSHOT_STALE_DAYS = 7;
 
 const MS_PER_DAY = 86_400_000;

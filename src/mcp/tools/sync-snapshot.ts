@@ -29,6 +29,7 @@ import {
   pruneOrphanMediaCache,
 } from '../../sync/snapshot/index.js';
 import { formatMediaCacheSummary } from '../../presentation/media_report.js';
+import { isSnapshotStale, snapshotAgeDays } from '../../utils/snapshot-freshness.js';
 import type { ContextResolver } from '../context.js';
 import { formatToolSuccess, withResolvedContext } from '../tool-errors.js';
 
@@ -86,9 +87,7 @@ export function registerSyncSnapshotTool(server: McpServer, resolveContext: Cont
 
         if (action === 'status') {
           const status = getWorkspaceSnapshotStatus(ctx.cache, collection, ctx.root);
-          const ageDays = status.meta
-            ? Math.max(0, Math.floor((Date.now() - status.meta.capturedAt) / 86_400_000))
-            : null;
+          const ageDays = status.meta ? snapshotAgeDays(status.meta.capturedAt) : null;
           return formatToolSuccess(
             {
               action: 'status',
@@ -99,7 +98,7 @@ export function registerSyncSnapshotTool(server: McpServer, resolveContext: Cont
                     ...status.meta,
                     capturedAtIso: new Date(status.meta.capturedAt).toISOString(),
                     ageDays,
-                    stale: ageDays !== null && ageDays >= 7,
+                    stale: isSnapshotStale(status.meta.capturedAt),
                   }
                 : null,
             },

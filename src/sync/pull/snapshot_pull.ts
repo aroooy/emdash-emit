@@ -409,6 +409,8 @@ export function pullFromSnapshot(
     });
   }
 
+  // Offline restore uses its own configurable staleThresholdDays (30d default, `>` check),
+  // intentionally separate from search/status `SNAPSHOT_STALE_DAYS` (7d, `>=` check).
   const thresholdDays = options.staleThresholdDays ?? DEFAULT_STALE_THRESHOLD_DAYS;
   const ageMs = Math.max(0, Date.now() - meta.capturedAt);
   const staleDays = Math.floor(ageMs / (1000 * 60 * 60 * 24));

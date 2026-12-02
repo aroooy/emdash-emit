@@ -33,6 +33,7 @@ import { sameOrigin } from '../context.js';
 import { reportActionFailure } from '../report-failure.js';
 import type { ResolveProfileResult, WorkspaceLinkDrift } from '../../utils/profile.js';
 import { resolvePostsSyncLimit } from '../../utils/sync-limit-precedence.js';
+import { isSnapshotStale } from '../../utils/snapshot-freshness.js';
 
 export interface InitPlanResult {
   effectiveOrigin?: string;
@@ -250,10 +251,9 @@ export function registerStatusInitCommands(
         const snapMeta = ctx.cache.getSnapshotMeta(collection);
         if (snapMeta) {
           const snapIso = new Date(snapMeta.capturedAt).toISOString();
-          const snapStale =
-            Date.now() - snapMeta.capturedAt >= 7 * 86_400_000
-              ? ' ⚠️ [STALE_SNAPSHOT: >7d old — run "emit snapshot"]'
-              : '';
+          const snapStale = isSnapshotStale(snapMeta.capturedAt)
+            ? ' ⚠️ [STALE_SNAPSHOT: >7d old — run "emit snapshot"]'
+            : '';
           console.log(
             `📸 Snapshot: ${formatSnapshotTimestamp(snapIso)} (${formatSnapshotAge(snapIso)}) · ${snapMeta.articleCount} articles · ${snapMeta.mediaCount} media${snapStale}\n`,
           );
