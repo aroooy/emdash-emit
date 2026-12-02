@@ -17,7 +17,7 @@
 - [Key Features](#-key-features)
 - [Installation](#-installation)
 - [Initial Setup & Profiles](#-initial-setup--profiles)
-  - [6. Recommended `.gitignore`](#6-recommended-gitignore)
+  - [3. Recommended `.gitignore`](#3-recommended-gitignore)
 - [Workspace Structure & Data Model](#-workspace-structure--data-model)
 - [Markdown, Frontmatter & The 4-Step Golden Path](#-markdown-frontmatter--the-4-step-golden-path)
 - [CLI Commands Overview](#-cli-commands-overview)
@@ -33,8 +33,8 @@
   When AI agents (like Google Antigravity, Cursor, or Claude Code) interact directly with a remote CMS, their rapid, iterative read/search/edit loops can quickly exhaust API quotas (such as Cloudflare D1 daily read/write limits). Emit trades a **one-time upfront sync cost** (an initial `emit pull` or full-library `emit snapshot` performs a batch read to populate `.emit/cache.db` via `node:sqlite`) for **zero network requests during iteration and minimal delta on sync**—agents can search (`snapshot`-first), diff, validate guards, and iterate thousands of times locally, syncing only the final reviewed delta via a distributed lock and 3-way merge.
 - **✈️ True Offline Authoring & Media Staging**:
   Web editors struggle on flights or unstable Wi-Fi, especially with image uploads. With Emit, place new images in `media/drafts/`, write Markdown in VS Code or Obsidian with relative image preview (`../../../media/...`), and push when back online—Emit handles the upload → confirm → promote R2 pipeline and URL rewrite automatically. You can even cache existing remote media binaries (`emit snapshot --include-media`) for full offline restoration via `emit pull --from-snapshot`.
-- **🔒 24 Code-Level Guardrails for AI Agents (G1–G24)**:
-  Autonomous agents can accidentally publish unfinished drafts or hallucinate taxonomy slugs if given raw CMS APIs. Emit enforces 24 physical preflight guardrails before any write—blocking unapproved live publishing without `--allow-publish` / `allowPublish: true` (**G3**), invalid taxonomy terms (**G4**), manual `mv` corruption (**G2**), and deleting in-use media (**G20**).
+- **🛡️ Deterministic Preflight Validation, Not Prompt Rules (G1–G24)**:
+  Asking an AI agent _"don't do X"_ in a prompt adds cognitive load and eventually fails over long sessions. Emit's 24 guardrails are not a list of prohibitions for the AI to memorize—they are **code-level validation gates** that inspect payload integrity at the system boundary before any network request runs. Agents can edit Markdown freely without worrying about rules, while Emit deterministically rejects malformed data or unintended state changes: blocking unapproved live publishing without `--allow-publish` / `allowPublish: true` (**G3**), non-existent taxonomy terms (**G4**), broken file paths from manual `mv` (**G2**), and deletion of referenced media (**G20**).
 
 ---
 
@@ -60,7 +60,7 @@ EmDash is a modern serverless headless CMS built on Cloudflare Workers, D1, and 
   │                                                                          │
   │   AI Agents (Google Antigravity / Cursor / Claude Code)                  │
   │        ▲                                                                 │
-  │        │ MCP (17 tools) / CLI                                            │
+  │        │ MCP (21 tools) / CLI                                            │
   │        ▼                                                                 │
   │   Emit Engine + Local SQLite (.emit/cache.db Staging Desk)               │
   │        ▲                                                                 │
@@ -125,9 +125,9 @@ Most headless CMS tools only support one-way Markdown import or strip custom sty
 - **Uncommitted Draft Revisions on Published Articles (`published*`)**: When a live published article is edited and saved as an unpublished draft in the EmDash Web Admin, Emit detects it via **Two-Track Revisions** (separating raw transport `_rev` from composite comparison keys `${version}@draft:${draftRevisionId}`). The file stays in `posts/<locale>/published/` with `status: published # draft revision` (`published* [has unpublished draft]` in `emit status`): a normal `emit push` updates the remote draft, while `--allow-publish` publishes it live.
 - **Structure-Aware Hybrid 3-Way Merge & Distributed Locks**: Acquires a 7-minute mutual exclusion lease (`POST /lock`) before writing. If concurrent edits occur, Emit performs a 3-way merge across three distinct structural dimensions—**(1) YAML Frontmatter key-by-key**, **(2) Taxonomy categories/tags as mathematical sets** (with pre-PUT remote taxonomy auditing), and **(3) Markdown body line-by-line via `node-diff3`**—while rescuing divergent local files to `posts/conflicts/`.
 
-### 4. Hardened for Autonomous AI Agents (20 Guardrails & Epistemic Search)
+### 4. Deterministic Data Validation & Epistemic Search (24 Preflight Checks)
 
-- **24 Code-Level Preflight & Sync Guardrails (G1–G24)**: Physically blocks AI agent accidents before any network request—preventing unapproved live publishing (**G3**), hallucinated category/tag names (**G4**), manual `mv` filename corruption (**G2**), pushing quarantined conflict copies (**G12**), accidental taxonomy wipes (**G19**), or deleting in-use media (**G20**).
+- **24 Code-Level Preflight Validation Gates (G1–G24)**: Validates workspace state and payload integrity before any write hits the network—ensuring malformed data or unintended state transitions never reach EmDash. Automatically catches unapproved `published` status changes (**G3**), unregistered category/tag names (**G4**), path/frontmatter mismatches from manual `mv` (**G2**), accidental pushes of quarantined conflict files (**G12**), unintended taxonomy wipes (**G19**), and deletion of in-use media (**G20**).
 - **Snapshot-First Exhaustive Search (`snapshotStatus` Framing) & 0-GET Self-Healing**: `emit article-search` and `emit media-search` search 100% of the local workspace + `.emit/cache.db` snapshot with zero network calls (with explicit `fresh` / `stale` / `missing` coverage framing and optional `--live` keyword-only FTS for articles). On pull, untouched local articles self-heal deleted remote taxonomy terms and legacy spellings on the **0-GET fast path**.
 - **Zero-Friction Multi-Site Profiles & Zero Native Dependencies**: Auto-detects the target EmDash site from your current working directory (`~/.config/emit/profiles.yaml`) and runs on Node.js 22+ built-in `node:sqlite` (`DatabaseSync`) with zero C++ `node-gyp` dependencies.
 
@@ -183,7 +183,7 @@ security find-generic-password -s emdash-pat -w | emit profile set-token my-blog
 
 > For details on the 4-tier authentication chain, automatic OAuth 401 token refresh, origin resolution precedence, and `.emit/config.json` options (`postsSyncLimit`, `mediaSyncLimit`, `localMediaRefs`, `concurrency`), see **[docs/architecture-and-layers.md](docs/architecture-and-layers.md)**.
 
-### 6. Recommended `.gitignore`
+### 3. Recommended `.gitignore`
 
 `emit init` automatically generates `.emit/.gitignore` to exclude the machine-local SQLite database (`cache.db*`, `mcp_state.json`). For your root repository `.gitignore`, use the following configuration:
 
@@ -335,12 +335,12 @@ Write your Markdown body here (do not repeat `# Building AI-Powered CMS Tools` a
 
 ## 🛠 CLI Commands Overview
 
-Emit provides **17 top-level CLI commands** (plus **10 subcommands** under `profile` and `conflicts`). For all flags, parameters, and output examples, see **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)**.
+Emit provides **24 top-level CLI commands** (plus **9 subcommands** under `profile` and `conflicts`). For all flags, parameters, and output examples, see **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)**.
 
 | Command                        | Summary                                                                                                                            | Common Example                                                                                             |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `emit init`                    | Initialize workspace (`.emit/config.json`, `cache.db`, `.emit/.gitignore`) or re-link a moved folder                               | `emit init` / `emit init --profile work`                                                                   |
-| `emit profile`                 | Manage site profiles (`list`, `add`, `current`, `set-token`, `remove`, `use`)                                                      | `emit profile add blog --origin <url> --workspace .`                                                       |
+| `emit profile`                 | Manage site profiles (`list`, `add`, `current`, `set-token`, `remove`)                                                             | `emit profile add blog --origin <url> --workspace .`                                                       |
 | `emit new <slug>`              | Scaffold a new draft offline (or localized translation via `--translation-of` with Auto-Map) & G18 duplicate-slug guard            | `emit new my-post -t "Title" -l ja -C tech -T ai`                                                          |
 | `emit new-term <tax> <slug>`   | Stage a new category or tag term offline in `<tax>/drafts/<locale>/` (auto-created & promoted on `emit push`)                      | `emit new-term tag typescript --name "TypeScript" -l ja`                                                   |
 | `emit update-term <tax> <tgt>` | Update an existing category or tag term (`--name`, `--slug`, `--parent`, `--clear-parent`, `--description`) and refresh local YAML | `emit update-term category news --name "お知らせ" -l ja`                                                   |
@@ -348,6 +348,7 @@ Emit provides **17 top-level CLI commands** (plus **10 subcommands** under `prof
 | `emit push [file]`             | Validate (G1–G24), promote `drafts/` terms & images, acquire lock, 3-way merge, and push to EmDash                                 | `emit push` / `emit push posts/ja/draft/20261104_01M6...md`                                                |
 | `emit status`                  | Inspect workspace sync status (`synced`, `published*`, `modified`, `untracked`, `invalid`) & `--i18n` coverage matrix              | `emit status --i18n` / `emit status --search "AI"`                                                         |
 | `emit diff [file]`             | Show unified diff between local working file(s) and reconstructed baseline snapshot (omit `[file]` to diff all modified articles)  | `emit diff` / `emit diff posts/ja/draft/20261104_01M6...md`                                                |
+| `emit preview [target]`        | Display (and optionally open) the EmDash preview/admin URL for an article                                                          | `emit preview 01M6ABCDEF... --no-open`                                                                     |
 | `emit publish <target>`        | Promote a staged remote draft (`published*`) or `draft` article to live `published` status                                         | `emit publish 01M6ABCDEF...`                                                                               |
 | `emit discard-draft <target>`  | Discard a staged remote draft on a `published` article and re-pull the live version (G21)                                          | `emit discard-draft 01M6ABCDEF...`                                                                         |
 | `emit delete <target>`         | Delete article locally & remotely after creating a `.deleted.md` backup in `posts/conflicts/`                                      | `emit delete <file> --allow-delete-published`                                                              |
@@ -357,6 +358,8 @@ Emit provides **17 top-level CLI commands** (plus **10 subcommands** under `prof
 | `emit media-search [q]`        | Exhaustive 0-HTTP search across local mirrors and `snapshot_media` by keyword and date range                                       | `emit media-search "header" --mirrored-only`                                                               |
 | `emit pull-taxonomies`         | Standalone download of remote categories and tags into `categories/<locale>/*.yaml` and `tags/<locale>/*.yaml`                     | `emit pull-taxonomies`                                                                                     |
 | `emit pull-media`              | Mirror media assets by `--article <id>`, `--storage-key <key>`, or bounded library window                                          | `emit pull-media --article 01M6ABCDEF...`                                                                  |
+| `emit push-media <targets...>` | Upload standalone local image file(s) (`media/drafts/*` or external) and/or update `alt` / `caption` metadata                      | `emit push-media media/drafts/hero.png --alt "Hero"`                                                       |
+| `emit delete-media <tgts...>`  | Safely delete unreferenced media from remote & local `media/` with Guard G20 and `media/_trash/` backup                            | `emit delete-media 01M6ABCDEF... --dry-run`                                                                |
 | `emit snapshot`                | Capture full-library metadata snapshot (`articles`, `media`, `taxonomies`) into `cache.db` and optionally cache media binaries     | `emit snapshot --include-media` / `emit snapshot --status`                                                 |
 | `emit guide`                   | Print the concise Golden Path cheat sheet and AI safety rules to the console                                                       | `emit guide`                                                                                               |
 | `emit mcp`                     | Launch Emit as a Model Context Protocol (MCP) stdio server for AI coding agents                                                    | `emit mcp`                                                                                                 |
@@ -382,7 +385,7 @@ Emit includes a first-class stdio MCP server so AI coding agents (**Google Antig
 
 _(If Emit is not installed globally, use `"command": "npx", "args": ["-y", "emdash-emit", "mcp"]`.)_
 
-### Available MCP Tools (20 Tools)
+### Available MCP Tools (21 Tools)
 
 Every tool attaches structured `_meta` (`profile`, `workspace`, `origin`, `resolvedBy`) and returns actionable error codes and remediation hints. See **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)** for full parameter schemas.
 
@@ -423,7 +426,7 @@ Detailed specifications, subsystem designs, and troubleshooting guides are organ
 5. **[Two Media ID Spaces: `id` vs `storageKey` (`docs/media-id-spaces.md`)](docs/media-id-spaces.md)** — Authoritative specification of D1 record `id` vs R2 `storageKey`, endpoint lookup matrices, and migrated-corpus behavior.
 6. **[Taxonomies (Two-Layer Representation) & Bylines (`docs/taxonomies-and-bylines.md`)](docs/taxonomies-and-bylines.md)** — Layer A percent-encoded slugs vs Layer B decoded CJK display, collision resolution, 0-GET deleted taxonomy auto-healing, pre-PUT remote taxonomy audit, and author bylines.
 7. **[Safety Guardrails (G1–G24), Diagnostics, Search & Troubleshooting FAQ (`docs/safety-guards-and-diagnostics.md`)](docs/safety-guards-and-diagnostics.md)** — Complete G1–G24 guard table, `emit doctor` checks, snapshot-first search rules (`snapshotStatus`), and Troubleshooting FAQ.
-8. **[CLI Command & MCP Tool Complete Reference (`docs/cli-and-mcp-reference.md`)](docs/cli-and-mcp-reference.md)** — Full option reference and output examples for all 24 CLI commands (+10 subcommands) and 21 MCP tools.
+8. **[CLI Command & MCP Tool Complete Reference (`docs/cli-and-mcp-reference.md`)](docs/cli-and-mcp-reference.md)** — Full option reference and output examples for all 24 CLI commands (+9 subcommands) and 21 MCP tools.
 9. **[npm Publish Guide (`docs/npm-publish-guide.md`)](docs/npm-publish-guide.md)** & **[Historical Implementation Plans (`docs/plans/`)](docs/README.md)** — Release workflow and archived design plans (`v0.1.012` – `v0.1.046`).
 
 ---

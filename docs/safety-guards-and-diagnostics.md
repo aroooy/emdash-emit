@@ -1,12 +1,15 @@
 # Safety Guardrails (G1–G24), Diagnostics, Search & Troubleshooting
 
-This document is the authoritative specification for Emit's 20 safety guardrails (`src/sync/guards.ts`, `src/sync/preflight.ts`, `src/sync/media/delete_media.ts`), static guard registry verification rules (`tests/guards.test.ts`), `emit doctor` diagnostic vectors (`src/sync/doctor.ts`), epistemic search invariants (`src/sync/article_search/`, `src/sync/media/`), and troubleshooting FAQ.
+This document is the authoritative specification for Emit's 24 safety guardrails (`src/sync/guards.ts`, `src/sync/preflight.ts`, `src/sync/media/delete_media.ts`), static guard registry verification rules (`tests/guards.test.ts`), `emit doctor` diagnostic vectors (`src/sync/doctor.ts`), epistemic search invariants (`src/sync/article_search/`, `src/sync/media/`), and troubleshooting FAQ.
 
 ---
 
 ## 1. Safety Guardrails Registry (G1–G24)
 
-All safety guardrails are centrally registered in `GUARD_REGISTRY` (`src/sync/guards.ts`) with remediation guidance:
+**Design Principle — Deterministic Preflight Validation, Not Prompt Rules:**
+Emit's guardrails are not behavioral prohibitions for AI agents to memorize in prompts (which adds cognitive load and degrades over long sessions). Instead, they operate as **code-level validation gates at the system boundary**—inspecting workspace state and payload integrity right before network writes execute. Agents can edit Markdown freely with zero rule overhead, while Emit deterministically rejects malformed payloads, broken references, or unintended state transitions before they reach EmDash.
+
+All 24 validation gates are centrally registered in `GUARD_REGISTRY` (`src/sync/guards.ts`) with structured remediation guidance:
 
 | Guard   | Error / Warning Code(s)                                                                                                                                                              | Enforcement Stage & Description                                                                                                                                                                                                                                                                                                                                                                                                                                        | Severity               |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
@@ -39,7 +42,7 @@ All safety guardrails are centrally registered in `GUARD_REGISTRY` (`src/sync/gu
 
 1. **Rule 1 (Inclusion Check)**: Every guard code declared in `GUARD_REGISTRY` must appear in `src/`.
 2. **Rule 2 (Rogue Code Exclusion)**: Every error code emitted anywhere in `src/` must be classified in `GUARD_REGISTRY`, `OPERATIONAL_ERROR_CODES`, or `PROTECTION_ERROR_CODES`.
-3. **Rule 3 (Mutual Exclusivity & Sequential IDs)**: Guard error codes must not overlap across sets, and Guard IDs (`1..20`) must be strictly sequential without gaps.
+3. **Rule 3 (Mutual Exclusivity & Sequential IDs)**: Guard error codes must not overlap across sets, and Guard IDs (`1..24`) must be strictly sequential without gaps.
 4. **Rule 4 (Code-less Guard Validation)**: Validates runtime behavior for informational/auto-trim guards (`G1`, `G7`, `G8`, `G11` label).
 5. **Rule 5 (Test Coverage Enforcement)**: Every one of the 21 unique guard error codes across 17 active guards must appear as an explicit string literal in `tests/` (excluding dynamic registry tests `tests/guards.test.ts` and `tests/presentation_symmetry.test.ts`).
 
