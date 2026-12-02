@@ -159,8 +159,17 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
           hintBlock = taxHint ? `\n\n${taxHint}` : '';
         }
 
+        // v0.2.6 R9: an explicit slug that differs from the translation source is kept, but named
+        // once as info (never a warning): cross-locale slug identity is a site convention.
+        const slugMismatchBlock =
+          args.slug &&
+          res.translationSource?.slug &&
+          args.slug.trim() !== res.translationSource.slug
+            ? `\nℹ️ The ${res.translationSource.locale} source article uses slug "${res.translationSource.slug}". You set "${res.slug}" explicitly, so the mismatch is kept (omit slug to inherit from the source).`
+            : '';
+
         return formatToolTextWithMeta(
-          `✅ Created new draft article '${res.slug}' (ID: ${res.id}) at ${res.filePath}.${assignedBlock}${normalizedNoticeBlock}${warningBlock}${hintBlock}\n\n{"remoteId": null, "note": "remote ULID is assigned on first push"}\n\nYou can now edit the file directly and sync it with sync_push.`,
+          `✅ Created new draft article '${res.slug}' (ID: ${res.id}) at ${res.filePath}.${assignedBlock}${normalizedNoticeBlock}${slugMismatchBlock}${warningBlock}${hintBlock}\n\n{"remoteId": null, "note": "remote ULID is assigned on first push"}\n\nYou can now edit the file directly and sync it with sync_push.`,
           ctx.meta,
         );
       }),

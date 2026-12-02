@@ -25,6 +25,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ContextResolver } from '../context.js';
 import { pushArticle } from '../../sync/push/index.js';
 import { promoteAllDraftTerms } from '../../sync/taxonomies.js';
+import { getWorkspaceStatus } from '../../sync/status.js';
+import {
+  findTranslationGroupSlugMismatch,
+  formatTranslationSlugMismatchNotice,
+} from '../../presentation/article_report.js';
 import { resolveNoTaxonomyAuditOption } from '../../utils/config.js';
 import { formatToolSuccess, formatToolTextWithMeta, withResolvedContext } from '../tool-errors.js';
 
@@ -203,8 +208,16 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
           }
         }
 
-        const noticeLines =
-          res.notices && res.notices.length > 0 ? res.notices.map((n) => `ℹ️ ${n}`) : [];
+        // v0.2.6 R9: a same-translation-group slug mismatch is surfaced as an info line (0-HTTP,
+        // local evidence only) — never a warning, guard, or block.
+        const mismatch = findTranslationGroupSlugMismatch(
+          getWorkspaceStatus(ctx.root, ctx.cache, ctx.config.defaultCollection).items,
+          res.id,
+        );
+        const noticeLines = [
+          ...(res.notices ?? []),
+          ...(mismatch ? [formatTranslationSlugMismatchNotice(mismatch)] : []),
+        ].map((n) => `ℹ️ ${n}`);
 
         const allWarnings = [
           ...(ctx.originWarning ? [ctx.originWarning] : []),

@@ -367,6 +367,11 @@ export interface CreateArticleResult {
     featuredImageStorageKey?: string;
     description?: string;
   };
+  /**
+   * Set when created through `translationOf`: the source article's slug and locale, so presenters can
+   * name it when the caller explicitly passed a different slug (v0.2.6 R9 info line).
+   */
+  translationSource?: { id: string; slug: string; locale: string };
 }
 
 function normalizeStringList(input?: string[] | string): string[] {
@@ -634,6 +639,15 @@ export function createArticleScaffold(options: CreateArticleOptions): CreateArti
     filePath: relPath,
     fullPath,
     warnings,
+    ...(translationSource
+      ? {
+          translationSource: {
+            id: translationSource.id,
+            slug: translationSource.slug,
+            locale: translationSource.locale,
+          },
+        }
+      : {}),
     assigned: {
       categories: normalizedCategories,
       tags: normalizedTags,

@@ -27,6 +27,10 @@ import { pushAll } from '../../sync/orchestrator.js';
 import { getWorkspaceStatus, selectPushCandidates } from '../../sync/status.js';
 import { loadLocalTaxonomyTerms, promoteAllDraftTerms } from '../../sync/taxonomies.js';
 import { resolveNoTaxonomyAuditOption } from '../../utils/config.js';
+import {
+  findTranslationGroupSlugMismatch,
+  formatTranslationSlugMismatchNotice,
+} from '../../presentation/article_report.js';
 import { resolveAndPersistLocalMediaRefs, type CliContextResolver } from '../context.js';
 import { reportActionFailure } from '../report-failure.js';
 
@@ -53,6 +57,7 @@ function printPushArticleDetails(
   res: PushResult,
   warningHeaderPrefix = '   ⚠️',
   warningItemPrefix = '     👉',
+  extraNotices: string[] = [],
 ): void {
   if (res.previousId) {
     console.log(`   🆔 Server assigned ULID: ${res.previousId} -> ${res.id}`);
@@ -74,8 +79,9 @@ function printPushArticleDetails(
       }
     }
   }
-  if (res.notices && res.notices.length > 0) {
-    for (const n of res.notices) {
+  const allNotices = [...(res.notices ?? []), ...extraNotices];
+  if (allNotices.length > 0) {
+    for (const n of allNotices) {
       console.log(`   ℹ️ ${n}`);
     }
   }
@@ -202,9 +208,22 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
             return;
           }
 
+          // v0.2.6 R9: one 0-HTTP status scan serves the whole batch; the mismatch check itself is a
+          // pure lookup, and the result is shown as an info line (never a warning or guard).
+          const batchGroupItems = getWorkspaceStatus(
+            ctx.root,
+            ctx.cache,
+            ctx.config.defaultCollection,
+          ).items;
           for (const res of pushResult.results) {
             console.log(`✅ Pushed ${res.id} (${res.filePath})`);
-            printPushArticleDetails(res);
+            const mismatch = findTranslationGroupSlugMismatch(batchGroupItems, res.id);
+            printPushArticleDetails(
+              res,
+              '   ⚠️',
+              '     👉',
+              mismatch ? [formatTranslationSlugMismatchNotice(mismatch)] : [],
+            );
           }
           return;
         }
@@ -334,7 +353,17 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
           }
         } else {
           console.log(`✅ Successfully pushed ${res.id} -> ${res.filePath} (rev: ${res.rev})`);
-          printPushArticleDetails(res, '\n⚠️', '   👉');
+          // v0.2.6 R9: translation-group slug mismatch surfaces as info, never a warning.
+          const mismatch = findTranslationGroupSlugMismatch(
+            getWorkspaceStatus(ctx.root, ctx.cache, ctx.config.defaultCollection).items,
+            res.id,
+          );
+          printPushArticleDetails(
+            res,
+            '\n⚠️',
+            '   👉',
+            mismatch ? [formatTranslationSlugMismatchNotice(mismatch)] : [],
+          );
         }
       } catch (err: unknown) {
         reportActionFailure(err);

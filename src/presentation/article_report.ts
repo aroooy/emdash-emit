@@ -480,3 +480,47 @@ export function formatSearchHitLimitNotice(
   const limitSyntax = options?.isMcp ? 'limit' : '--limit';
   return `Hit limit reached at ${hitCount}; raise ${limitSyntax} to see more matches.`;
 }
+
+/**
+ * v0.2.6 R9 — cross-locale slug mismatch inside one translation group.
+ *
+ * `translationGroup` lives only in frontmatter and `getWorkspaceStatus` already carries it, so the
+ * comparison runs 0-HTTP over locally known articles. It is deliberately an *info*, never a warning
+ * or guard: matching translated articles under one slug is a site convention (some sites rely on a
+ * locale/404 fallback instead), and Emit must not enforce or block either choice.
+ */
+export interface TranslationSlugGroupMember {
+  id: string;
+  slug: string;
+  locale?: string;
+  translationGroup?: string;
+}
+
+export interface TranslationSlugMismatch {
+  siblingSlug: string;
+  siblingLocale?: string;
+}
+
+export function findTranslationGroupSlugMismatch(
+  items: readonly TranslationSlugGroupMember[],
+  articleId: string,
+  currentSlug?: string,
+): TranslationSlugMismatch | undefined {
+  const self = items.find((item) => item.id === articleId);
+  const group = self?.translationGroup;
+  if (!group) return undefined;
+  const slug = currentSlug ?? self.slug;
+  const sibling = items.find(
+    (item) => item.id !== articleId && item.translationGroup === group && item.slug !== slug,
+  );
+  return sibling ? { siblingSlug: sibling.slug, siblingLocale: sibling.locale } : undefined;
+}
+
+export function formatTranslationSlugMismatchNotice(mismatch: TranslationSlugMismatch): string {
+  const who = mismatch.siblingLocale ? `locale "${mismatch.siblingLocale}"` : 'a sibling article';
+  return (
+    `Same translation group: ${who} uses slug "${mismatch.siblingSlug}". Keeping the mismatch — ` +
+    'cross-locale matching then relies on your site-level locale/404 fallback convention. ' +
+    'Creating the article via sync_new/emit new without an explicit slug inherits it from the source.'
+  );
+}

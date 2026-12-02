@@ -85,6 +85,14 @@ export function registerNewCommand(program: Command, resolveContext: CliContextR
         console.log(`   Slug: ${res.slug}`);
         console.log(`   Path: ${res.filePath}`);
 
+        // v0.2.6 R9: mirror of MCP sync_new — an explicit slug differing from the translation source
+        // is kept but named once as info (never a warning): cross-locale slug identity is a site convention.
+        if (slug && res.translationSource?.slug && slug.trim() !== res.translationSource.slug) {
+          console.log(
+            `   ℹ️ The ${res.translationSource.locale} source article uses slug "${res.translationSource.slug}". You set "${res.slug}" explicitly, so the mismatch is kept (omit the slug argument to inherit from the source).`,
+          );
+        }
+
         const assignedParts: string[] = [];
         if (res.assigned.categories.length > 0) {
           assignedParts.push(`categories=[${res.assigned.categories.join(', ')}]`);
