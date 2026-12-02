@@ -71,7 +71,7 @@ Not every push-time observation is a guard. Emit keeps the following as `ℹ️`
    - _Opt-in `--check-media-urls` (`checkMediaUrls: true`)_: Probes `HEAD /_emdash/api/media/file/<storageKey>` for locally unresolved references, downgrading assets still served by R2 to informational notes.
    - _Opt-in `--check-media-library` (`checkMediaLibrary: true`)_: Walks the remote media library via metadata only (no binary downloads) and compares remote record count against local mirror count.
 
-- **Offline-by-Default Invariant**: Without `--check-auth`, `--check-media-urls`, or `--check-media-library`, `emit doctor` performs **zero network requests**, and `runEnvironmentChecks()` remains a pure synchronous function. Unspecified opt-in flags emit no check entry at all.
+- **Offline-by-Default Invariant**: Without `--check-auth`, `--check-media-urls`, or `--check-media-library`, `emit doctor` performs **zero network requests**, and `runEnvironmentChecks()` remains a pure synchronous function. Opt-in `--check-featured-images` (`sync_doctor({ checkFeaturedImages: true })`) also runs **0-HTTP** locally against companions and `snapshot_media`. Unspecified opt-in flags emit no check entry at all.
 
 ---
 

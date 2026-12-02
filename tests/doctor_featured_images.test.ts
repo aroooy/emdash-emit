@@ -49,6 +49,7 @@ describe('doctor --check-featured-images (v0.2.9 S4)', () => {
     const unverifiedId = '01M6DCUNVAABBCCDDEEFFGGH03';
 
     cache.upsertSnapshotMediaBatch({
+      walkComplete: true,
       records: [
         {
           mediaId: recordId,
@@ -110,6 +111,7 @@ describe('doctor --check-featured-images (v0.2.9 S4)', () => {
     const recordId = '01M6DCRCRAABBCCDDEEFFGGH11';
     const eightDaysAgo = Date.now() - 8 * 86_400_000;
     cache.upsertSnapshotMediaBatch({
+      walkComplete: true,
       records: [
         {
           mediaId: recordId,

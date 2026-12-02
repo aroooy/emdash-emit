@@ -47,6 +47,7 @@ describe('v0.2.9 S5: pull --limit / sync_pull(limit) & sync_status window visibi
     });
     cache.upsertSnapshotArticlesBatch({
       collection: 'posts',
+      walkComplete: true,
       records: [
         {
           id: '01M6WN00000000000000000001',
@@ -58,6 +59,11 @@ describe('v0.2.9 S5: pull --limit / sync_pull(limit) & sync_status window visibi
           locale: 'ja',
           publishedAt: '2026-12-01T00:00:00Z',
           updatedAt: '2026-12-01T00:00:00Z',
+          bodyMarkdown: 'Body\n',
+          bodySource: 'list-live',
+          categoriesJson: '[]',
+          tagsJson: '[]',
+          taxonomyVerified: 1,
           capturedAt: now,
         },
         {
@@ -70,6 +76,11 @@ describe('v0.2.9 S5: pull --limit / sync_pull(limit) & sync_status window visibi
           locale: 'en',
           publishedAt: '2026-12-02T00:00:00Z',
           updatedAt: '2026-12-02T00:00:00Z',
+          bodyMarkdown: 'Body\n',
+          bodySource: 'list-live',
+          categoriesJson: '[]',
+          tagsJson: '[]',
+          taxonomyVerified: 1,
           capturedAt: now,
         },
         {
@@ -82,6 +93,11 @@ describe('v0.2.9 S5: pull --limit / sync_pull(limit) & sync_status window visibi
           locale: 'ja',
           publishedAt: '2026-12-03T00:00:00Z',
           updatedAt: '2026-12-03T00:00:00Z',
+          bodyMarkdown: 'Body\n',
+          bodySource: 'list-live',
+          categoriesJson: '[]',
+          tagsJson: '[]',
+          taxonomyVerified: 1,
           capturedAt: now,
         },
       ],
@@ -161,6 +177,7 @@ describe('v0.2.9 S5: pull --limit / sync_pull(limit) & sync_status window visibi
     });
     cache.upsertSnapshotArticlesBatch({
       collection: 'posts',
+      walkComplete: true,
       records: [
         {
           id: '01M6WN00000000000000000011',
@@ -170,6 +187,11 @@ describe('v0.2.9 S5: pull --limit / sync_pull(limit) & sync_status window visibi
           status: 'published',
           comparisonRev: '1@live:1',
           locale: 'ja',
+          bodyMarkdown: 'Body\n',
+          bodySource: 'list-live',
+          categoriesJson: '[]',
+          tagsJson: '[]',
+          taxonomyVerified: 1,
           capturedAt: now,
         },
         {
@@ -180,6 +202,11 @@ describe('v0.2.9 S5: pull --limit / sync_pull(limit) & sync_status window visibi
           status: 'published',
           comparisonRev: '1@live:1',
           locale: 'en',
+          bodyMarkdown: 'Body\n',
+          bodySource: 'list-live',
+          categoriesJson: '[]',
+          tagsJson: '[]',
+          taxonomyVerified: 1,
           capturedAt: now,
         },
       ],

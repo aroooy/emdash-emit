@@ -155,6 +155,7 @@ describe('translation scaffold featuredImage normalization (v0.2.5)', () => {
 
   it('10. normalizes inherited storageKey ULID via fresh snapshot_media exact stem match (v0.2.9 S1)', () => {
     cache.upsertSnapshotMediaBatch({
+      walkComplete: true,
       records: [
         {
           mediaId: RECORD_ID,
@@ -185,6 +186,7 @@ describe('translation scaffold featuredImage normalization (v0.2.5)', () => {
   it('11. warns on ambiguous or stale snapshot during translation scaffold without rewriting (v0.2.9 S2)', () => {
     const eightDaysAgo = Date.now() - 8 * 86_400_000;
     cache.upsertSnapshotMediaBatch({
+      walkComplete: true,
       records: [
         {
           mediaId: RECORD_ID,

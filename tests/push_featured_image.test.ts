@@ -213,9 +213,7 @@ describe('featuredImage Push Payload Shaping', () => {
     const res = await pushArticle(relPath, { ...options, workspaceRoot: tempDir, cache, fetchFn });
 
     expect(payload()!.data.featured_image).toEqual({ id: otherMediaUlid });
-    expect(res.warnings.some((w) => w.includes('could not confirm this media ID exists'))).toBe(
-      true,
-    );
+    expect(res.warnings.some((w) => w.includes('without confirming it exists'))).toBe(true);
   });
 
   it('sends an explicit null when featuredImage is null', async () => {
@@ -294,9 +292,7 @@ describe('featuredImage Push Payload Shaping', () => {
     const res = await pushArticle(relPath, { ...options, workspaceRoot: tempDir, cache, fetchFn });
 
     expect(payload()!.data.featured_image).toEqual({ id: mediaUlid });
-    expect(res.warnings.some((w) => w.includes('could not confirm this media ID exists'))).toBe(
-      true,
-    );
+    expect(res.warnings.some((w) => w.includes('without confirming it exists'))).toBe(true);
     expect(res.warnings.some((w) => w.includes('describes a different media ID'))).toBe(false);
   });
 
@@ -370,9 +366,7 @@ describe('featuredImage Push Payload Shaping', () => {
 
     expect(payload()!.data.featured_image).toEqual({ id: mediaUlid });
     // Verified via YAML metadata id without warning!
-    expect(
-      res.warnings.filter((w) => w.includes('could not confirm this media ID exists')),
-    ).toHaveLength(0);
+    expect(res.warnings.filter((w) => w.includes('without confirming it exists'))).toHaveLength(0);
   });
 
   describe('Local-First featuredImage auto-upload and resolution (v0.1.19)', () => {
@@ -569,10 +563,10 @@ describe('featuredImage Push Payload Shaping', () => {
       // 2. Upload-url was called exactly once
       expect(mock.getUploadUrlCalls()).toBe(1);
 
-      // 3. No spurious 'could not confirm this media ID exists' warning (R1)
-      expect(
-        res.warnings.filter((w) => w.includes('could not confirm this media ID exists')),
-      ).toHaveLength(0);
+      // 3. No spurious 'without confirming it exists' warning (R1)
+      expect(res.warnings.filter((w) => w.includes('without confirming it exists'))).toHaveLength(
+        0,
+      );
 
       // 4. On-disk markdown frontmatter was rewritten to canonical ULID
       const fullPath = path.join(tempDir, res.filePath);

@@ -389,6 +389,7 @@ describe('featuredImage staging notices (v0.2.6 R6/R12)', () => {
     const stemUlid = '01M6TNSTMAABBCCDDEEFFGGH01';
     const realRecordId = '01M6TNRCRDAABBCCDDEEFFGG01';
     cache.upsertSnapshotMediaBatch({
+      walkComplete: true,
       records: [
         {
           mediaId: realRecordId,
@@ -431,6 +432,7 @@ describe('featuredImage staging notices (v0.2.6 R6/R12)', () => {
     const stemUlid = '01M6TNSTMAABBCCDDEEFFGGH02';
     const otherRecordId = '01M6TNRCRDAABBCCDDEEFFGG02';
     cache.upsertSnapshotMediaBatch({
+      walkComplete: true,
       records: [
         {
           mediaId: otherRecordId,
@@ -469,6 +471,7 @@ describe('featuredImage staging notices (v0.2.6 R6/R12)', () => {
     const collidingUlid = '01M6TNAMBAABBCCDDEEFFGGH03';
     const secondRecordId = '01M6TNAM2AABBCCDDEEFFGGH03';
     cache.upsertSnapshotMediaBatch({
+      walkComplete: true,
       records: [
         {
           mediaId: collidingUlid,
@@ -532,6 +535,7 @@ describe('featuredImage staging notices (v0.2.6 R6/R12)', () => {
     const realRecordId = '01M6TNRCRDAABBCCDDEEFFGG04';
     const eightDaysAgo = Date.now() - 8 * 86_400_000;
     cache.upsertSnapshotMediaBatch({
+      walkComplete: true,
       records: [
         {
           mediaId: realRecordId,
@@ -575,6 +579,7 @@ describe('featuredImage staging notices (v0.2.6 R6/R12)', () => {
       src: `/_emdash/api/media/file/${stemUlid}.png`,
     };
     cache.upsertSnapshotMediaBatch({
+      walkComplete: true,
       records: [
         {
           mediaId: realRecordId,

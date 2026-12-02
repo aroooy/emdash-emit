@@ -309,6 +309,7 @@ describe('v0.1.38 characterization: doctor check sequence', () => {
     expect(doctorCmd.options.map((o) => o.long).sort()).toMatchInlineSnapshot(`
       [
         "--check-auth",
+        "--check-featured-images",
         "--check-media-library",
         "--check-media-urls",
         "--collection",

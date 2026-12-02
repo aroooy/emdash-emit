@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.9] - 2026-12-03
+
+### Added
+
+- **Snapshot stem resolution for `featuredImage` (`emit push` & `emit new --translation-of`) (S1)**:
+  - Added `CacheDatabase.findSnapshotMediaByStorageKeyPrefix()` and shared `isSnapshotStale()` (`src/utils/snapshot-freshness.ts`), expanding `resolveFeaturedImageProvenance()` beyond `media/*.yaml` companions to fresh (`<7d`) `snapshot_media` rows using exact raw first-`.`-segment matching and Cartesian checking against `getSnapshotMediaById()`.
+  - In `preserveOrResolveFeaturedImage()`, Step 1 (`cache.getEntry()` remote object restoration) now runs before provenance normalization so already-working `external`-provider articles are preserved untouched.
+- **Ambiguous `featuredImage` protection (`FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE`, 409) (S2)**:
+  - Added `FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE` to `OPERATIONAL_ERROR_CODES` and `REMEDIATION_MAP` when a `featuredImage` ULID matches multiple media records (or conflicts between `media_id` and another record's `storage_key` stem). Bypassable with `--force` / `force: true` (note: `--force` now also bypasses this check, with a warning that forcing an ambiguous reference can resolve to the wrong hero image). `emit new --translation-of` warns without rewriting on ambiguous or stale-snapshot matches.
+- **0-HTTP `featuredImage` landmine audit (`emit doctor --check-featured-images` / `sync_doctor({ checkFeaturedImages: true })`) (S4)**:
+  - Audits all local `draft` / `published` articles' `featuredImage` ULIDs against companions and `snapshot_media` with `snapshotStatus` framing and tailored remediation (`emit snapshot` for stale matches, `emit pull-media --storage-key` for fresh matches).
+- **Window discoverability & coverage (`emit pull --limit` / `sync_pull({ limit })` & `sync_status.window`) (S5)**:
+  - Added `-l, --limit <number>` to `emit pull` (and `limit` to MCP `sync_pull`) as a one-shot override for `postsSyncLimit` (both remote pull and `--from-snapshot`, without modifying `.emit/config.json`).
+  - Added `window` (`postsSyncLimit`, `localTracked`, plus `remoteArticles` and `localeBreakdown` via `getSnapshotLocaleCounts()` when a snapshot exists) to `sync_status` and `emit status`.
+
+### Changed
+
+- **Honest unconfirmed `featuredImage` warning wording (S3)**: replaced `"EmDash resolves it"` with `"Emit sends it as a media record id without confirming it exists — if the value is actually an R2 storageKey or wrong ID, the hero image will 404 (see docs/media-id-spaces.md)."`
+
 ## [0.2.8] - 2026-12-02
 
 ### Added
