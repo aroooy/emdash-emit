@@ -106,7 +106,9 @@ export function formatOrphanMediaWarning(orphanStorageKeys: string[] | undefined
     `These keys are R2 storage keys, not media record ids — GET /_emdash/api/media/{id} searches the ` +
     `primary key, so a 404 here does not prove the record is missing. The library's own storageKeys are ` +
     `reachable from Emit: run "emit doctor --check-media-library" (or "emit pull-media --all" for complete backup) to index ` +
-    `every record the server reports, which resolves these keys without any server-side query. Verify by ` +
+    `every record the server reports, which resolves these keys without any server-side query. To fetch exactly these ` +
+    `keys, run "emit pull-media --storage-key <key>" (repeat the flag for multiple keys; MCP: sync_pull_media with ` +
+    `storageKey). Verify by ` +
     `storageKey before registering anything: a blind INSERT can create a duplicate. Emit mirrors records ` +
     `and never repairs server data.`
   );

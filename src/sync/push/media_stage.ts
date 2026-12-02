@@ -32,7 +32,7 @@ import {
   type UploadMediaResult,
 } from '../../client/media.js';
 import { classifyCodeFenceLines } from '../../client/portable-text.js';
-import { promoteDraftMediaFile } from '../media/index.js';
+import { promoteDraftMediaFile, resolveFeaturedImageProvenance } from '../media/index.js';
 import { ApiError } from '../../client/error.js';
 import type { CacheDatabase } from '../../db/cache.js';
 import { resolveDraftImagePath, type DraftImageReference } from '../preflight.js';
@@ -41,6 +41,21 @@ import type { PushOptions } from './types.js';
 
 export interface FeaturedImageResolveOptions {
   skipCompanionCheck?: boolean;
+}
+
+/**
+ * Result of featured-image staging for one push (v0.2.6 R6/R12).
+ *
+ * `warnings` stay blocking-adjacent (a hero image may end up missing); `notices` are purely
+ * informational and render as ℹ️ in CLI and MCP alike. `normalizedFeaturedImage` is set only when
+ * companion evidence confirmed a storageKey-derived ULID; the caller must write that record id back
+ * to `parsed.frontmatter.featuredImage` so disk and `base_snapshots` stay aligned with the value
+ * sent to the server (otherwise the next pull/status would see a spurious diff).
+ */
+export interface FeaturedImageStageResult {
+  warnings: string[];
+  notices: string[];
+  normalizedFeaturedImage?: string;
 }
 
 /**
@@ -91,17 +106,35 @@ export function preserveOrResolveFeaturedImage(
   id: string,
   workspaceRoot?: string,
   options?: FeaturedImageResolveOptions,
-): string[] {
+): FeaturedImageStageResult {
   const warnings: string[] = [];
-  if (featuredImage === undefined) return warnings;
+  const notices: string[] = [];
+  if (featuredImage === undefined) return { warnings, notices };
   if (featuredImage === null) {
     payload.data.featured_image = null;
-    return warnings;
+    return { warnings, notices };
+  }
+
+  // v0.2.6 R12: a storageKey-derived ULID written directly into frontmatter is normalized to the media
+  // record id ONLY when the local mirror companion confirms it (never from the snapshot, never guessed).
+  let normalizedFeaturedImage: string | undefined;
+  if (workspaceRoot) {
+    const provenance = resolveFeaturedImageProvenance(workspaceRoot, featuredImage);
+    if (provenance.kind === 'normalized') {
+      notices.push(
+        `Normalized featuredImage: storageKey-derived ULID ${featuredImage.trim().toUpperCase()} resolved to media record id ${provenance.recordId}${provenance.storageKey ? ` (storageKey ${provenance.storageKey})` : ''} via local media mirror companion.`,
+      );
+      normalizedFeaturedImage = provenance.recordId;
+    }
   }
 
   // Canonicalize once: uppercase Crockford base32. extractMediaUlid() also folds a media
   // URL-shaped value back to its ULID so cached-remote comparison still succeeds.
-  const targetUlid = (extractMediaUlid(featuredImage) ?? featuredImage.trim()).toUpperCase();
+  const targetUlid = (
+    normalizedFeaturedImage ??
+    extractMediaUlid(featuredImage) ??
+    featuredImage.trim()
+  ).toUpperCase();
 
   // 1. Resend the exact remote object when it already points at this media ULID.
   if (cache) {
@@ -114,7 +147,11 @@ export function preserveOrResolveFeaturedImage(
         const remoteFi = itemData.featured_image;
         if (remoteFi && extractMediaUlid(remoteFi) === targetUlid) {
           payload.data.featured_image = remoteFi;
-          return warnings;
+          return {
+            warnings,
+            notices,
+            ...(normalizedFeaturedImage ? { normalizedFeaturedImage } : {}),
+          };
         }
       }
     } catch (err: unknown) {
@@ -171,16 +208,27 @@ export function preserveOrResolveFeaturedImage(
             `Local media metadata '${mismatchedCompanion.name}' describes a different media ID (${mismatchedCompanion.metaId}); it was ignored for featuredImage ${targetUlid}.`,
           );
         }
-        warnings.push(
-          `featuredImage ${targetUlid} was not found in the mirrored media under media/, so Emit could not confirm this media ID exists. The ID is sent as-is and EmDash resolves it, but if the ID is wrong the hero image will be missing. Upload the image first (EmDash Admin or media_upload) and use the ULID it returns, or run "emit pull-media" to mirror remote media locally.`,
-        );
+        // v0.2.6 R6: the local media metadata snapshot (emit snapshot --include-media) is read-only
+        // local evidence that the record exists. That is confirmation enough for an info, not a warning;
+        // Emit never registers or repairs media records (docs/media-id-spaces.md §6), so we never
+        // suggest creating one.
+        const snapshotRecord = cache ? cache.getSnapshotMediaById(targetUlid) : null;
+        if (snapshotRecord) {
+          notices.push(
+            `featuredImage ${targetUlid} exists in the local media snapshot${snapshotRecord.storageKey ? ` (storageKey: ${snapshotRecord.storageKey})` : ''}; the local mirror file is not created yet. Nothing to do — optionally run "emit pull-media --storage-key ${snapshotRecord.storageKey ?? '<key>'}" to mirror it locally.`,
+          );
+        } else {
+          warnings.push(
+            `featuredImage ${targetUlid} was not found in the mirrored media under media/ nor in the local media snapshot, so Emit could not confirm this media ID exists. The ID is sent as-is and EmDash resolves it, but if the ID is wrong the hero image will be missing. Double-check it is a media record id and not an R2 storageKey (docs/media-id-spaces.md); run "emit pull-media" to mirror remote media locally.`,
+          );
+        }
       }
     }
   }
 
   // 3. Canonical minimal payload (identical to what localToApiPayload produces).
   payload.data.featured_image = { id: targetUlid };
-  return warnings;
+  return { warnings, notices, ...(normalizedFeaturedImage ? { normalizedFeaturedImage } : {}) };
 }
 
 /**

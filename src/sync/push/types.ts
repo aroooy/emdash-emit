@@ -88,6 +88,12 @@ export interface PushResult {
   hasDraftRevision?: boolean;
   adminUrl?: string;
   warnings: string[];
+  /**
+   * Informational push-time notices rendered as ℹ️ (CLI and MCP alike): e.g. featuredImage
+   * snapshot confirmations and storageKey→record-id normalizations (v0.2.6 R6/R12) or slug
+   * divergence infos (R9). Distinct from `warnings` — they never ask for action.
+   */
+  notices?: string[];
   errors?: PreflightError[];
   resolvedTaxonomies?: {
     categories?: ResolvedTaxonomyItem[];

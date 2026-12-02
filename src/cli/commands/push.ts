@@ -74,6 +74,11 @@ function printPushArticleDetails(
       }
     }
   }
+  if (res.notices && res.notices.length > 0) {
+    for (const n of res.notices) {
+      console.log(`   ℹ️ ${n}`);
+    }
+  }
   if (res.warnings && res.warnings.length > 0) {
     console.warn(`${warningHeaderPrefix} Warnings (${res.warnings.length}):`);
     for (const w of res.warnings) {

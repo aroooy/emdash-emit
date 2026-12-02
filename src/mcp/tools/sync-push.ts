@@ -203,6 +203,9 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
           }
         }
 
+        const noticeLines =
+          res.notices && res.notices.length > 0 ? res.notices.map((n) => `ℹ️ ${n}`) : [];
+
         const allWarnings = [
           ...(ctx.originWarning ? [ctx.originWarning] : []),
           ...(res.warnings || []),
@@ -216,6 +219,7 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
             ...(res.adminUrl ? [`🛠️ Admin: ${res.adminUrl}`] : []),
             ...transitionLines,
             ...taxonomyLines,
+            ...noticeLines,
             ...warningLines,
           ].join('\n'),
           ctx.meta,

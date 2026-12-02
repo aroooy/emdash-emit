@@ -159,6 +159,8 @@ export interface CommitPostPushParams {
   options: PushOptions;
   fetchFn: typeof fetch;
   warnings: string[];
+  /** Informational notices collected during staging (v0.2.6 R6/R12); surfaced on PushResult when non-empty. */
+  notices?: string[];
   syncState?: SyncState | null;
   baseSnapshot?: BaseSnapshot | null;
   createdItemCreatedAt?: string | null;
@@ -187,6 +189,7 @@ export async function commitPostPush(params: CommitPostPushParams): Promise<Push
     options,
     fetchFn,
     warnings,
+    notices,
     syncState,
     baseSnapshot,
     createdItemCreatedAt,
@@ -428,5 +431,6 @@ export async function commitPostPush(params: CommitPostPushParams): Promise<Push
     hasDraftRevision: hasDraft,
     adminUrl: articleAdminEndpoint(options.origin, collection, actualId),
     warnings,
+    ...(notices && notices.length > 0 ? { notices } : {}),
   };
 }

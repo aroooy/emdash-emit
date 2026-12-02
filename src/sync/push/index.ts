@@ -151,6 +151,8 @@ export async function pushArticle(
   // Track 1 (Transport Token): baseSnapshot holds the raw token from server. Prioritize it to prevent 409 conflicts.
   const currentRev = baseSnapshot?.rev || syncState?.remoteRev || '';
   const warnings = [...preflight.warnings];
+  // v0.2.6 R6/R12: info-level push notices (ℹ️) — informational only, never actionable.
+  const notices: string[] = [];
 
   // Warn (non-blocking, per Step 1 Gate) if article's locale has its own non-empty taxonomy map
   // and a referenced term only exists in another locale (fallback behavior).
@@ -228,16 +230,19 @@ export async function pushArticle(
       ...effectiveOptions,
       includeTranslationOf: true,
     });
-    warnings.push(
-      ...preserveOrResolveFeaturedImage(
-        payload,
-        parsed.frontmatter.featuredImage,
-        options.cache,
-        id,
-        options.workspaceRoot,
-        { skipCompanionCheck: fiResolution?.autoUploaded },
-      ),
+    const fiStage = preserveOrResolveFeaturedImage(
+      payload,
+      parsed.frontmatter.featuredImage,
+      options.cache,
+      id,
+      options.workspaceRoot,
+      { skipCompanionCheck: fiResolution?.autoUploaded },
     );
+    warnings.push(...fiStage.warnings);
+    notices.push(...fiStage.notices);
+    if (fiStage.normalizedFeaturedImage) {
+      parsed.frontmatter.featuredImage = fiStage.normalizedFeaturedImage;
+    }
     const postUrl = articleContentEndpoint(options.origin, collection);
 
     const res = await fetchFn(postUrl, {
@@ -339,6 +344,7 @@ export async function pushArticle(
       options,
       fetchFn,
       warnings,
+      notices,
       createdItemCreatedAt: (createdItem.createdAt as string) || null,
       updatedRawItem: createdJson,
     });
@@ -378,16 +384,19 @@ export async function pushArticle(
         ...effectiveOptions,
         opaqueExtraData,
       });
-      warnings.push(
-        ...preserveOrResolveFeaturedImage(
-          payload,
-          parsed.frontmatter.featuredImage,
-          options.cache,
-          id,
-          options.workspaceRoot,
-          { skipCompanionCheck: fiResolution?.autoUploaded },
-        ),
+      const fiStageUpdate = preserveOrResolveFeaturedImage(
+        payload,
+        parsed.frontmatter.featuredImage,
+        options.cache,
+        id,
+        options.workspaceRoot,
+        { skipCompanionCheck: fiResolution?.autoUploaded },
       );
+      warnings.push(...fiStageUpdate.warnings);
+      notices.push(...fiStageUpdate.notices);
+      if (fiStageUpdate.normalizedFeaturedImage) {
+        parsed.frontmatter.featuredImage = fiStageUpdate.normalizedFeaturedImage;
+      }
       const putUrl = articleContentEndpoint(options.origin, collection, id);
 
       // Pre-PUT Taxonomy Audit
@@ -449,20 +458,23 @@ export async function pushArticle(
             ...effectiveOptions,
             opaqueExtraData: conflictOutcome.remoteOpaqueExtraData ?? opaqueExtraData,
           });
-          warnings.push(
-            ...preserveOrResolveFeaturedImage(
-              payload,
-              parsed.frontmatter.featuredImage,
-              options.cache,
-              id,
-              options.workspaceRoot,
-              {
-                skipCompanionCheck:
-                  fiResolution?.mediaId === parsed.frontmatter.featuredImage &&
-                  fiResolution?.autoUploaded,
-              },
-            ),
+          const fiStageRepush = preserveOrResolveFeaturedImage(
+            payload,
+            parsed.frontmatter.featuredImage,
+            options.cache,
+            id,
+            options.workspaceRoot,
+            {
+              skipCompanionCheck:
+                fiResolution?.mediaId === parsed.frontmatter.featuredImage &&
+                fiResolution?.autoUploaded,
+            },
           );
+          warnings.push(...fiStageRepush.warnings);
+          notices.push(...fiStageRepush.notices);
+          if (fiStageRepush.normalizedFeaturedImage) {
+            parsed.frontmatter.featuredImage = fiStageRepush.normalizedFeaturedImage;
+          }
 
           res = await fetchFn(putUrl, {
             method: 'PUT',
@@ -581,6 +593,7 @@ export async function pushArticle(
         options,
         fetchFn,
         warnings,
+        notices,
         syncState,
         baseSnapshot,
         updatedRawItem: updatedJson,
