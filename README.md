@@ -329,7 +329,19 @@ Write your Markdown body here (do not repeat `# Building AI-Powered CMS Tools` a
 4. **Dual-Track Images & Preserved Blocks (`<!--ec:block ... -->`)**: Plain images render as standard Markdown (`Track A`), while styled images (`alignment`, `displayWidth`) and custom blocks are wrapped in `<!--ec:block ... -->` comment fences (`Track B`) protected by Guard **G9**. Do not tamper with opaque comment fences.
 5. **Publishing Live (Guard G3)**: Promoting to `status: published` (or publishing a draft revision on a `published*` article) requires `--allow-publish`.
 
-> For the complete table of **Safety Guardrails (G1–G24)** and AST conversion rules, see **[docs/safety-guards-and-diagnostics.md](docs/safety-guards-and-diagnostics.md)** and **[docs/markdown-and-ast.md](docs/markdown-and-ast.md)**.
+### Recovering Corrupted Legacy Content (The U+FFFD Playbook)
+
+Articles migrated from older CMSes can carry pre-existing corruption — e.g. replacement characters (`U+FFFD`) where a byte/UTF-8-unaware pipeline once cut and re-joined text. Recommended recovery flow:
+
+1. **Locate it**: `grep -c $'\uFFFD' posts/...` on the local file, then confirm with `content_get` that the corruption also exists remotely (Emit mirrors bodies verbatim; it never introduces `U+FFFD`).
+2. **Hunt for a pristine copy** — revision history, old cache exports, backups, web archives. If none exists, analyze the damage: cut-and-rejoin corruption is often *recoverable from adjacent intact text* (lost characters may be zero).
+3. **Repair locally and stage as a draft**: edit the Markdown, then `emit push` — on a live article this stages an unpublished draft revision (`published*`), so the live site stays untouched while you verify.
+4. **Preview before publishing**: `emit preview <ULID>` issues a short-lived tokenized URL that renders the draft revision; only then publish with `emit publish` (or `--allow-publish`).
+
+> [!TIP]
+> Always repair the source language **before** creating translations — otherwise the corruption propagates into every locale.
+
+> For the complete table of **Safety Guardrails (G1–G25)** and AST conversion rules, see **[docs/safety-guards-and-diagnostics.md](docs/safety-guards-and-diagnostics.md)** and **[docs/markdown-and-ast.md](docs/markdown-and-ast.md)**.
 
 ---
 
