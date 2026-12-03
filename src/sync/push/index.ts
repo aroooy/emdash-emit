@@ -24,7 +24,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { extractRev, unwrapItem } from '../../client/api.js';
 import { ApiError } from '../../client/error.js';
-import { createAuthedFetch } from '../../client/http.js';
+import {
+  createAuthedFetch,
+  fetchPreviewAndLiveUrls,
+  verifyLivePageAndOgImage,
+} from '../../client/http.js';
 import { withEntryLock } from '../../client/lock.js';
 import { localToApiPayload } from '../../client/mapper.js';
 import { readBaselineExtraData } from '../../db/baseline.js';
@@ -368,6 +372,29 @@ export async function pushArticle(
       updatedRawItem: createdJson,
     });
     timings.commitMs = Date.now() - tCommitCreate;
+    if (
+      createResult.success &&
+      !createResult.conflict &&
+      parsed.frontmatter.status === 'published' &&
+      !createResult.hasDraftRevision
+    ) {
+      if (options.fetchPreviewUrl !== false) {
+        const { liveUrl } = await fetchPreviewAndLiveUrls({
+          origin: options.origin,
+          collection,
+          id: createResult.id,
+          token: options.token,
+          refreshToken: options.refreshToken,
+          fetchFn: options.fetchFn,
+        });
+        if (liveUrl) createResult.liveUrl = liveUrl;
+      }
+      if (options.verifyLive) {
+        createResult.liveCheck = await verifyLivePageAndOgImage(createResult.liveUrl, {
+          fetchFn: options.fetchFn,
+        });
+      }
+    }
     createResult.timingsMs = { ...timings, totalMs: Date.now() - pushStartMs };
     return createResult;
   }
@@ -643,6 +670,29 @@ export async function pushArticle(
       return committed;
     },
   );
+  if (
+    updateResult.success &&
+    !updateResult.conflict &&
+    parsed.frontmatter.status === 'published' &&
+    !updateResult.hasDraftRevision
+  ) {
+    if (options.fetchPreviewUrl !== false) {
+      const { liveUrl } = await fetchPreviewAndLiveUrls({
+        origin: options.origin,
+        collection,
+        id: updateResult.id,
+        token: options.token,
+        refreshToken: options.refreshToken,
+        fetchFn: options.fetchFn,
+      });
+      if (liveUrl) updateResult.liveUrl = liveUrl;
+    }
+    if (options.verifyLive) {
+      updateResult.liveCheck = await verifyLivePageAndOgImage(updateResult.liveUrl, {
+        fetchFn: options.fetchFn,
+      });
+    }
+  }
   updateResult.timingsMs = { ...timings, totalMs: Date.now() - pushStartMs };
   return updateResult;
 }

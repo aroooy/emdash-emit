@@ -21,6 +21,10 @@
  */
 
 import type { PrunedTaxonomiesDetail } from '../utils/taxonomy-key.js';
+import type { LiveVerificationResult } from '../client/http.js';
+import type { CacheDatabase } from '../db/cache.js';
+import type { ArticleStatusItem } from '../sync/status.js';
+import { isSnapshotStale } from '../utils/snapshot-freshness.js';
 import type { ArticleSearchHit, ArticleSearchResult } from '../sync/article_search/index.js';
 
 export type ArticleSearchSnapshotView = NonNullable<ArticleSearchResult['snapshot']>;
@@ -554,4 +558,77 @@ export function formatPushOutcomeLine(outcome: PushOutcome, options?: { prefix?:
     case 'draft':
       return `${prefix}Outcome: draft — synced as draft.`;
   }
+}
+
+export function formatLiveVerificationLine(liveCheck: LiveVerificationResult): string {
+  if (liveCheck.status === 'skipped') {
+    return `⚠️ Live check skipped (${liveCheck.error || 'no_live_url'}).`;
+  }
+  if (liveCheck.status === 'pass') {
+    const imgPart = liveCheck.ogImageSkipped
+      ? 'og:image skipped (no og:image tag)'
+      : `og:image ${liveCheck.ogImageStatus}`;
+    return `✅ Live check passed: page ${liveCheck.pageStatus}, ${imgPart}.`;
+  }
+  const parts: string[] = [];
+  if (liveCheck.pageStatus !== undefined) parts.push(`page ${liveCheck.pageStatus}`);
+  if (liveCheck.ogImageStatus !== undefined) parts.push(`og:image ${liveCheck.ogImageStatus}`);
+  if (liveCheck.error) parts.push(liveCheck.error);
+  return `⚠️ Live check failed (${parts.join(', ') || 'unknown error'}).`;
+}
+
+export interface PublishGroupStatusSummary {
+  translationGroup: string;
+  source: 'local+snapshot';
+  snapshotStatus: 'fresh' | 'stale' | 'missing';
+  locales: Record<string, string>;
+}
+
+/**
+ * Summarizes sibling locale statuses for a `translationGroup` using local workspace items
+ * merged with collection-scoped `snapshot_articles` (`cache.getSnapshotMeta(collection)`).
+ */
+export function buildPublishGroupStatus(
+  statusItems: ArticleStatusItem[],
+  cache: CacheDatabase,
+  collection: string,
+  articleId: string,
+): PublishGroupStatusSummary | undefined {
+  const self = statusItems.find((it) => it.id === articleId);
+  const tg = self?.translationGroup?.trim();
+  if (!tg) return undefined;
+
+  const snapMeta = cache.getSnapshotMeta(collection);
+  const snapshotStatus: 'fresh' | 'stale' | 'missing' = !snapMeta
+    ? 'missing'
+    : isSnapshotStale(snapMeta.capturedAt)
+      ? 'stale'
+      : 'fresh';
+
+  const byId = new Map<string, { locale: string; status: string }>();
+  for (const row of cache.listSnapshotArticles(collection)) {
+    if (row.translationGroup?.trim().toUpperCase() === tg.toUpperCase()) {
+      byId.set(row.id, { locale: row.locale || 'ja', status: row.status });
+    }
+  }
+  for (const item of statusItems) {
+    if (item.translationGroup?.trim().toUpperCase() === tg.toUpperCase()) {
+      byId.set(item.id, {
+        locale: item.locale || 'ja',
+        status: item.hasUnpublishedDraft ? 'published*' : item.status || 'draft',
+      });
+    }
+  }
+
+  const locales: Record<string, string> = {};
+  for (const entry of Array.from(byId.values()).sort((a, b) => a.locale.localeCompare(b.locale))) {
+    locales[entry.locale] = entry.status;
+  }
+
+  return {
+    translationGroup: tg,
+    source: 'local+snapshot',
+    snapshotStatus,
+    locales,
+  };
 }

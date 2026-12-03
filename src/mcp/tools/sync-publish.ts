@@ -24,6 +24,11 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ContextResolver } from '../context.js';
 import { publishArticle } from '../../sync/orchestrator.js';
+import { getWorkspaceStatus } from '../../sync/status.js';
+import {
+  buildPublishGroupStatus,
+  formatLiveVerificationLine,
+} from '../../presentation/article_report.js';
 import { formatToolTextWithMeta, withResolvedContext } from '../tool-errors.js';
 
 export function registerSyncPublishTool(server: McpServer, resolveContext: ContextResolver): void {
@@ -44,6 +49,12 @@ export function registerSyncPublishTool(server: McpServer, resolveContext: Conte
         .describe(
           'Keep mirrored body images as article-relative "../../../media/<storageKey>" references on disk. Defaults to .emit/config.json.',
         ),
+      verifyLive: z
+        .boolean()
+        .optional()
+        .describe(
+          'When true, performs an unauthenticated live URL & og:image smoke check after publishing (never fails the publish).',
+        ),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>
@@ -58,7 +69,20 @@ export function registerSyncPublishTool(server: McpServer, resolveContext: Conte
           force: args.force,
           localMediaRefs:
             args.localMediaRefs === undefined ? ctx.config.localMediaRefs : args.localMediaRefs,
+          verifyLive: args.verifyLive,
         });
+
+        const statusItems = getWorkspaceStatus(
+          ctx.root,
+          ctx.cache,
+          ctx.config.defaultCollection,
+        ).items;
+        const groupStatus = buildPublishGroupStatus(
+          statusItems,
+          ctx.cache,
+          ctx.config.defaultCollection,
+          res.id,
+        );
 
         const lines = res.alreadyPublished
           ? [`ℹ️ Article '${res.id}' (${res.filePath}) is already published with no pending draft.`]
@@ -69,6 +93,13 @@ export function registerSyncPublishTool(server: McpServer, resolveContext: Conte
                 : []),
             ];
 
+        if (res.liveUrl) lines.push(`🌐 Live: ${res.liveUrl}`);
+        if (res.liveCheck) lines.push(formatLiveVerificationLine(res.liveCheck));
+        if (groupStatus) {
+          lines.push(
+            `🌐 Group (${groupStatus.translationGroup}, ${groupStatus.source}, snapshot: ${groupStatus.snapshotStatus}): ${JSON.stringify(groupStatus.locales)}`,
+          );
+        }
         lines.push(`🛠️ Admin: ${res.adminUrl}`);
         if (ctx.originWarning) lines.push('', `⚠️ ${ctx.originWarning}`);
 

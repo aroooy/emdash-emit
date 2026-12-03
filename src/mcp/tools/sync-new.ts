@@ -179,8 +179,22 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
             ? `\nℹ️ The ${res.translationSource.locale} source article uses slug "${res.translationSource.slug}". You set "${res.slug}" explicitly, so the mismatch is kept (omit slug to inherit from the source).`
             : '';
 
+        const metaSummary = JSON.stringify({
+          remoteId: null,
+          note: 'remote ULID is assigned on first push',
+          id: res.id,
+          slug: res.slug,
+          locale: args.locale || ctx.config.defaultLocale,
+          status: 'draft',
+          ...(res.translationSource?.translationGroup
+            ? { translationGroup: res.translationSource.translationGroup }
+            : {}),
+          ...(res.assigned.publishedAt ? { publishedAt: res.assigned.publishedAt } : {}),
+          ...(res.assigned.featuredImage ? { featuredImage: res.assigned.featuredImage } : {}),
+        });
+
         return formatToolTextWithMeta(
-          `✅ Created new draft article '${res.slug}' (ID: ${res.id}) at ${res.filePath}.${assignedBlock}${normalizedNoticeBlock}${slugMismatchBlock}${warningBlock}${hintBlock}\n\n{"remoteId": null, "note": "remote ULID is assigned on first push"}\n\nYou can now edit the file directly and sync it with sync_push.`,
+          `✅ Created new draft article '${res.slug}' (ID: ${res.id}) at ${res.filePath}.${assignedBlock}${normalizedNoticeBlock}${slugMismatchBlock}${warningBlock}${hintBlock}\n\n${metaSummary}\n\nYou can now edit the file directly and sync it with sync_push.`,
           ctx.meta,
         );
       }),

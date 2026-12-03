@@ -333,7 +333,7 @@ describe('Emit MCP Server', () => {
     const text = res.content[0].text;
     expect(text).toContain("Created new draft article 'inherited-source'");
     expect(text).not.toContain('undefined');
-    expect(text).toContain('"remoteId": null');
+    expect(text).toContain('"remoteId":null');
     expect(text).toContain('remote ULID is assigned on first push');
   });
 

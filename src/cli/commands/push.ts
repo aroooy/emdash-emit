@@ -34,6 +34,7 @@ import { resolveNoTaxonomyAuditOption } from '../../utils/config.js';
 import {
   classifyPushOutcome,
   findTranslationGroupSlugMismatch,
+  formatLiveVerificationLine,
   formatPushOutcomeLine,
   formatTranslationSlugMismatchNotice,
 } from '../../presentation/article_report.js';
@@ -134,6 +135,7 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
     .option('--no-taxonomy-audit', 'Skip remote taxonomy pre-audit check before pushing')
     .option('--revive', 'Intentionally revive and push a delete-pending article')
     .option('-f, --force', 'Force push and overwrite conflicting taxonomy states')
+    .option('--verify-live', 'Opt-in smoke check on liveUrl and og:image after live publish')
     .option(
       '--local-media-refs',
       'Keep mirrored body images as article-relative "../../../media/<storageKey>" references on disk while pushing the canonical URL. Remembered in .emit/config.json.',
@@ -339,6 +341,7 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
           revive: options.revive,
           force: options.force,
           localMediaRefs,
+          verifyLive: Boolean(options.verifyLive),
         });
 
         if (res.conflict) {
@@ -383,6 +386,12 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
           console.log(
             formatPushOutcomeLine(classifyPushOutcome(res, diskStatus), { prefix: '   ℹ️ ' }),
           );
+          if (res.liveUrl) {
+            console.log(`   🌐 Live: ${res.liveUrl}`);
+          }
+          if (res.liveCheck) {
+            console.log(`   ${formatLiveVerificationLine(res.liveCheck)}`);
+          }
           // v0.2.6 R9: translation-group slug mismatch surfaces as info, never a warning.
           const mismatch = findTranslationGroupSlugMismatch(statusItems, res.id);
           printPushArticleDetails(

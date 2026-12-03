@@ -80,6 +80,9 @@ export function registerPreviewCommand(
         if (res.previewUrl) {
           console.log(`   🔗 Preview: ${res.previewUrl}`);
         }
+        if (res.liveUrl) {
+          console.log(`   🌐 Live: ${res.liveUrl}`);
+        }
         console.log(`   🛠️ Admin: ${res.adminUrl}`);
 
         if (options.open !== false) {

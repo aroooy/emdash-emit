@@ -21,6 +21,7 @@
  */
 
 import type { MapperOptions } from '../../client/mapper.js';
+import type { LiveVerificationResult } from '../../client/http.js';
 import type { CacheDatabase } from '../../db/cache.js';
 import type { TaxonomyCandidates } from '../../utils/frontmatter.js';
 import type { loadLocalTaxonomyMaps } from '../taxonomies.js';
@@ -68,6 +69,10 @@ export interface PushOptions extends MapperOptions {
    * at the depth derived from the article's own path.
    */
   localMediaRefs?: boolean;
+  /** Fetch tokenized preview URL after live publish to derive `liveUrl` (default true). */
+  fetchPreviewUrl?: boolean;
+  /** Opt-in post-publish smoke check against `liveUrl` and its `og:image` (default false). */
+  verifyLive?: boolean;
 }
 
 export interface ResolvedTaxonomyItem {
@@ -98,6 +103,8 @@ export interface PushResult {
   taxonomyConflict?: boolean;
   hasDraftRevision?: boolean;
   adminUrl?: string;
+  liveUrl?: string;
+  liveCheck?: LiveVerificationResult;
   warnings: string[];
   /**
    * Informational push-time notices rendered as ℹ️ (CLI and MCP alike): e.g. featuredImage

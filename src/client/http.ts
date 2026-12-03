@@ -22,6 +22,7 @@
 
 import { refreshAccessToken, type ResolvedAuth } from './auth.js';
 import { ApiError } from './error.js';
+import { articlePreviewUrlEndpoint, stripPreviewTokenFromUrl } from './endpoints.js';
 
 export interface AuthenticatedFetchOptions extends RequestInit {
   auth?: ResolvedAuth;
@@ -150,4 +151,191 @@ export async function authenticatedFetch(
   }
 
   return response;
+}
+
+export interface LiveVerificationResult {
+  liveUrl?: string;
+  status: 'pass' | 'fail' | 'skipped';
+  pageStatus?: number;
+  ogImageUrl?: string;
+  ogImageStatus?: number;
+  ogImageSkipped?: boolean;
+  error?: string;
+}
+
+/**
+ * Shared best-effort helper (used by preview, publish, and push) that requests a tokenized
+ * preview URL from EmDash and derives the canonical token-free `liveUrl` by stripping `_preview`.
+ * Never throws on 4xx/5xx/network/timeout errors.
+ */
+export async function fetchPreviewAndLiveUrls(options: {
+  origin: string;
+  collection: string;
+  id: string;
+  token?: string;
+  refreshToken?: string;
+  fetchFn?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<{ previewUrl?: string; liveUrl?: string }> {
+  if (!options.origin || !options.token) return {};
+  try {
+    const fetchFn = createAuthedFetch({
+      origin: options.origin,
+      token: options.token,
+      refreshToken: options.refreshToken,
+      fetchFn: options.fetchFn,
+      timeoutMs: options.timeoutMs ?? 5000,
+    });
+    const res = await fetchFn(
+      articlePreviewUrlEndpoint(options.origin, options.collection, options.id),
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${options.token}`,
+          Accept: 'application/json',
+        },
+      },
+    );
+    if (!res.ok) return {};
+    const json = (await res.json()) as Record<string, unknown>;
+    const data = (json.data as Record<string, unknown> | undefined) ?? json;
+    const rawUrl =
+      typeof data.url === 'string'
+        ? data.url
+        : typeof data.previewUrl === 'string'
+          ? data.previewUrl
+          : undefined;
+    if (!rawUrl || !rawUrl.trim()) return {};
+    const trimmed = rawUrl.trim();
+    let previewUrl = trimmed;
+    try {
+      previewUrl = new URL(trimmed, options.origin).toString();
+    } catch {
+      previewUrl = trimmed;
+    }
+    const liveUrl = stripPreviewTokenFromUrl(previewUrl);
+    return { previewUrl, ...(liveUrl ? { liveUrl } : {}) };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Unauthenticated short-timeout fetch for public live page and `og:image` verification.
+ * Never attaches `Authorization` headers so tokens cannot leak to external/CDN domains.
+ */
+export async function fetchPublicWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 5000,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Response> {
+  const signal =
+    init.signal ??
+    (typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined);
+  return await fetchImpl(url, {
+    ...init,
+    ...(signal ? { signal } : {}),
+  });
+}
+
+function extractOgImageFromHtml(html: string): string | undefined {
+  const metaMatches = html.matchAll(/<meta\b[^>]*>/gi);
+  for (const m of metaMatches) {
+    const tag = m[0];
+    const propMatch = tag.match(/\b(?:property|name)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const propVal = (propMatch?.[1] ?? propMatch?.[2] ?? propMatch?.[3] ?? '').trim().toLowerCase();
+    if (propVal !== 'og:image') continue;
+    const contentMatch = tag.match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const contentVal = (contentMatch?.[1] ?? contentMatch?.[2] ?? contentMatch?.[3] ?? '').trim();
+    if (contentVal) return contentVal;
+  }
+  return undefined;
+}
+
+/**
+ * Non-blocking post-publish smoke check: GETs `liveUrl` and probes `og:image` (HEAD, falling back
+ * to GET on 405) using unauthenticated requests within a strict total budget (<= 10s default).
+ */
+export async function verifyLivePageAndOgImage(
+  liveUrl: string | undefined,
+  options?: {
+    fetchFn?: typeof fetch;
+    perRequestTimeoutMs?: number;
+    totalBudgetMs?: number;
+  },
+): Promise<LiveVerificationResult> {
+  if (!liveUrl) {
+    return { status: 'skipped', error: 'no_live_url' };
+  }
+  const fetchImpl = options?.fetchFn ?? fetch;
+  const perReqMs = options?.perRequestTimeoutMs ?? 5000;
+  const totalBudgetMs = options?.totalBudgetMs ?? 10_000;
+  const deadline = Date.now() + totalBudgetMs;
+
+  const remainingTimeout = () => Math.max(250, Math.min(perReqMs, deadline - Date.now()));
+
+  try {
+    const pageRes = await fetchPublicWithTimeout(
+      liveUrl,
+      { method: 'GET', headers: { Accept: 'text/html' } },
+      remainingTimeout(),
+      fetchImpl,
+    );
+    const pageStatus = pageRes.status;
+    if (pageStatus < 200 || pageStatus >= 300) {
+      return { liveUrl, status: 'fail', pageStatus };
+    }
+
+    const html = await pageRes.text().catch(() => '');
+    const rawOg = extractOgImageFromHtml(html);
+    if (!rawOg) {
+      return { liveUrl, status: 'pass', pageStatus, ogImageSkipped: true };
+    }
+
+    let ogImageUrl: string;
+    try {
+      ogImageUrl = new URL(rawOg, liveUrl).toString();
+    } catch {
+      return { liveUrl, status: 'pass', pageStatus, ogImageSkipped: true };
+    }
+
+    if (Date.now() >= deadline) {
+      return { liveUrl, status: 'fail', pageStatus, ogImageUrl, error: 'timeout' };
+    }
+
+    let imgRes = await fetchPublicWithTimeout(
+      ogImageUrl,
+      { method: 'HEAD' },
+      remainingTimeout(),
+      fetchImpl,
+    );
+    if (imgRes.status === 405 && Date.now() < deadline) {
+      imgRes = await fetchPublicWithTimeout(
+        ogImageUrl,
+        { method: 'GET' },
+        remainingTimeout(),
+        fetchImpl,
+      );
+    }
+    const ogImageStatus = imgRes.status;
+    const ok = ogImageStatus >= 200 && ogImageStatus < 300;
+    return {
+      liveUrl,
+      status: ok ? 'pass' : 'fail',
+      pageStatus,
+      ogImageUrl,
+      ogImageStatus,
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const isTimeout =
+      (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) ||
+      /timeout|timed out|abort/i.test(msg);
+    return {
+      liveUrl,
+      status: 'fail',
+      error: isTimeout ? 'timeout' : msg,
+    };
+  }
 }

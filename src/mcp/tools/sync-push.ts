@@ -29,8 +29,10 @@ import { pushAll } from '../../sync/orchestrator.js';
 import { promoteAllDraftTerms } from '../../sync/taxonomies.js';
 import { findSameUlidSiblingWarnings, getWorkspaceStatus } from '../../sync/status.js';
 import {
+  buildPublishGroupStatus,
   classifyPushOutcome,
   findTranslationGroupSlugMismatch,
+  formatLiveVerificationLine,
   formatPushOutcomeLine,
   formatTranslationSlugMismatchNotice,
 } from '../../presentation/article_report.js';
@@ -112,6 +114,19 @@ function buildPushBatchSummary(
     .filter((r) => r.timingsMs && r.timingsMs.totalMs >= 5000)
     .map((r) => ({ id: r.id, filePath: r.filePath, timingsMs: r.timingsMs }));
 
+  const publishedUrls = batch.results
+    .filter((r) => {
+      if (!r.success || r.conflict) return false;
+      const disk = items.find((it) => it.id === r.id);
+      return classifyPushOutcome(r, disk?.status) === 'published';
+    })
+    .map((r) => ({
+      id: r.id,
+      filePath: r.filePath,
+      ...(r.liveUrl ? { liveUrl: r.liveUrl } : {}),
+      ...(r.adminUrl ? { adminUrl: r.adminUrl } : {}),
+    }));
+
   return {
     summary: {
       pushed,
@@ -122,6 +137,7 @@ function buildPushBatchSummary(
       skipped: batch.skipped,
       invalid: batch.invalid,
     },
+    ...(publishedUrls.length > 0 ? { publishedUrls } : {}),
     ...(slowItems.length > 0 ? { slowItems } : {}),
     ...(renamed.length > 0 ? { renamed } : {}),
     ...(notices.length > 0
@@ -218,6 +234,12 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
         .optional()
         .describe(
           'Keep mirrored body images as article-relative "../../../media/<storageKey>" references on disk while pushing the canonical URL. Defaults to the workspace setting in .emit/config.json.',
+        ),
+      verifyLive: z
+        .boolean()
+        .optional()
+        .describe(
+          'Opt-in post-publish smoke check: GET liveUrl and verify og:image when live-published (non-blocking; default false)',
         ),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
@@ -347,6 +369,7 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
                 noTaxonomyAudit,
                 revive: args.revive,
                 force: args.force,
+                verifyLive: Boolean(args.verifyLive),
                 localMediaRefs:
                   args.localMediaRefs === undefined
                     ? ctx.config.localMediaRefs
@@ -388,6 +411,7 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
           noTaxonomyAudit,
           revive: args.revive,
           force: args.force,
+          verifyLive: Boolean(args.verifyLive),
           localMediaRefs:
             args.localMediaRefs === undefined ? ctx.config.localMediaRefs : args.localMediaRefs,
         });
@@ -457,9 +481,14 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
           ctx.config.defaultCollection,
         ).items;
         const diskStatus = statusItems.find((it) => it.id === res.id)?.status;
-        const outcomeLine = formatPushOutcomeLine(classifyPushOutcome(res, diskStatus), {
+        const outcome = classifyPushOutcome(res, diskStatus);
+        const outcomeLine = formatPushOutcomeLine(outcome, {
           prefix: 'ℹ️ ',
         });
+        const groupStatus =
+          outcome === 'published'
+            ? buildPublishGroupStatus(statusItems, ctx.cache, ctx.config.defaultCollection, res.id)
+            : undefined;
         const mismatch = findTranslationGroupSlugMismatch(statusItems, res.id);
         const noticeLines = [
           ...(res.notices ?? []),
@@ -490,6 +519,13 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
           [
             `✅ Successfully pushed '${res.id}' to remote (${res.filePath}, rev: ${res.rev}).`,
             outcomeLine,
+            ...(res.liveUrl ? [`🌐 Live: ${res.liveUrl}`] : []),
+            ...(res.liveCheck ? [formatLiveVerificationLine(res.liveCheck)] : []),
+            ...(groupStatus
+              ? [
+                  `🌐 Group (${groupStatus.translationGroup}, ${groupStatus.source}, snapshot: ${groupStatus.snapshotStatus}): ${JSON.stringify(groupStatus.locales)}`,
+                ]
+              : []),
             ...(timingLine ? [timingLine] : []),
             ...(res.adminUrl ? [`🛠️ Admin: ${res.adminUrl}`] : []),
             ...transitionLines,

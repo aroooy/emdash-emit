@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.13] - 2026-12-03
+
+### Added
+
+- **Published `liveUrl` derivation & opt-in `verifyLive` smoke check**:
+  - Added `stripPreviewTokenFromUrl()` (`src/client/endpoints.ts`) and `fetchPreviewAndLiveUrls()` (`src/client/http.ts`) to derive site-agnostic `liveUrl` values (never throwing on malformed URLs) across `previewArticle`, `publishArticle` (including `alreadyPublished: true`), and live-published `pushArticle`, plus `publishedUrls` in batch `sync_push`.
+  - Added opt-in `--verify-live` (CLI `push` / `publish`) and `verifyLive` (MCP `sync_push` / `sync_publish`) powered by unauthenticated `fetchPublicWithTimeout()` and `verifyLivePageAndOgImage()` (5s/request, 10s total budget, three-state `pass`/`fail`/`skipped`, never failing the underlying publish/push).
+- **MCP return completeness (`groupStatus` & `sync_new` metadata)**:
+  - Surfaced freshness-guarded `groupStatus` (`source: 'local+snapshot'`, `snapshotStatus: 'fresh' | 'stale' | 'missing'`) on `sync_publish` and live `sync_push` via `buildPublishGroupStatus()`.
+  - Added `locale`, `status`, `translationGroup` (propagated via `CreateNewArticleResult.translationSource.translationGroup`), `publishedAt`, and `featuredImage` fields to `sync_new`'s embedded JSON metadata.
+
+---
+
 ## [0.2.12] - 2026-12-03
 
 ### Added

@@ -49,12 +49,16 @@ import {
 } from './taxonomies.js';
 import { pullMedia, type PullMediaResult } from './media/index.js';
 import { updateConfigSyncedVersion } from '../utils/config.js';
-import { createAuthedFetch } from '../client/http.js';
+import {
+  createAuthedFetch,
+  fetchPreviewAndLiveUrls,
+  verifyLivePageAndOgImage,
+  type LiveVerificationResult,
+} from '../client/http.js';
 import {
   articleAdminEndpoint,
   articleContentEndpoint,
   articleDiscardDraftEndpoint,
-  articlePreviewUrlEndpoint,
   articleStatusTransitionEndpoint,
 } from '../client/endpoints.js';
 import { ApiError } from '../client/error.js';
@@ -615,6 +619,7 @@ export interface PreviewArticleResult {
   filePath: string;
   adminUrl: string;
   previewUrl?: string;
+  liveUrl?: string;
   url: string;
 }
 
@@ -627,6 +632,8 @@ export interface PublishArticleOptions {
   collection?: string;
   localMediaRefs?: boolean;
   force?: boolean;
+  fetchPreviewUrl?: boolean;
+  verifyLive?: boolean;
   fetchFn?: typeof fetch;
 }
 
@@ -638,6 +645,8 @@ export interface PublishArticleResult {
   previousFilePath?: string;
   rev: string;
   adminUrl: string;
+  liveUrl?: string;
+  liveCheck?: LiveVerificationResult;
 }
 
 export interface DiscardDraftOptions {
@@ -714,40 +723,17 @@ export async function previewArticle(
   );
   const collection = parsed.frontmatter.collection || options.collection || 'posts';
   const adminUrl = articleAdminEndpoint(options.origin, collection, id);
-  let previewUrl: string | undefined;
-
-  if (options.fetchPreviewUrl !== false && options.token) {
-    try {
-      const fetchFn = createAuthedFetch({
-        origin: options.origin,
-        token: options.token,
-        refreshToken: options.refreshToken,
-        fetchFn: options.fetchFn,
-      });
-      const res = await fetchFn(articlePreviewUrlEndpoint(options.origin, collection, id), {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${options.token}`,
-          Accept: 'application/json',
-        },
-      });
-      if (res.ok) {
-        const json = (await res.json()) as Record<string, unknown>;
-        const data = (json.data as Record<string, unknown> | undefined) ?? json;
-        const rawUrl =
-          typeof data.url === 'string'
-            ? data.url
-            : typeof data.previewUrl === 'string'
-              ? data.previewUrl
-              : undefined;
-        if (rawUrl) {
-          previewUrl = new URL(rawUrl, options.origin).toString();
-        }
-      }
-    } catch {
-      // Preview endpoint may not exist on older EmDash servers; fall back cleanly to adminUrl
-    }
-  }
+  const { previewUrl, liveUrl } =
+    options.fetchPreviewUrl !== false && options.token
+      ? await fetchPreviewAndLiveUrls({
+          origin: options.origin,
+          collection,
+          id,
+          token: options.token,
+          refreshToken: options.refreshToken,
+          fetchFn: options.fetchFn,
+        })
+      : {};
 
   return {
     id,
@@ -755,6 +741,7 @@ export async function previewArticle(
     filePath: relPath,
     adminUrl,
     ...(previewUrl ? { previewUrl } : {}),
+    ...(liveUrl ? { liveUrl } : {}),
     url: previewUrl ?? adminUrl,
   };
 }
@@ -867,6 +854,20 @@ export async function publishArticle(
 
   const alreadyLiveNoDraft = rawItem.status === 'published' && !rawItem.draftRevisionId;
   if (alreadyLiveNoDraft) {
+    const { liveUrl } =
+      options.fetchPreviewUrl !== false
+        ? await fetchPreviewAndLiveUrls({
+            origin: options.origin,
+            collection,
+            id,
+            token: options.token,
+            refreshToken: options.refreshToken,
+            fetchFn: options.fetchFn,
+          })
+        : {};
+    const liveCheck = options.verifyLive
+      ? await verifyLivePageAndOgImage(liveUrl, { fetchFn: options.fetchFn })
+      : undefined;
     return {
       success: true,
       alreadyPublished: true,
@@ -874,6 +875,8 @@ export async function publishArticle(
       filePath: relPath,
       rev: revForTransport,
       adminUrl,
+      ...(liveUrl ? { liveUrl } : {}),
+      ...(liveCheck ? { liveCheck } : {}),
     };
   }
 
@@ -1012,6 +1015,21 @@ export async function publishArticle(
   }
   updateConfigSyncedVersion(options.workspaceRoot);
 
+  const { liveUrl } =
+    options.fetchPreviewUrl !== false
+      ? await fetchPreviewAndLiveUrls({
+          origin: options.origin,
+          collection,
+          id,
+          token: options.token,
+          refreshToken: options.refreshToken,
+          fetchFn: options.fetchFn,
+        })
+      : {};
+  const liveCheck = options.verifyLive
+    ? await verifyLivePageAndOgImage(liveUrl, { fetchFn: options.fetchFn })
+    : undefined;
+
   return {
     success: true,
     alreadyPublished: false,
@@ -1020,6 +1038,8 @@ export async function publishArticle(
     ...(relPath !== newRelPath ? { previousFilePath: relPath } : {}),
     rev: finalRev,
     adminUrl,
+    ...(liveUrl ? { liveUrl } : {}),
+    ...(liveCheck ? { liveCheck } : {}),
   };
 }
 

@@ -23,6 +23,7 @@
 import type { Command } from 'commander';
 import { publishArticle } from '../../sync/orchestrator.js';
 import { resolveAndPersistLocalMediaRefs, type CliContextResolver } from '../context.js';
+import { formatLiveVerificationLine } from '../../presentation/article_report.js';
 import { reportActionFailure } from '../report-failure.js';
 
 export function registerPublishCommand(program: Command, resolveContext: CliContextResolver): void {
@@ -35,11 +36,17 @@ export function registerPublishCommand(program: Command, resolveContext: CliCont
       'Keep mirrored body images as article-relative "../../../media/<storageKey>" references on disk',
     )
     .option('--no-local-media-refs', 'Store canonical EmDash URLs on disk')
+    .option('--verify-live', 'Opt-in smoke check on liveUrl and og:image after publish')
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
     .action(
       async (
         target: string,
-        options: { force?: boolean; localMediaRefs?: boolean; profile?: string },
+        options: {
+          force?: boolean;
+          localMediaRefs?: boolean;
+          verifyLive?: boolean;
+          profile?: string;
+        },
       ) => {
         try {
           const ctx = resolveContext(options.profile);
@@ -53,6 +60,7 @@ export function registerPublishCommand(program: Command, resolveContext: CliCont
             collection: ctx.config.defaultCollection,
             localMediaRefs,
             force: Boolean(options.force),
+            verifyLive: Boolean(options.verifyLive),
           });
 
           if (res.alreadyPublished) {
@@ -64,6 +72,12 @@ export function registerPublishCommand(program: Command, resolveContext: CliCont
             if (res.previousFilePath) {
               console.log(`   📄 Moved local file: ${res.previousFilePath} -> ${res.filePath}`);
             }
+          }
+          if (res.liveUrl) {
+            console.log(`   🌐 Live: ${res.liveUrl}`);
+          }
+          if (res.liveCheck) {
+            console.log(`   ${formatLiveVerificationLine(res.liveCheck)}`);
           }
           console.log(`   🛠️ Admin: ${res.adminUrl}`);
         } catch (err: unknown) {

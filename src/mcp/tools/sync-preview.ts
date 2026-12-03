@@ -30,7 +30,7 @@ import { formatToolSuccess, withResolvedContext } from '../tool-errors.js';
 export function registerSyncPreviewTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
     'sync_preview',
-    'Resolve and return the EmDash preview URL and admin URL for an article (Remote). Use after sync_push to give the user a clickable preview link for a draft or published* article. Never launches a browser; omits target only when exactly 1 draft/staged article exists.',
+    'Resolve and return the tokenized previewUrl, canonical token-free liveUrl, and adminUrl for an article (Remote). Use after sync_push to share a preview or public URL without hardcoding site routes. Never launches a browser; omits target only when 1 draft/published* article exists.',
     {
       target: z
         .string()
@@ -79,6 +79,7 @@ export function registerSyncPreviewTool(server: McpServer, resolveContext: Conte
             filePath: res.filePath,
             url: res.url,
             ...(res.previewUrl ? { previewUrl: res.previewUrl } : {}),
+            ...(res.liveUrl ? { liveUrl: res.liveUrl } : {}),
             adminUrl: res.adminUrl,
           },
           ctx.meta,

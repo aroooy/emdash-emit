@@ -126,3 +126,19 @@ export function searchEndpoint(origin: string): string {
 export function authTokenEndpoint(origin: string): string {
   return new URL('/_emdash/api/auth/token', origin).toString();
 }
+
+/**
+ * Strips the `_preview` query parameter from a server-returned preview URL to obtain the
+ * canonical token-free public URL without hardcoding site routing rules. Returns `undefined`
+ * on empty or malformed URLs (never throws).
+ */
+export function stripPreviewTokenFromUrl(rawUrl: string): string | undefined {
+  if (!rawUrl || !rawUrl.trim()) return undefined;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    parsed.searchParams.delete('_preview');
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
