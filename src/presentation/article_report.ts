@@ -90,7 +90,7 @@ export function formatSnapshotAge(capturedAt: string): string {
 }
 
 export function formatSnapshotTimestamp(capturedAt: string): string {
-  return capturedAt.slice(0, 16).replace('T', ' ');
+  return `${capturedAt.slice(0, 16).replace('T', ' ')} UTC`;
 }
 
 /**
@@ -392,6 +392,10 @@ export interface ArticleSearchHeaderOptions {
   tag?: string;
   category?: string;
   slug?: string;
+  id?: string;
+  locale?: string;
+  missingLocale?: string;
+  ungrouped?: boolean;
 }
 
 /**
@@ -402,7 +406,11 @@ export function formatArticleSearchHeader(
   options: ArticleSearchHeaderOptions,
 ): string {
   const filters: string[] = [];
+  if (options.id) filters.push(`id:${options.id}`);
   if (options.query) filters.push(`"${options.query}"`);
+  if (options.locale) filters.push(`locale:${options.locale}`);
+  if (options.missingLocale) filters.push(`missing-locale:${options.missingLocale}`);
+  if (options.ungrouped) filters.push('ungrouped');
   if (options.tag) filters.push(`tag:#${options.tag}`);
   if (options.category) filters.push(`category:${options.category}`);
   if (options.slug) filters.push(`slug:${options.slug}`);
@@ -433,6 +441,11 @@ export function formatArticleSearchHit(hit: ArticleSearchHit, index?: number): s
   const num = typeof index === 'number' ? `${index + 1}.`.padEnd(4, ' ') : '  ';
   const dateStr = hit.publishedAt?.slice(0, 10) || hit.createdAt?.slice(0, 10) || '----';
   const statusStr = `[${hit.status || 'unknown'}]`;
+  const localeStr = hit.locale ? ` [${hit.locale}]` : '';
+  const presentStr =
+    hit.presentLocales && hit.presentLocales.length > 0
+      ? ` [present: ${hit.presentLocales.join(', ')}]`
+      : '';
   const qStr = hit.quarantined ? ' [quarantined — never push]' : '';
   const localStr = hit.isLocal
     ? hit.localPath
@@ -448,14 +461,31 @@ export function formatArticleSearchHit(hit: ArticleSearchHit, index?: number): s
     : '';
 
   const lines = [
-    `  ${num}${dateStr} ${statusStr} ${hit.title} (id: ${hit.id})${qStr} ${localStr}${enrichedStr}`,
+    `  ${num}${dateStr} ${statusStr}${localeStr} ${hit.title} (id: ${hit.id})${presentStr}${qStr} ${localStr}${enrichedStr}`,
   ];
 
   if (hit.snippet) {
     lines.push(`     ${hit.snippet}`);
   }
+  if (hit.body !== undefined) {
+    lines.push('     --- body ---');
+    for (const bodyLine of hit.body.split('\n')) {
+      lines.push(`     ${bodyLine}`);
+    }
+    lines.push(`     --- end body${hit.bodyTruncated ? ' (truncated)' : ''} ---`);
+  }
   if (!hit.isLocal && !hit.quarantined) {
-    lines.push(`     --> To edit or pull locally: emit pull ${hit.id}`);
+    if (hit.fromSnapshot) {
+      if (hit.bodyUnverified) {
+        lines.push(`     --> Body unverified in snapshot; fetch live: emit pull ${hit.id}`);
+      } else {
+        lines.push(
+          `     --> Read offline: emit article-search --id ${hit.id} --show-body | Pull offline: emit pull ${hit.id} --from-snapshot`,
+        );
+      }
+    } else {
+      lines.push(`     --> To edit or pull locally: emit pull ${hit.id}`);
+    }
   }
 
   return lines.join('\n');

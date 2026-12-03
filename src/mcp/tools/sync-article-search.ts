@@ -33,8 +33,12 @@ export function registerSyncArticleSearchTool(
 ): void {
   server.tool(
     'sync_article_search',
-    'Search articles across local Markdown and .emit/cache.db snapshot (0-HTTP exhaustive, supports query, tag, category, status, slug, translationGroup, since/until), or set live:true for keyword-only remote FTS. Omit query to browse recent articles; use returned ULID with sync_pull(id). If snapshotStatus is "missing" or "stale", run sync_snapshot(capture) before asserting absence (absenceGuaranteed=false).',
+    'Search articles across local + .emit/cache.db snapshot (0-HTTP exhaustive: id, query, locale, missingLocale, ungrouped, tag, category, status, slug, translationGroup, since/until, showBody), or live:true for keyword-only remote FTS. Use id+showBody to read past articles offline; missingLocale to find untranslated pairs; sync_pull(id, fromSnapshot:true) to edit. If snapshotStatus is missing/stale, run sync_snapshot(capture) first.',
     {
+      id: z
+        .string()
+        .optional()
+        .describe('Exact 26-char article ULID (0-HTTP; pair with showBody:true to read body)'),
       query: z
         .string()
         .min(1)
@@ -49,6 +53,17 @@ export function registerSyncArticleSearchTool(
         .optional()
         .describe('Filter by status: "draft" or "published" (default mode only)'),
       slug: z.string().optional().describe('Filter by article slug substring'),
+      locale: z.string().optional().describe('Filter by article locale (e.g. "ja", "en")'),
+      missingLocale: z
+        .string()
+        .optional()
+        .describe(
+          'Find articles lacking a translation in this locale across local + snapshot (default mode only)',
+        ),
+      ungrouped: z
+        .boolean()
+        .optional()
+        .describe('Filter to articles without a translationGroup (default mode only)'),
       translationGroup: z
         .string()
         .optional()
@@ -77,7 +92,18 @@ export function registerSyncArticleSearchTool(
         .describe(
           'Query remote EmDash FTS endpoint directly (keyword-only; rejects tag/category/date/status filters; trigram queries < 3 chars may miss)',
         ),
-      limit: z.number().optional().describe('Max hits to return (default 20, max 50)'),
+      limit: z
+        .number()
+        .optional()
+        .describe('Max hits to return (default 20, max 50; 3/max 5 with showBody without id)'),
+      showBody: z
+        .boolean()
+        .optional()
+        .describe('Include verified Markdown body on returned hits (0-HTTP; default mode only)'),
+      maxBodyChars: z
+        .number()
+        .optional()
+        .describe('Max body characters per hit when showBody=true (default 8000, max 32000)'),
       includeConflicts: z
         .boolean()
         .optional()
@@ -88,16 +114,22 @@ export function registerSyncArticleSearchTool(
       withResolvedContext(resolveContext, args, async (ctx) => {
         const isLive = Boolean(args.live);
         const result = await searchRemoteArticles({
+          id: args.id,
           query: args.query,
           tag: args.tag,
           category: args.category,
           status: args.status,
           slug: args.slug,
+          locale: args.locale,
+          missingLocale: args.missingLocale,
+          ungrouped: Boolean(args.ungrouped),
           translationGroup: args.translationGroup,
           since: args.since,
           until: args.until,
           dateField: args.dateField,
           live: isLive,
+          showBody: Boolean(args.showBody),
+          maxBodyChars: args.maxBodyChars,
           limit: args.limit,
           includeConflicts: Boolean(args.includeConflicts),
           workspaceRoot: ctx.root,

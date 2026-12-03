@@ -44,7 +44,7 @@ export function registerSnapshotCommand(
   program
     .command('snapshot')
     .description(
-      'Capture a full-library metadata snapshot (articles, media, taxonomies) into cache.db for offline search & 0-GET taxonomy filtering',
+      'Capture a full-library offline snapshot (full article bodies, taxonomies, and media metadata; media binaries opt-in via --include-media) into cache.db for 0-HTTP search, --from-snapshot restore, and 0-GET taxonomy filtering',
     )
     .option('-c, --collection <collection>', 'Collection to snapshot (default: posts)')
     .option('--status', 'Show current snapshot freshness and counts without contacting remote')

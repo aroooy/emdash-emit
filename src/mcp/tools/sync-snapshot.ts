@@ -36,7 +36,7 @@ import { formatToolSuccess, withResolvedContext } from '../tool-errors.js';
 export function registerSyncSnapshotTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
     'sync_snapshot',
-    'Capture, inspect, clear, or prune-cache for the full-library metadata snapshot in cache.db (Remote on capture; 0-HTTP on status/clear/prune-cache). Golden Path: capture once (fast incremental refreshes thereafter) to enable 0-HTTP search and 0-GET taxonomy filtering without bloating media/. Set includeMedia=true to opt into offline media/_cache/.',
+    'Capture, inspect, clear, or prune-cache for the full-library offline snapshot in cache.db (Remote on capture; 0-HTTP on status/clear/prune-cache). Stores full article bodies, taxonomies, and media metadata (media binaries opt-in via includeMedia=true -> media/_cache/) to power 0-HTTP article/media search, --from-snapshot restore, and 0-GET taxonomy filtering.',
     {
       action: z
         .enum(['capture', 'status', 'clear', 'prune-cache'])

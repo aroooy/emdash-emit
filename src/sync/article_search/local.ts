@@ -94,7 +94,13 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
 
   const trimmedQuery = options.query?.trim();
   const normalizedQuery = trimmedQuery ? trimmedQuery.toLowerCase() : '';
+  const normalizedId = options.id?.trim().toUpperCase();
   const normalizedSlug = options.slug?.trim().toLowerCase();
+  const normalizedLocale = options.locale?.trim().toLowerCase();
+  const normalizedMissingLocale = options.missingLocale?.trim().toLowerCase();
+  const ungroupedOnly = Boolean(options.ungrouped);
+  const showBody = Boolean(options.showBody);
+  const maxBodyChars = Math.min(32_000, Math.max(200, Math.floor(options.maxBodyChars ?? 8000)));
   const normalizedTranslationGroup = options.translationGroup?.trim().toUpperCase();
   const normalizedTag = options.tag?.trim().toLowerCase();
   const normalizedCategory = options.category?.trim().toLowerCase();
@@ -115,7 +121,86 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
     ? taxonomyTermFilterAliases(normalizedTag, tagDefinitions).map((alias) => alias.toLowerCase())
     : [];
 
-  const limit = clampSearchLimit(options.limit);
+  const limit =
+    showBody && !normalizedId
+      ? Math.min(Math.max(1, Math.floor(options.limit ?? 3)), 5)
+      : clampSearchLimit(options.limit);
+
+  const snapshotMeta = options.cache?.getSnapshotMeta(collection) ?? null;
+  const snapshotRows =
+    snapshotMeta && options.cache ? options.cache.listSnapshotArticles(collection) : [];
+
+  // Pass 1 (when missingLocale is set): build unified local + snapshot translation-group locale map
+  const groupLocalesMap = new Map<string, Set<string>>();
+  if (normalizedMissingLocale) {
+    const groupSeenDiskIds = new Set<string>();
+    for (const { fullPath } of iterWorkspaceArticles(root, collection, {
+      statuses: ['published', 'draft'],
+    })) {
+      let content: string;
+      try {
+        content = fs.readFileSync(fullPath, 'utf8');
+      } catch {
+        continue;
+      }
+      const parsed = parseMarkdownLenient(content, fullPath);
+      if (!parsed) continue;
+      const fm = (parsed.frontmatter || {}) as unknown as Record<string, unknown>;
+      const id = String(fm.id || '').trim();
+      if (id) groupSeenDiskIds.add(id);
+      const tg =
+        typeof fm.translationGroup === 'string' && fm.translationGroup.trim()
+          ? fm.translationGroup.trim().toUpperCase()
+          : undefined;
+      if (!tg) continue;
+      const loc = (
+        typeof fm.locale === 'string' && fm.locale.trim() ? fm.locale.trim() : 'ja'
+      ).toLowerCase();
+      let set = groupLocalesMap.get(tg);
+      if (!set) {
+        set = new Set<string>();
+        groupLocalesMap.set(tg, set);
+      }
+      set.add(loc);
+    }
+    for (const row of snapshotRows) {
+      if (groupSeenDiskIds.has(row.id)) continue;
+      const tg = row.translationGroup?.trim().toUpperCase();
+      if (!tg) continue;
+      const loc = (row.locale?.trim() || 'ja').toLowerCase();
+      let set = groupLocalesMap.get(tg);
+      if (!set) {
+        set = new Set<string>();
+        groupLocalesMap.set(tg, set);
+      }
+      set.add(loc);
+    }
+  }
+
+  const evaluateMissingLocale = (
+    articleLocale: string | undefined,
+    translationGroup: string | undefined,
+  ): { include: boolean; presentLocales?: string[] } => {
+    if (!normalizedMissingLocale) return { include: true };
+    const ownLocale = (articleLocale?.trim() || 'ja').toLowerCase();
+    if (ownLocale === normalizedMissingLocale) return { include: false };
+    if (translationGroup) {
+      const present = groupLocalesMap.get(translationGroup.toUpperCase()) ?? new Set([ownLocale]);
+      if (present.has(normalizedMissingLocale)) return { include: false };
+      return { include: true, presentLocales: Array.from(present).sort() };
+    }
+    return { include: true, presentLocales: [ownLocale] };
+  };
+
+  const sliceBodyForHit = (
+    rawBody: string | undefined,
+  ): { body?: string; bodyTruncated?: boolean } => {
+    if (!showBody || rawBody === undefined) return {};
+    if (rawBody.length > maxBodyChars) {
+      return { body: rawBody.slice(0, maxBodyChars), bodyTruncated: true };
+    }
+    return { body: rawBody };
+  };
 
   const statuses: Array<'draft' | 'published' | 'conflicts'> = options.includeConflicts
     ? ['published', 'draft', 'conflicts']
@@ -165,8 +250,29 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
         ? fm.translationGroup.trim()
         : undefined;
 
+    // ID filter
+    if (normalizedId && articleId.toUpperCase() !== normalizedId) {
+      continue;
+    }
+
     // Status filter
     if (options.status && articleStatus !== options.status.toLowerCase()) {
+      continue;
+    }
+
+    // Locale filter
+    if (normalizedLocale && (articleLocale || '').toLowerCase() !== normalizedLocale) {
+      continue;
+    }
+
+    // Ungrouped filter
+    if (ungroupedOnly && articleTranslationGroup) {
+      continue;
+    }
+
+    // Missing translation locale filter
+    const missingCheck = evaluateMissingLocale(articleLocale, articleTranslationGroup);
+    if (!missingCheck.include) {
       continue;
     }
 
@@ -216,8 +322,9 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
     }
 
     // Keyword match
-    const matchedOn: Array<'title' | 'slug' | 'excerpt' | 'body' | 'tag' | 'category' | 'recency'> =
-      [];
+    const matchedOn: Array<
+      'id' | 'title' | 'slug' | 'excerpt' | 'body' | 'tag' | 'category' | 'recency'
+    > = [];
 
     if (normalizedQuery) {
       const textMatches = matchesArticleKeyword(
@@ -243,7 +350,7 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
         continue;
       }
     } else {
-      matchedOn.push('recency');
+      matchedOn.push(normalizedId ? 'id' : 'recency');
     }
 
     hits.push({
@@ -253,6 +360,8 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
       status: articleStatus,
       ...(articleLocale ? { locale: articleLocale } : {}),
       ...(articleTranslationGroup ? { translationGroup: articleTranslationGroup } : {}),
+      ...(missingCheck.presentLocales ? { presentLocales: missingCheck.presentLocales } : {}),
+      ...sliceBodyForHit(bodyText),
       createdAt: dates.createdAt,
       publishedAt: dates.publishedAt,
       updatedAt: dates.updatedAt,
@@ -264,7 +373,6 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
   }
 
   let snapshotInfo: ArticleSearchResult['snapshot'];
-  const snapshotMeta = options.cache?.getSnapshotMeta(collection) ?? null;
   if (snapshotMeta && options.cache) {
     const ageDays = snapshotAgeDays(snapshotMeta.capturedAt);
     snapshotInfo = {
@@ -274,7 +382,6 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
       articleCount: snapshotMeta.articleCount,
     };
 
-    const snapshotRows = options.cache.listSnapshotArticles(collection);
     for (const row of snapshotRows) {
       if (seenDiskIds.has(row.id)) {
         continue;
@@ -282,12 +389,30 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
 
       scannedCount++;
 
+      if (normalizedId && row.id.toUpperCase() !== normalizedId) {
+        continue;
+      }
+
       const rowStatus = row.status.toLowerCase();
       if (options.status && rowStatus !== options.status.toLowerCase()) {
         continue;
       }
 
+      const rowLocale = row.locale?.trim() || undefined;
+      if (normalizedLocale && (rowLocale || '').toLowerCase() !== normalizedLocale) {
+        continue;
+      }
+
       const rowTranslationGroup = row.translationGroup?.trim() || undefined;
+      if (ungroupedOnly && rowTranslationGroup) {
+        continue;
+      }
+
+      const missingCheck = evaluateMissingLocale(rowLocale, rowTranslationGroup);
+      if (!missingCheck.include) {
+        continue;
+      }
+
       if (
         normalizedTranslationGroup &&
         rowTranslationGroup?.toUpperCase() !== normalizedTranslationGroup
@@ -324,7 +449,7 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
       }
 
       const matchedOn: Array<
-        'title' | 'slug' | 'excerpt' | 'body' | 'tag' | 'category' | 'recency'
+        'id' | 'title' | 'slug' | 'excerpt' | 'body' | 'tag' | 'category' | 'recency'
       > = [];
 
       if (normalizedQuery) {
@@ -353,23 +478,26 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
           continue;
         }
       } else {
-        matchedOn.push('recency');
+        matchedOn.push(normalizedId ? 'id' : 'recency');
       }
 
+      const isUnverifiedBody = row.bodySource === 'list-stale';
       hits.push({
         id: row.id,
         slug: rowSlug || null,
         title: row.title || row.id,
         status: rowStatus,
-        ...(row.locale ? { locale: row.locale } : {}),
+        ...(rowLocale ? { locale: rowLocale } : {}),
         ...(rowTranslationGroup ? { translationGroup: rowTranslationGroup } : {}),
+        ...(missingCheck.presentLocales ? { presentLocales: missingCheck.presentLocales } : {}),
+        ...(!isUnverifiedBody ? sliceBodyForHit(row.bodyMarkdown ?? undefined) : {}),
         createdAt: dates.createdAt,
         publishedAt: dates.publishedAt,
         updatedAt: dates.updatedAt,
         isLocal: false,
         localPath: null,
         fromSnapshot: true,
-        ...(row.bodySource === 'list-stale' ? { bodyUnverified: true } : {}),
+        ...(isUnverifiedBody ? { bodyUnverified: true } : {}),
         matchedOn,
       });
     }

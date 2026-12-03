@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.14] - 2026-12-04
+
+### Added
+
+- **3-Universe Data Visibility Map & Guide Enhancements (`src/presentation/guide.ts`, `sync_guide`)**:
+  - Added `topic: 'search'` (`SEARCH_VISIBILITY_SECTION`) to `getEmitGuide()` and `sync_guide` documenting the 3-Universe Data Visibility Map (Local Window vs. `.emit/cache.db` Snapshot vs. Remote Live), `emit article-search` / `sync_article_search` Golden Path workflows, `since v0.2.x` capability markers, and a dynamic `Emit v<version>` footer via `getPackageVersion()`.
+- **Snapshot Search Filters & Read-Only Body Access (`emit article-search` / `sync_article_search`)**:
+  - Added `--id` (`id`), `--locale` (`locale`), `--missing-locale` (`missingLocale`, 2-pass unified local + snapshot translation-group lookup with `presentLocales`), `--ungrouped` (`ungrouped`), and `--show-body` / `--max-body-chars` (`showBody` / `maxBodyChars`, capped at default 3 / max 5 hits without `id`, and excluding unverified `list-stale` snapshot bodies).
+  - Rejected all new filters when `live: true` via `LIVE_SEARCH_UNSUPPORTED_FILTER`.
+
+### Changed
+
+- **Honest Offline Snapshot Vocabulary & UTC Provenance**:
+  - Replaced misleading `"metadata-only"` / `"metadata snapshot"` phrasing in `emit snapshot`, `sync_snapshot`, and `guide.ts` with explicit descriptions that articles include full Markdown bodies, taxonomies, and metadata while media stores metadata unless `--include-media` is enabled.
+  - Updated `formatSnapshotTimestamp()` to append `UTC` and updated `formatArticleSearchHit()` to display locale badges and offline `--show-body` / `--from-snapshot` action hints.
+
+---
+
 ## [0.2.13] - 2026-12-03
 
 ### Added

@@ -85,7 +85,7 @@ Emit provides exhaustive 0-HTTP search across both articles (`src/sync/article_s
    - Display count is capped via `clampSearchLimit` (`limit` default `20`, max `50`), setting `truncated: true` and `truncatedHint` when more matches exist.
 2. **Explicit `--live` / `live: true` FTS (`article-search` only)**:
    - Queries `/_emdash/api/search` directly for keyword-only searches and enriches hits from `snapshot_articles` (`enrichedFromSnapshot`, `enrichmentStale`).
-   - Rejects `--tag`, `--category`, `--status`, `--translation-group`, `--since`, `--until`, or empty queries with `LIVE_SEARCH_UNSUPPORTED_FILTER` (no silent scan fallback). Trigram queries `< 3` chars returning 0 hits report `absenceGuaranteed: false` and suggest default snapshot-local search.
+   - Rejects `--id`, `--tag`, `--category`, `--status`, `--locale`, `--missing-locale`, `--ungrouped`, `--translation-group`, `--show-body`, `--since`, `--until`, or empty queries with `LIVE_SEARCH_UNSUPPORTED_FILTER` (no silent scan fallback). Trigram queries `< 3` chars returning 0 hits report `absenceGuaranteed: false` and suggest default snapshot-local search.
 3. **AI-First `snapshotStatus` Framing (`buildSnapshotSearchFraming`)**:
    - Reports `snapshotStatus: 'fresh' | 'stale' | 'missing'` (`stale` when `ageDays >= 7`), `absenceGuaranteed`, `userNotice`, and `recommendedAction` consistently across CLI and MCP. When `hits.length === 0` and `snapshotStatus !== 'fresh'`, `absenceGuaranteed` is `false`.
 4. **Diagnostic Census Boundary**:

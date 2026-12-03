@@ -85,10 +85,15 @@ export async function searchRemoteArticles(
   });
 
   const unsupportedFilters: string[] = [];
+  if (options.id?.trim()) unsupportedFilters.push('id');
   if (options.tag?.trim()) unsupportedFilters.push('tag');
   if (options.category?.trim()) unsupportedFilters.push('category');
   if (options.status) unsupportedFilters.push('status');
+  if (options.locale?.trim()) unsupportedFilters.push('locale');
+  if (options.missingLocale?.trim()) unsupportedFilters.push('missingLocale');
+  if (options.ungrouped) unsupportedFilters.push('ungrouped');
   if (options.translationGroup?.trim()) unsupportedFilters.push('translationGroup');
+  if (options.showBody) unsupportedFilters.push('showBody');
   if (sinceBoundary !== null) unsupportedFilters.push('since');
   if (untilBoundary !== null) unsupportedFilters.push('until');
 

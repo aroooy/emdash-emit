@@ -20,7 +20,10 @@
  * SOFTWARE.
  */
 
-export type EmitGuideTopic = 'all' | 'authoring' | 'media' | 'guards' | 'troubleshooting';
+import { getPackageVersion } from '../utils/version.js';
+
+export type EmitGuideTopic =
+  'all' | 'authoring' | 'search' | 'media' | 'guards' | 'troubleshooting';
 
 const GUIDE_HEADER = `
 ========================================================================
@@ -40,6 +43,8 @@ const AUTHORING_SECTION = `
                     --> Auto-uploads media/drafts/* images, rewrites URLs, and syncs draft.
   4. Publish Live:  Update frontmatter status to "published", then run:
                     emit push <file> --allow-publish
+                    --> Returns liveUrl (since v0.2.13); pass --verify-live for an unauthenticated
+                        live page & og:image smoke check.
 
 ■ Batch Translation Workflow (low-token, v0.2.6)
   1. emit new --translation-of <fileOrId> --locale <ll> --no-term-hints   (repeat per locale;
@@ -54,15 +59,39 @@ const AUTHORING_SECTION = `
 
 const MEDIA_SECTION = `
 ■ Media Golden Path & Two ID Spaces
-  - Discovery:      Run "emit snapshot" (sync_snapshot; metadata-only, heavy once, fast thereafter)
-                    + "emit media-search" (sync_media_search; 0-HTTP). Never run pull-media --all
-                    just to browse the library.
+  - Discovery:      Run "emit snapshot" (sync_snapshot; full article bodies + taxonomies + media
+                    metadata in cache.db — media binaries opt-in via --include-media; heavy once,
+                    fast thereafter) + "emit media-search" (sync_media_search; 0-HTTP). Never run
+                    pull-media --all just to browse the library.
+                    (For articles, use its counterpart "emit article-search" / sync_article_search.)
   - Targeted Pull:  Use "emit pull-media --storage-key <key>" (or --article <id>) for specific
                     out-of-window assets; normal "emit pull" mirrors referenced assets on demand.
   - Oversized Reset: Run "emit prune-media" (sync_prune_media; 0-HTTP, clean tree required) to
                     quarantine unreferenced mirrors into media/_trash/.
   - Two ULID Spaces: featuredImage uses the media record id, while body URLs and
                     local mirrors use the storageKey. They never match — see docs/media-id-spaces.md.`;
+
+const SEARCH_VISIBILITY_SECTION = `
+■ 3-Universe Data Visibility Map & Offline Search (0-HTTP)
+  Emit separates data into three universes — pick the right command before querying remote:
+  ┌──────────────────────────┬──────────────────────────────┬──────────────────────────────────┐
+  │ Universe                 │ What It Holds                │ Primary Commands (Network)       │
+  ├──────────────────────────┼──────────────────────────────┼──────────────────────────────────┤
+  │ 1. Local Window (posts/) │ Active sliding-window files  │ emit status / diff (0-HTTP)      │
+  │ 2. Snapshot (cache.db)   │ Full article bodies + meta + │ emit article-search (0-HTTP)     │
+  │                          │ taxonomies + media metadata  │ emit media-search (0-HTTP)       │
+  │                          │ (+ media/_cache/ if opt-in)  │ emit pull --from-snapshot        │
+  │ 3. Remote Live (EmDash)  │ Authoritative CMS state      │ emit pull / snapshot / --live    │
+  └──────────────────────────┴──────────────────────────────┴──────────────────────────────────┘
+  - Search All Articles (0-HTTP):
+      emit article-search [query] [--locale <ll>] [--missing-locale <ll>] [--ungrouped]
+      (Counterpart to "emit media-search"; scans Local Window + Snapshot with snapshotStatus framing.)
+  - Read Past / Out-of-Window Body Without Pulling (since v0.2.14):
+      emit article-search --id <ulid> --show-body   (MCP: sync_article_search({ id, showBody: true }))
+  - Find Missing Translations Across Entire Site (since v0.2.14):
+      emit article-search --missing-locale en       (MCP: sync_article_search({ missingLocale: "en" }))
+  - Materialize Snapshot Article to Local Disk for Editing:
+      emit pull <id> --from-snapshot`;
 
 const GUARDS_SECTION = `
 ■ Collaboration Rules & Key Guards (G1-G25)
@@ -79,11 +108,13 @@ const TROUBLESHOOTING_SECTION = `
 ■ Handy Commands & Troubleshooting
   - emit status       ... View local editing status and diff against remote (--translation-group <ulid>)
   - emit pull [id]    ... Sync remote articles + taxonomies into local workspace (--from-snapshot offline)
-  - emit preview [id] ... Display EmDash preview/admin URL (MCP: sync_preview)
+  - emit preview [id] ... Display EmDash preview/live/admin URLs (MCP: sync_preview, since v0.2.12)
   - emit delete <id>  ... Safely delete article locally & remotely (saves .deleted.md rescue copy)
   - emit conflicts    ... List, diff, and resolve quarantined copies in posts/conflicts/
   - emit doctor       ... Diagnose workspace health, version, origin, and media references
-                          (--check-media-library compares remote vs local; --check-featured-images is 0-HTTP)
+                          (--check-media-library compares remote vs local;
+                           --check-featured-images is 0-HTTP, since v0.2.9)
+  - emit article-search ... Search local + snapshot articles 0-HTTP (--locale, --missing-locale, --show-body, since v0.2.14)
   - emit media-search ... Search local mirrors + snapshot media by keyword (--limit, --mirrored-only)
   - emit pull-media   ... Download remote media assets (--article <id> or --storage-key <key>;
                           --all is a maintenance/full-backup run, referenced media mirrors on pull)
@@ -97,17 +128,20 @@ const GUIDE_FOOTER = `
 `;
 
 export function getEmitGuide(topic: EmitGuideTopic = 'all'): string {
+  const versionFooter = `Emit v${getPackageVersion()} — run "emit guide" again after upgrading to check new capabilities.\n`;
   switch (topic) {
     case 'authoring':
-      return `${GUIDE_HEADER}\n${AUTHORING_SECTION}\n${GUIDE_FOOTER}`;
+      return `${GUIDE_HEADER}\n${AUTHORING_SECTION}\n${GUIDE_FOOTER}${versionFooter}`;
+    case 'search':
+      return `${GUIDE_HEADER}\n${SEARCH_VISIBILITY_SECTION}\n${GUIDE_FOOTER}${versionFooter}`;
     case 'media':
-      return `${GUIDE_HEADER}\n${MEDIA_SECTION}\n${GUIDE_FOOTER}`;
+      return `${GUIDE_HEADER}\n${MEDIA_SECTION}\n${GUIDE_FOOTER}${versionFooter}`;
     case 'guards':
-      return `${GUIDE_HEADER}\n${GUARDS_SECTION}\n${GUIDE_FOOTER}`;
+      return `${GUIDE_HEADER}\n${GUARDS_SECTION}\n${GUIDE_FOOTER}${versionFooter}`;
     case 'troubleshooting':
-      return `${GUIDE_HEADER}\n${TROUBLESHOOTING_SECTION}\n${GUIDE_FOOTER}`;
+      return `${GUIDE_HEADER}\n${TROUBLESHOOTING_SECTION}\n${GUIDE_FOOTER}${versionFooter}`;
     case 'all':
     default:
-      return `${GUIDE_HEADER}\n${AUTHORING_SECTION}\n${MEDIA_SECTION}\n${GUARDS_SECTION}\n${TROUBLESHOOTING_SECTION}\n${GUIDE_FOOTER}`;
+      return `${GUIDE_HEADER}\n${AUTHORING_SECTION}\n${MEDIA_SECTION}\n${SEARCH_VISIBILITY_SECTION}\n${GUARDS_SECTION}\n${TROUBLESHOOTING_SECTION}\n${GUIDE_FOOTER}${versionFooter}`;
   }
 }

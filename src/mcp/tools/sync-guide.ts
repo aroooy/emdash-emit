@@ -28,10 +28,10 @@ import { formatToolError } from '../tool-errors.js';
 export function registerSyncGuideTool(server: McpServer): void {
   server.tool(
     'sync_guide',
-    'Return the Emit Authoring Guide (0-HTTP, no workspace required). Use when you need detailed Golden Path workflows (authoring, batch translation, media discovery/reset), Guard G1-G25 rules, or timeout recovery steps without cluttering tool calls.',
+    'Return the Emit Authoring & Search Guide (0-HTTP, no workspace required). Use when you need the 3-universe data visibility map, Golden Path workflows (authoring, batch translation, article/media search, media reset), Guard G1-G25 rules, or timeout recovery steps without cluttering tool calls.',
     {
       topic: z
-        .enum(['all', 'authoring', 'media', 'guards', 'troubleshooting'])
+        .enum(['all', 'authoring', 'search', 'media', 'guards', 'troubleshooting'])
         .optional()
         .describe('Section to return (defaults to "all")'),
     },

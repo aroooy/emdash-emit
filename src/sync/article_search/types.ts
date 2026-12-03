@@ -53,8 +53,14 @@ export interface ArticleSearchHit {
   enrichedFromSnapshot?: boolean;
   /** True when enrichment could not be rev-verified against the live remote revision. */
   enrichmentStale?: boolean;
+  /** Verified Markdown body included when `showBody: true` and `!bodyUnverified`. */
+  body?: string;
+  /** True when `body` exceeded `maxBodyChars` and was truncated. */
+  bodyTruncated?: boolean;
+  /** Present locales in the article's translation group (populated by `missingLocale`). */
+  presentLocales?: string[];
   score?: number;
-  matchedOn: Array<'title' | 'slug' | 'excerpt' | 'body' | 'tag' | 'category' | 'recency'>;
+  matchedOn: Array<'id' | 'title' | 'slug' | 'excerpt' | 'body' | 'tag' | 'category' | 'recency'>;
 }
 
 export interface ArticleSearchResult {
@@ -73,17 +79,25 @@ export interface ArticleSearchResult {
 }
 
 export interface ArticleSearchOptions {
+  id?: string;
   query?: string;
   tag?: string;
   category?: string;
   status?: 'draft' | 'published';
   slug?: string;
+  locale?: string;
+  missingLocale?: string;
+  ungrouped?: boolean;
   translationGroup?: string;
   since?: string;
   until?: string;
   dateField?: 'publishedAt' | 'updatedAt' | 'createdAt';
   /** When true, query remote EmDash FTS endpoint directly (keyword-only, no filters). */
   live?: boolean;
+  /** Include verified Markdown body on returned hits (0-HTTP, default mode only). */
+  showBody?: boolean;
+  /** Max body characters per hit when `showBody` is true (default 8000, max 32000). */
+  maxBodyChars?: number;
   limit?: number;
   collection?: string;
   origin: string;

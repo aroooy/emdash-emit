@@ -40,11 +40,26 @@ export function registerArticleSearchCommand(
     .description(
       'Search articles across the local workspace + .emit/cache.db snapshot (0-HTTP, exhaustive), or use --live for keyword-only remote FTS',
     )
+    .option('--id <ulid>', 'Filter by exact 26-char article ULID (0-HTTP local + snapshot)')
     .option('-t, --tag <slug>', 'Filter by tag slug')
     .option('-c, --category <slug>', 'Filter by category slug')
     .option('--status <status>', 'Filter by article status: "draft" or "published"')
     .option('--slug <slug>', 'Filter by article slug')
+    .option('--locale <locale>', 'Filter by article locale (e.g. "ja", "en")')
+    .option(
+      '--missing-locale <locale>',
+      'Find articles lacking a translation in this locale across local + snapshot',
+    )
+    .option('--ungrouped', 'Filter to articles without a translationGroup')
     .option('--translation-group <ulid>', 'Filter by translationGroup ULID')
+    .option(
+      '--show-body',
+      'Include verified Markdown body in output (0-HTTP; caps limit to 3/max 5 without --id)',
+    )
+    .option(
+      '--max-body-chars <number>',
+      'Max body characters per hit when --show-body is set (default 8000, max 32000)',
+    )
     .option(
       '--since <date>',
       'Only articles on or after this date: "today", "yesterday", or YYYY-MM-DD (local time)',
@@ -67,21 +82,28 @@ export function registerArticleSearchCommand(
     .action(async (query: string | undefined, options) => {
       try {
         const limit = options.limit ? parseInt(options.limit, 10) : undefined;
+        const maxBodyChars = options.maxBodyChars ? parseInt(options.maxBodyChars, 10) : undefined;
         const isLive = Boolean(options.live);
 
         const ctx = resolveContext(options.profile, { optionalAuth: !isLive });
 
         const result = await searchRemoteArticles({
+          id: options.id,
           query,
           tag: options.tag,
           category: options.category,
           status: options.status,
           slug: options.slug,
+          locale: options.locale,
+          missingLocale: options.missingLocale,
+          ungrouped: Boolean(options.ungrouped),
           translationGroup: options.translationGroup,
           since: options.since,
           until: options.until,
           dateField: options.dateField,
           live: isLive,
+          showBody: Boolean(options.showBody),
+          maxBodyChars,
           limit,
           includeConflicts: Boolean(options.includeConflicts),
           workspaceRoot: ctx.root,
@@ -93,7 +115,11 @@ export function registerArticleSearchCommand(
         console.log(
           formatArticleSearchHeader(result, {
             live: isLive,
+            id: options.id,
             query,
+            locale: options.locale,
+            missingLocale: options.missingLocale,
+            ungrouped: Boolean(options.ungrouped),
             since: options.since,
             until: options.until,
             tag: options.tag,
