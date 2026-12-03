@@ -114,13 +114,19 @@ export interface MediaMirrorNames {
 
 export interface PullMediaOptions {
   workspaceRoot: string;
-  origin: string;
-  token: string;
+  origin?: string;
+  token?: string;
   refreshToken?: string;
   article?: string;
   collection?: string;
   limit?: number;
   all?: boolean;
+  /**
+   * Emergency local reset: quarantine every attributable mirror (and unreferenced `media/drafts/`)
+   * not referenced by any current workspace article into `media/_trash/`. Runs 0-HTTP and requires
+   * a clean article tree (Guard G25 `MEDIA_FORCE_PRUNE_DIRTY_TREE`).
+   */
+  forcePrune?: boolean;
   /** Mirror exactly these storageKeys, resolved from the library walk. */
   storageKeys?: StorageKey[];
   downloadFiles?: boolean;
@@ -145,6 +151,12 @@ export interface PullMediaResult {
   downloaded: number;
   skipped: number;
   deleted?: number;
+  /** Local unreferenced stems moved to `media/_trash/` by `forcePrune`. */
+  quarantinedStems?: string[];
+  /** Referenced local stems preserved by `forcePrune`. */
+  keptReferenced?: number;
+  /** Unattributable local stems (no companion ULID) left untouched by `forcePrune`. */
+  keptUnattributable?: number;
   /**
    * Media ids that Emit could not mirror in this run. An article-targeted pull collects every ULID a
    * body mentions, but a migrated corpus bakes the R2 `storageKey` into the body URL, and those ULIDs

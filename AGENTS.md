@@ -23,7 +23,7 @@ Before modifying any subsystem or debugging domain behavior, consult the corresp
 | **Two Media Identifier Spaces (`id` vs `storageKey`)**         | **[docs/media-id-spaces.md](docs/media-id-spaces.md)**                             | **Mandatory reading before debugging any missing or 404 image.** Defines D1 record `id` vs R2 `storageKey`, endpoint matrices, and migrated-corpus behavior.              |
 | **Local-First Media Pipeline, Mirror Naming & Pruning**        | **[docs/media-pipeline.md](docs/media-pipeline.md)**                               | Modifying `src/sync/media/*`, `media/drafts/` auto-upload & promotion, `localMediaRefs` relative path rewriting, `storageKeyToMarkdownRef` naming, or media pruning.      |
 | **Taxonomies (Two-Layer Representation) & Bylines**            | **[docs/taxonomies-and-bylines.md](docs/taxonomies-and-bylines.md)**               | Modifying category/tag sync, percent-encoded (Layer A) vs decoded CJK (Layer B) slugs, collision resolution, 0-GET deleted term auto-healing, or remote taxonomy audit.   |
-| **Safety Guardrails (G1–G24), Doctor, Search & FAQ**           | **[docs/safety-guards-and-diagnostics.md](docs/safety-guards-and-diagnostics.md)** | Modifying `GUARD_REGISTRY` (`src/sync/guards.ts`), `emit doctor` checks, or `article-search` / `media-search` (`snapshotStatus` / `--live` FTS).                          |
+| **Safety Guardrails (G1–G25), Doctor, Search & FAQ**           | **[docs/safety-guards-and-diagnostics.md](docs/safety-guards-and-diagnostics.md)** | Modifying `GUARD_REGISTRY` (`src/sync/guards.ts`), `emit doctor` checks, or `article-search` / `media-search` (`snapshotStatus` / `--live` FTS).                          |
 | **CLI Commands & MCP Tools Complete Reference**                | **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)**                 | Inspecting or updating CLI flags (24 top-level commands + 9 subcommands) or MCP tool schemas (21 tools).                                                                  |
 
 ---
@@ -160,11 +160,12 @@ When drafting, reviewing, or updating blog articles using Emit, content-authorin
    - **Custom Simple Fields (`fields:`)**: Store editable scalar/string-array custom fields under `fields:` (omitted when empty). Never place reserved keys (`title`, `content`, `body`, `featured_image`, `featuredImage`) inside `fields:` (blocked by Guard G24). Complex custom fields are preserved transparently in `base_snapshots.extra_data_json`.
    - **Do not repeat `# Title` at the top of the body** (Guard G7).
    - **Do not tamper with structural keys (`_key`, `asset`, etc.) on `<!--ec:block ... -->` lines** (safe `image` layout/caption edits, block removal, and reordering are permitted with warnings; structural tampering requires `--allow-modified-opaque-blocks`, Guard G9).
+   - **Existing Remote Media (Media Golden Path)**: Never run `pull-media --all` just to browse the library. Run `emit snapshot` (`sync_snapshot`, metadata-only; heavy once, fast thereafter) + `sync_media_search` (0-HTTP) to discover assets, and `sync_pull_media({ storageKeys: [...] })` for targeted out-of-window downloads. Use `emit prune-media` (`sync_prune_media`) to reset an oversized `media/` directory back to article-referenced assets only (`media/_trash/`).
    - **Offline Draft Images**: Place new local images in `media/drafts/<filename>` and reference them on a standalone line (`![alt](../../../media/drafts/<filename>)` or in `featuredImage`). `sync_push` uploads them, rewrites the URL, and moves the file to `media/<markdownRef>.<ext>`.
    - **Staging Protection (Guard G3)**: Keep `status: draft` unless explicitly asked to publish (`allowPublish: true`).
 5. **Quarantine & Conflict Resolution (`posts/conflicts/`, Guards G6, G12–G17, G19)**:
    - Never push a rescue copy under `posts/conflicts/` (blocked by Guard G12). Use `sync_conflicts` (`list`, `diff`, `resolve`, `prune`) to inspect or resolve quarantined copies.
-   - See **[docs/safety-guards-and-diagnostics.md](docs/safety-guards-and-diagnostics.md)** for the full G1–G24 specification and remediation flags.
+   - See **[docs/safety-guards-and-diagnostics.md](docs/safety-guards-and-diagnostics.md)** for the full G1–G25 specification and remediation flags.
 
 ---
 

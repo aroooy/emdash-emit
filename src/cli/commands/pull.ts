@@ -720,7 +720,7 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
     )
     .option(
       '--all',
-      'Fetch ALL media files from remote (maintenance only — routine workflows do not need this)',
+      'Download ALL remote media binaries into media/ (heavy backup/maintenance only; for library discovery use "emit snapshot" + "emit media-search" + "--storage-key", and "emit prune-media" to reset)',
     )
     .option(
       '--no-prune',

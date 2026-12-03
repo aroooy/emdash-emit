@@ -22,13 +22,16 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { ApiError } from '../../client/error.js';
 import { createAuthedFetch } from '../../client/http.js';
 import { DEFAULT_CONFIG } from '../../utils/config.js';
+import { isReservedMediaSubdir } from '../../utils/media-cache.js';
+import { getWorkspaceStatus } from '../status.js';
 import { iterWorkspaceArticles } from '../workspace/index.js';
 import { collectArticleStorageKeys } from './body_scan.js';
 import { collectLocalMediaMirrorCandidates } from './companions.js';
 import { syncSingleMediaItem } from './mirror_item.js';
-import { mediaMirrorNames, mediaRecordIdForStem } from './naming_mirror.js';
+import { mediaMirrorNames, mediaRecordIdForStem, moveFileSafe } from './naming_mirror.js';
 import { collectPruneProtectionSets } from './prune_protect.js';
 import { mirrorReferencedAssetsFromIndex, pullArticleMedia } from './pull_article.js';
 import {
@@ -45,6 +48,141 @@ import {
 } from './types.js';
 
 /**
+ * Emergency local reset (0-HTTP): quarantines every attributable mirror in `media/` (and
+ * unreferenced staged files in `media/drafts/`) not referenced by any current workspace article
+ * into `media/_trash/<stem>.deleted.<ext>`. Refuses unless the article tree is clean (Guard G25).
+ */
+export function forcePruneUnreferencedMirrors(options: PullMediaOptions): PullMediaResult {
+  if (options.article || (options.storageKeys && options.storageKeys.length > 0)) {
+    throw new ApiError({
+      endpoint: 'media/prune',
+      code: 'FORCE_PRUNE_MODE_CONFLICT',
+      status: 400,
+      message: 'Cannot combine prune-media / forcePrune with --article or --storage-key.',
+    });
+  }
+  if (!options.cache) {
+    throw new Error('forcePruneUnreferencedMirrors requires an initialized CacheDatabase.');
+  }
+
+  const collection = options.collection || 'posts';
+  const status = getWorkspaceStatus(options.workspaceRoot, options.cache, collection);
+  const dirtyItems = status.items.filter((item) => item.syncStatus !== 'synced');
+  if (dirtyItems.length > 0) {
+    const sample = dirtyItems
+      .slice(0, 10)
+      .map((item) => item.filePath)
+      .join(', ');
+    throw new ApiError({
+      endpoint: 'media/prune',
+      code: 'MEDIA_FORCE_PRUNE_DIRTY_TREE',
+      status: 409,
+      message: `[MEDIA_FORCE_PRUNE_DIRTY_TREE] Refusing prune-media: ${dirtyItems.length} modified/untracked/invalid article(s) in workspace (${sample}).`,
+      suggestion:
+        'Push, revert, or repair un-synced articles so "emit status" is clean before running "emit prune-media".',
+    });
+  }
+
+  const mediaDir = path.join(options.workspaceRoot, 'media');
+  const trashDir = path.join(mediaDir, '_trash');
+  const protection = collectPruneProtectionSets(options.workspaceRoot, collection);
+  const quarantinedStems: string[] = [];
+  let keptReferenced = 0;
+  let keptUnattributable = 0;
+
+  if (fs.existsSync(mediaDir)) {
+    const candidates = collectLocalMediaMirrorCandidates(mediaDir);
+    const storageKeyByStem = new Map<string, string>();
+    for (const candidate of candidates.values()) {
+      if (candidate.storageKey) {
+        storageKeyByStem.set(candidate.metaFile.replace(/\.yaml$/i, ''), candidate.storageKey);
+      }
+    }
+
+    const filesByStem = new Map<string, string[]>();
+    for (const entry of fs.readdirSync(mediaDir, { withFileTypes: true })) {
+      if (entry.isDirectory() || isReservedMediaSubdir(entry.name)) continue;
+      if (entry.name.startsWith('legacy_')) continue;
+      const stem = entry.name.replace(/\.[^.]+$/, '');
+      const list = filesByStem.get(stem) || [];
+      list.push(entry.name);
+      filesByStem.set(stem, list);
+    }
+
+    for (const [stem, files] of Array.from(filesByStem.entries()).sort(([a], [b]) =>
+      a.localeCompare(b),
+    )) {
+      const companionId = mediaRecordIdForStem(mediaDir, stem);
+      if (!companionId) {
+        keptUnattributable++;
+        continue;
+      }
+      if (
+        protection.protectedStems.has(stem) ||
+        protection.protectedStems.has(stem.replace(/^\d{8}_/, '')) ||
+        protection.protectedRecordIds.has(companionId)
+      ) {
+        keptReferenced++;
+        continue;
+      }
+
+      fs.mkdirSync(trashDir, { recursive: true });
+      for (const file of files) {
+        const ext = path.extname(file);
+        moveFileSafe(path.join(mediaDir, file), path.join(trashDir, `${stem}.deleted${ext}`));
+      }
+      const storageKey = storageKeyByStem.get(stem);
+      if (storageKey) {
+        options.cache.deleteMediaState(storageKey);
+      }
+      quarantinedStems.push(stem);
+    }
+  }
+
+  const draftsDir = path.join(mediaDir, 'drafts');
+  if (fs.existsSync(draftsDir)) {
+    const referencedDraftNames = new Set<string>();
+    for (const { fullPath } of iterWorkspaceArticles(options.workspaceRoot, collection)) {
+      try {
+        const content = fs.readFileSync(fullPath, 'utf8');
+        const matches = content.matchAll(/media\/drafts\/([^\s)"'>]+)/g);
+        for (const m of matches) {
+          if (m[1]) referencedDraftNames.add(path.basename(m[1]));
+        }
+      } catch {
+        // Skip unreadable article
+      }
+    }
+
+    for (const entry of fs.readdirSync(draftsDir, { withFileTypes: true })) {
+      if (entry.isDirectory()) continue;
+      if (referencedDraftNames.has(entry.name)) {
+        keptReferenced++;
+        continue;
+      }
+      fs.mkdirSync(trashDir, { recursive: true });
+      const ext = path.extname(entry.name);
+      const stem = entry.name.slice(0, entry.name.length - ext.length);
+      moveFileSafe(
+        path.join(draftsDir, entry.name),
+        path.join(trashDir, `drafts--${stem}.deleted${ext}`),
+      );
+      quarantinedStems.push(`drafts/${stem}`);
+    }
+  }
+
+  return {
+    total: quarantinedStems.length + keptReferenced + keptUnattributable,
+    downloaded: 0,
+    skipped: keptReferenced + keptUnattributable,
+    deleted: quarantinedStems.length,
+    quarantinedStems,
+    keptReferenced,
+    keptUnattributable,
+  };
+}
+
+/**
  * Pulls media metadata and files from EmDash API into media/ directory with cursor pagination.
  * media/<markdownRef>.yaml
  * media/<markdownRef>.<ext>
@@ -54,8 +192,16 @@ import {
  * inside the companion YAML. See `mediaMirrorNames()` for the full naming and collision rule.
  */
 export async function pullMedia(options: PullMediaOptions): Promise<PullMediaResult> {
+  if (options.forcePrune) {
+    return forcePruneUnreferencedMirrors(options);
+  }
+
+  const origin = options.origin || '';
+  const token = options.token || '';
+  const authedOptions = { ...options, origin, token };
+
   if (options.storageKeys && options.storageKeys.length > 0) {
-    const fetchFn = createAuthedFetch(options);
+    const fetchFn = createAuthedFetch(authedOptions);
     const mediaDir = path.join(options.workspaceRoot, 'media');
     fs.mkdirSync(mediaDir, { recursive: true });
     const downloadFiles = options.downloadFiles !== false;
@@ -65,8 +211,8 @@ export async function pullMedia(options: PullMediaOptions): Promise<PullMediaRes
     // (`complete === false` keeps per-record lookups honest) and stays in the verified/orphan evaluation.
     const remoteIndex = await collectRemoteStorageKeys({
       workspaceRoot: options.workspaceRoot,
-      origin: options.origin,
-      token: options.token,
+      origin,
+      token,
       refreshToken: options.refreshToken,
       maxItems: options.limit ?? DEFAULT_CONFIG.mediaSyncLimit,
       fetchFn,
@@ -74,8 +220,8 @@ export async function pullMedia(options: PullMediaOptions): Promise<PullMediaRes
 
     const mirrorResult = await mirrorReferencedAssetsFromIndex(options.storageKeys, remoteIndex, {
       workspaceRoot: options.workspaceRoot,
-      origin: options.origin,
-      token: options.token,
+      origin,
+      token,
       refreshToken: options.refreshToken,
       downloadFiles,
       fetchFn,
@@ -101,8 +247,8 @@ export async function pullMedia(options: PullMediaOptions): Promise<PullMediaRes
   if (options.article) {
     return pullArticleMedia({
       workspaceRoot: options.workspaceRoot,
-      origin: options.origin,
-      token: options.token,
+      origin,
+      token,
       refreshToken: options.refreshToken,
       article: options.article,
       collection: options.collection,
@@ -113,7 +259,7 @@ export async function pullMedia(options: PullMediaOptions): Promise<PullMediaRes
     });
   }
 
-  const fetchFn = createAuthedFetch(options);
+  const fetchFn = createAuthedFetch(authedOptions);
   const targetTotal = options.all ? Infinity : (options.limit ?? DEFAULT_CONFIG.mediaSyncLimit);
   const downloadFiles = options.downloadFiles !== false;
   const batchSize = MEDIA_LIST_PAGE_SIZE;
@@ -157,8 +303,8 @@ export async function pullMedia(options: PullMediaOptions): Promise<PullMediaRes
     const currentBatch = Math.min(remaining, batchSize);
 
     const page = await fetchMediaListPage({
-      origin: options.origin,
-      token: options.token,
+      origin,
+      token,
       limit: currentBatch,
       cursor,
       fetchFn,
@@ -190,8 +336,8 @@ export async function pullMedia(options: PullMediaOptions): Promise<PullMediaRes
       const result = await syncSingleMediaItem({
         item,
         mediaDir,
-        origin: options.origin,
-        token: options.token,
+        origin,
+        token,
         downloadFiles,
         fetchFn,
         cache: options.cache,

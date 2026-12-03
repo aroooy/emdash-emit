@@ -41,6 +41,7 @@ import { registerDoctorCommand } from '../cli/commands/doctor.js';
 import {
   registerDeleteMediaCommand,
   registerMediaSearchCommand,
+  registerPruneMediaCommand,
   registerPushMediaCommand,
 } from '../cli/commands/media.js';
 import { registerArticleSearchCommand } from '../cli/commands/article-search.js';
@@ -73,6 +74,7 @@ registerDoctorCommand(program, resolveContext);
 registerMediaSearchCommand(program, resolveContext);
 registerPushMediaCommand(program, resolveContext);
 registerDeleteMediaCommand(program, resolveContext);
+registerPruneMediaCommand(program, resolveContext);
 registerArticleSearchCommand(program, resolveContext);
 registerSnapshotCommand(program, resolveContext);
 

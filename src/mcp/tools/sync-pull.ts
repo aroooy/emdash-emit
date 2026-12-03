@@ -460,7 +460,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
   // sync_pull_media
   server.tool(
     'sync_pull_media',
-    'Download remote media assets and companion YAML metadata into the local media/ directory (media/<markdownRef>.<ext> and .yaml, where markdownRef is derived from the storageKey a body URL references). Can pull targeted media referenced by an article ("article"), a specific storageKey ("storageKey"), or the full library ("all", maintenance/backup only). Note: Routine workflows rarely need this tool because sync_pull mirrors referenced assets on-demand automatically. Body image references that match neither a media record nor confirmed local mirror metadata are reported as orphanStorageKeys and never downloaded.',
+    'Download remote media assets and companion YAML metadata into the local media/ directory (media/<markdownRef>.<ext> and .yaml, where markdownRef is derived from the storageKey a body URL references). Can pull targeted media referenced by an article ("article"), a specific storageKey ("storageKey"), or the full library ("all", heavy full-binary maintenance/backup only). Golden Path: use sync_snapshot + sync_media_search (0-HTTP) for library discovery, sync_pull for article-referenced assets, storageKeys for ad-hoc reuse, and sync_prune_media to reset oversized media/. Body image references that match neither a media record nor confirmed local mirror metadata are reported as orphanStorageKeys and never downloaded.',
     {
       article: z
         .string()
@@ -602,6 +602,42 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
         }
         return formatToolTextWithMeta(
           `✅ Successfully pulled media: ${res.total} items (${res.downloaded} downloaded, ${res.skipped} skipped/up-to-date${deletedMsg}).${formatMediaCoverageLine(res)}${pruneNotice}`,
+          ctx.meta,
+        );
+      }),
+  );
+
+  // sync_prune_media
+  server.tool(
+    'sync_prune_media',
+    'Emergency/cleanup local reset (0-HTTP): quarantines every attributable mirror in media/ (and unreferenced staged files in media/drafts/) not referenced by any current workspace article into media/_trash/. Requires a clean article tree (Guard G25: no modified/untracked/invalid articles). Unattributable files without a companion ULID are never touched.',
+    {
+      collection: z
+        .string()
+        .optional()
+        .describe('Collection name to scan for article references (defaults to "posts")'),
+      profile: z.string().optional().describe('Target profile name for multi-site setups'),
+    },
+    async (args) =>
+      withResolvedContext(resolveContext, args, async (ctx) => {
+        const collection = args.collection || ctx.config.defaultCollection;
+        const res = await pullMedia({
+          workspaceRoot: ctx.root,
+          cache: ctx.cache,
+          origin: ctx.origin,
+          token: ctx.auth.token,
+          collection,
+          forcePrune: true,
+        });
+        const quarantined = res.quarantinedStems ?? [];
+        const preview = quarantined.slice(0, 20);
+        const extraCount = quarantined.length - preview.length;
+        const stemsBlock =
+          preview.length > 0
+            ? `\nQuarantined stems (${quarantined.length}): ${preview.join(', ')}${extraCount > 0 ? ` (+${extraCount} more)` : ''}`
+            : '';
+        return formatToolTextWithMeta(
+          `✅ Pruned ${quarantined.length} unreferenced media stem(s) to media/_trash/ (${res.keptReferenced ?? 0} kept-referenced, ${res.keptUnattributable ?? 0} kept-unattributable). Recover from media/_trash/ if needed.${stemsBlock}`,
           ctx.meta,
         );
       }),

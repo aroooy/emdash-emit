@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.11] - 2026-12-03
+
+### Added
+
+- **Local unreferenced media reset (`emit prune-media` / `sync_prune_media`, Guard G25 `MEDIA_FORCE_PRUNE_DIRTY_TREE`)**:
+  - Added 0-HTTP non-destructive reset (`forcePruneUnreferencedMirrors` via `pullMedia({ forcePrune: true })`) that quarantines attributable local mirrors in `media/` (and unreferenced `media/drafts/` files) not referenced by any current workspace article (`draft/`, `published/`, `conflicts/`) into `media/_trash/<stem>.deleted.<ext>` and deletes their `media_state` cache row.
+  - Enforces a clean-tree gate (Guard G25: refuses when `modified`, `untracked`, or `invalid` articles exist) and never touches unattributable files without a companion ULID.
+- **Media Golden Path & `pull-media --all` guidance**:
+  - Updated `AGENTS.md`, `docs/media-pipeline.md` (§5.3), `docs/cli-and-mcp-reference.md`, `emit pull-media --all` help, and `sync_pull_media` description to steer full-library discovery to `emit snapshot` + `emit media-search` + `--storage-key`, reserving `pull-media --all` for full backups.
+
+---
+
 ## [0.2.10] - 2026-12-03
 
 ### Added

@@ -24,6 +24,7 @@ import type { Command } from 'commander';
 import {
   collectLocalMirrorIndex,
   deleteMedia,
+  pullMedia,
   pushMedia,
   searchLocalMirrorMedia,
 } from '../../sync/media/index.js';
@@ -245,9 +246,45 @@ export function registerDeleteMediaCommand(
           });
 
           console.log(formatMediaDeleteReport(result));
-        } catch (err) {
+        } catch (err: unknown) {
           reportActionFailure(err);
         }
       },
     );
+}
+
+export function registerPruneMediaCommand(
+  program: Command,
+  resolveContext: CliContextResolver,
+): void {
+  // emit prune-media
+  program
+    .command('prune-media')
+    .description(
+      'Reset local media/ by quarantining attributable mirrors not referenced by any workspace article into media/_trash/ (0-HTTP, requires clean article tree)',
+    )
+    .option('-c, --collection <collection>', 'Collection name (defaults to "posts")')
+    .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
+    .action(async (options: { collection?: string; profile?: string }) => {
+      try {
+        const ctx = resolveContext(options.profile, { optionalAuth: true });
+        const collection = options.collection || ctx.config.defaultCollection;
+        const res = await pullMedia({
+          workspaceRoot: ctx.root,
+          cache: ctx.cache,
+          origin: ctx.origin,
+          token: ctx.auth.token,
+          collection,
+          forcePrune: true,
+        });
+        const count = res.quarantinedStems?.length ?? 0;
+        const keptRef = res.keptReferenced ?? 0;
+        const keptUnattr = res.keptUnattributable ?? 0;
+        console.log(
+          `✅ Pruned ${count} unreferenced media stem(s) to media/_trash/ (${keptRef} kept-referenced, ${keptUnattr} kept-unattributable). Recover from media/_trash/ if needed.`,
+        );
+      } catch (err: unknown) {
+        reportActionFailure(err);
+      }
+    });
 }

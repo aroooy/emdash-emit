@@ -159,6 +159,15 @@ When `localMediaRefs` is `true` (the default in `.emit/config.json`):
 2. **Complete Walk Requirement (`[PRUNE_SKIPPED]`)**: Pruning executes **only** when the remote library walk reached the end of the library (`walkComplete === true`). If the walk stopped at `mediaSyncLimit`, pruning is skipped with `[PRUNE_SKIPPED]` so older assets outside the window are never deleted.
 3. **Local Reference Protection (`src/sync/media/prune_protect.ts`)**: Even if a media record was deleted on remote, any local mirror still referenced by an article in `draft/`, `published/`, or a rescue copy in `conflicts/` (excluding `.deleted.md`) is protected from deletion.
 
+### 5.3 Local Unreferenced Mirror Reset (`emit prune-media` / `sync_prune_media`)
+
+When an exploratory `emit pull-media --all` downloads thousands of unused binaries into `media/`, `emit prune-media` (MCP: `sync_prune_media`) provides an explicit, **0-HTTP, non-destructive** local reset back to "referenced-by-current-articles only":
+
+1. **Clean-Tree Gate (Guard G25 `MEDIA_FORCE_PRUNE_DIRTY_TREE`)**: Refuses if any workspace article is `modified`, `untracked`, or `invalid` in `getWorkspaceStatus()`, ensuring the reference scan runs on a settled workspace.
+2. **Orthogonal to §5.2**: Makes **no claim about remote existence** — it only quarantines attributable local mirrors (and unreferenced staged files in `media/drafts/`) not referenced by any article in `draft/`, `published/`, or `conflicts/`.
+3. **Recoverable Quarantine (`media/_trash/`)**: Moves unreferenced attributable stems (binary + `.yaml` companion) to `media/_trash/<stem>.deleted.<ext>` / `.deleted.yaml` and deletes their `media_state` cache row (`deleteMediaState()`). Unattributable files (no companion ULID) and `legacy_*` files are never touched.
+4. **Media Golden Path**: For routine library discovery without bloating `media/`, use `emit snapshot` (first run walks metadata; subsequent runs are fast and 0-binary) + `emit media-search` (0-HTTP), then `emit pull-media --storage-key <key>` only for specific out-of-window assets you actually need.
+
 ---
 
 ## 6. Opt-In Offline Media Cache (`media/_cache/`, Schema v8)

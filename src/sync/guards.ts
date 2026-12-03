@@ -117,6 +117,8 @@ export const OPERATIONAL_ERROR_CODES = [
   // delete transport (sync/delete.ts)
   'REMOTE_DELETE_FAILED',
   'REMOTE_DELETE_UNCONFIRMED',
+  // media reset (sync/media/pull_library.ts)
+  'FORCE_PRUNE_MODE_CONFLICT',
 ] as const;
 
 /**
@@ -359,6 +361,16 @@ export const GUARD_REGISTRY: readonly GuardMeta[] = [
     description:
       'frontmatter.fields 内の予約キー（title, content, body, featured_image, featuredImage）指定を拒否',
   },
+  {
+    id: 25,
+    name: 'MEDIA_FORCE_PRUNE_DIRTY_TREE',
+    codes: ['MEDIA_FORCE_PRUNE_DIRTY_TREE'],
+    stage: 'preflight',
+    severity: 'error',
+    source: 'src/sync/media/pull_library.ts',
+    description:
+      '未同期記事（modified / untracked / invalid）が存在する状態での prune-media 実行を抑止',
+  },
 ] as const;
 
 /**
@@ -490,6 +502,10 @@ const REMEDIATION_MAP: Record<string, string> = {
     'Remote taxonomy creation normalized the slug to a different value than requested. Run "emit pull" to inspect the created term, update article frontmatter to match, and remove the local draft YAML.',
   DUPLICATE_TERM_SLUG:
     'A taxonomy term with the same slug already exists in this locale (either synced or staged in drafts/). Use the existing term or choose a distinct slug.',
+  MEDIA_FORCE_PRUNE_DIRTY_TREE:
+    'Resolve unpushed edits (push, revert, or repair invalid files) so "emit status" is clean before running "emit prune-media".',
+  FORCE_PRUNE_MODE_CONFLICT:
+    'Do not combine prune-media / forcePrune with --article or --storage-key.',
 };
 
 /**
