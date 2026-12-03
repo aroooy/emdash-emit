@@ -1,10 +1,10 @@
-# Safety Guardrails (G1–G24), Diagnostics, Search & Troubleshooting
+# Safety Guardrails (G1–G25), Diagnostics, Search & Troubleshooting
 
 This document is the authoritative specification for Emit's 24 safety guardrails (`src/sync/guards.ts`, `src/sync/preflight.ts`, `src/sync/media/delete_media.ts`), static guard registry verification rules (`tests/guards.test.ts`), `emit doctor` diagnostic vectors (`src/sync/doctor.ts`), epistemic search invariants (`src/sync/article_search/`, `src/sync/media/`), and troubleshooting FAQ.
 
 ---
 
-## 1. Safety Guardrails Registry (G1–G24)
+## 1. Safety Guardrails Registry (G1–G25)
 
 **Design Principle — Deterministic Preflight Validation, Not Prompt Rules:**
 Emit's guardrails are not behavioral prohibitions for AI agents to memorize in prompts (which adds cognitive load and degrades over long sessions). Instead, they operate as **code-level validation gates at the system boundary**—inspecting workspace state and payload integrity right before network writes execute. Agents can edit Markdown freely with zero rule overhead, while Emit deterministically rejects malformed payloads, broken references, or unintended state transitions before they reach EmDash.

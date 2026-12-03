@@ -113,7 +113,7 @@ Every core invariant is paired with the structural mechanism (Architecture, Type
 ## 4. Product Behavior Spec: The Golden Path for Content Authoring
 
 > [!NOTE]
-> **Audience Distinction (For Repository Developers)**: This section defines the **end-user / MCP authoring workflow** that `emdash-emit` must support and enforce via `emit guide`, MCP tool descriptions, and preflight guards (`G1–G24`). When developing `emdash-emit` itself, treat this section as the product behavioral specification to preserve—**not** as instructions for editing this repository.
+> **Audience Distinction (For Repository Developers)**: This section defines the **end-user / MCP authoring workflow** that `emdash-emit` must support and enforce via `emit guide`, MCP tool descriptions, and preflight guards (`G1–G25`). When developing `emdash-emit` itself, treat this section as the product behavioral specification to preserve—**not** as instructions for editing this repository.
 
 When drafting, reviewing, or updating blog articles using Emit, content-authoring AI agents follow the **Golden Path Workflows**:
 
