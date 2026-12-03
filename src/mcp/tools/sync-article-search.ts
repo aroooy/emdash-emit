@@ -33,7 +33,7 @@ export function registerSyncArticleSearchTool(
 ): void {
   server.tool(
     'sync_article_search',
-    'Search articles exhaustively across the local workspace and .emit/cache.db snapshot (0-HTTP, supports keyword, tag, category, status, slug, and since/until date filters), or set live:true for keyword-only remote FTS (trigram index; queries < 3 chars may miss). Returns up to 20 hits by default with ULID, title, status, and local tracking state for targeted sync_pull(id: "..."). Omit "query" to browse recent articles. Guidance: if snapshotStatus is "missing" or "stale", explain coverage/freshness to the user and offer sync_snapshot(action: "capture") (or live:true for keyword-only queries). If hits is empty and absenceGuaranteed is false, do NOT assert the article does not exist.',
+    'Search articles across local Markdown and .emit/cache.db snapshot (0-HTTP exhaustive, supports query, tag, category, status, slug, translationGroup, since/until), or set live:true for keyword-only remote FTS. Omit query to browse recent articles; use returned ULID with sync_pull(id). If snapshotStatus is "missing" or "stale", run sync_snapshot(capture) before asserting absence (absenceGuaranteed=false).',
     {
       query: z
         .string()

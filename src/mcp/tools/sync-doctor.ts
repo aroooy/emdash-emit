@@ -29,7 +29,7 @@ import { formatToolSuccess, withResolvedContext } from '../tool-errors.js';
 export function registerSyncDoctorTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
     'sync_doctor',
-    'Run comprehensive workspace diagnostics: verifies version compatibility, profile/config origin consistency, frontmatter syntax integrity across all articles, quarantined conflict copies, unpushed modifications, and referenced media existence.',
+    'Run workspace diagnostics (0-HTTP by default): checks version compatibility, profile/origin consistency, frontmatter syntax, conflicts, sync state, and referenced media. Pass checkFeaturedImages=true for 0-HTTP hero ULID audit, or opt-in remote probes checkAuth / checkMediaUrls / checkMediaLibrary. See sync_guide(topic: "troubleshooting") for fixes.',
     {
       collection: z
         .string()

@@ -99,6 +99,9 @@ describe('Emit MCP Server', () => {
       'sync_media_search',
       'sync_push_media',
       'sync_delete_media',
+      'sync_prune_media',
+      'sync_preview',
+      'sync_guide',
     ];
 
     const registered = (
@@ -106,6 +109,16 @@ describe('Emit MCP Server', () => {
         _registeredTools: Record<string, { description?: string }>;
       }
     )._registeredTools;
+
+    // All 24 MCP tools (22 existing + sync_preview + sync_guide) must stay concise and uniform
+    const allRegisteredNames = Object.keys(registered);
+    expect(allRegisteredNames).toHaveLength(24);
+    for (const toolName of allRegisteredNames) {
+      const desc = registered[toolName]?.description;
+      expect(desc, `${toolName} must have a description`).toBeDefined();
+      expect(desc!.length, `${toolName} description length`).toBeGreaterThanOrEqual(120);
+      expect(desc!.length, `${toolName} description length`).toBeLessThanOrEqual(650);
+    }
 
     for (const toolName of expectedTools) {
       expect(registered[toolName]).toBeDefined();

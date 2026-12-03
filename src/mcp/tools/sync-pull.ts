@@ -59,7 +59,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
   // sync_pull: Pull remote article(s) and taxonomies
   server.tool(
     'sync_pull',
-    'Pull remote articles and taxonomies from EmDash into local Markdown files (posts/<locale>/published/ and posts/<locale>/draft/) and YAML taxonomy definitions (categories/ and tags/). Batch mode automatically syncs categories and tags alongside articles and returns available taxonomy hints (also shown with postsOnly:true). Use postsOnly:true to skip taxonomies. Use includeMedia:true for an additional bounded media-library pass (mediaSyncLimit, default 100) — referenced images in pulled articles are already mirrored on-demand without it. Supports pulling a single article by id/filePath. After pulling, ALWAYS read and edit the local Markdown files directly with standard file tools. Note: Articles may contain <!--ec:block ... --> comment fences preserving custom blocks or styled images (alignment, displayWidth). Safe image attributes (alignment, displayWidth, displayHeight, caption, title, alt) may be edited and blocks may be removed or reordered, but do not alter _key, asset, or other structural keys. To add new images, always use standard Markdown syntax (![alt](../../../media/drafts/...)).',
+    'Pull remote articles and taxonomies from EmDash into local Markdown and YAML definitions (Remote, or 0-HTTP with fromSnapshot=true). Batch mode syncs the sliding window + categories/tags and mirrors referenced media on demand; use id/filePath for out-of-window articles. Protects unpushed local edits (quarantines divergent copies to posts/conflicts/). Keep structural keys intact on <!--ec:block ... --> fences; see sync_guide for authoring rules.',
     {
       collection: z.string().optional().describe('Collection name to pull (defaults to "posts")'),
       id: z.string().optional().describe('Specific article ID to pull'),
@@ -460,7 +460,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
   // sync_pull_media
   server.tool(
     'sync_pull_media',
-    'Download remote media assets and companion YAML metadata into the local media/ directory (media/<markdownRef>.<ext> and .yaml, where markdownRef is derived from the storageKey a body URL references). Can pull targeted media referenced by an article ("article"), a specific storageKey ("storageKey"), or the full library ("all", heavy full-binary maintenance/backup only). Golden Path: use sync_snapshot + sync_media_search (0-HTTP) for library discovery, sync_pull for article-referenced assets, storageKeys for ad-hoc reuse, and sync_prune_media to reset oversized media/. Body image references that match neither a media record nor confirmed local mirror metadata are reported as orphanStorageKeys and never downloaded.',
+    'Download remote media assets and companion YAMLs into media/ (Remote). Supports targeted media referenced by an article ("article"), specific storageKeys, or full library ("all", heavy full-binary maintenance/backup only). Golden Path: use sync_snapshot + sync_media_search (0-HTTP) for discovery, sync_pull for article assets, and sync_prune_media to reset oversized media/. Unresolved body keys report as orphanStorageKeys and are never downloaded.',
     {
       article: z
         .string()

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.12] - 2026-12-03
+
+### Added
+
+- **MCP `sync_preview` & DRY `sync_guide` parity tools**:
+  - Added `sync_preview` (`src/mcp/tools/sync-preview.ts`) reusing `previewArticle` to return EmDash preview and admin URLs (auto-resolving a single `draft`/`published*` candidate when `target` is omitted).
+  - Extracted the authoring/media guide into shared Layer 3 `src/presentation/guide.ts` (`getEmitGuide(topic)`) and added `sync_guide` (`topic?: 'all' | 'authoring' | 'media' | 'guards' | 'troubleshooting'`, 0-HTTP).
+
+### Changed
+
+- **Uniform MCP tool descriptions (`tests/mcp.test.ts` gate: `120 <= len <= 650` across all 24 tools)**:
+  - Standardized `sync_*` tool descriptions to a concise 4-element template (`What + Network`, `When / Golden Path`, `Safety / Guards`, `sync_guide` pointer), trimming redundant prose on `sync_push` / `sync_pull` while filling gaps on `sync_doctor`, `sync_status`, `sync_snapshot`, and `sync_new`.
+
+---
+
 ## [0.2.11] - 2026-12-03
 
 ### Added

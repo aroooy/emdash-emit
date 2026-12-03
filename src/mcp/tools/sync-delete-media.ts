@@ -33,7 +33,7 @@ export function registerSyncDeleteMediaTool(
 ): void {
   server.tool(
     'sync_delete_media',
-    'Safely delete one or more media assets from the remote EmDash server and local workspace media/ mirror. Enforces Guard G20 (MEDIA_IN_USE_PROTECTION): refuses deletion if any article in the local workspace references the asset (no bypass flag; remove the reference from the article first). Moves deleted local mirrors and companion YAMLs into media/_trash/<stem>.deleted.* as a rescue backup unless noBackup=true. Note: Reference checks scan only articles present in the local workspace ([LOCAL_REFERENCE_SCAN_ONLY]). Zero-token offline dryRun is CLI-only ("emit delete-media --dry-run"); MCP requires an authenticated profile.',
+    'Delete media asset(s) from remote EmDash and local media/ (Remote; requires authenticated profile). Enforces Guard G20 (MEDIA_IN_USE_PROTECTION): refuses if any local article references the asset (no bypass flag). Moves deleted local mirrors and companion YAMLs into media/_trash/<stem>.deleted.* unless noBackup=true; checks scan local workspace articles only ([LOCAL_REFERENCE_SCAN_ONLY]).',
     {
       targets: z
         .array(z.string().min(1))

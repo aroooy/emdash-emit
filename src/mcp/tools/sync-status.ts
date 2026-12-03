@@ -40,7 +40,7 @@ const MAX_RECENT_SYNCED = 5;
 export function registerSyncStatusTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
     'sync_status',
-    'Inspect local workspace sync status with articles sorted newest-first. Returns a summary-first payload (concise summary, up to 30 action-required articles, and 5 recent synced articles) to conserve LLM context. Use "search" or "slugFilter" to find specific articles across the full workspace.',
+    'Inspect local workspace sync status with articles sorted newest-first (0-HTTP). Returns summary counts, SAME_ULID_SIBLING warnings, window coverage (postsSyncLimit, localTracked, snapshot localeBreakdown), and capped actionRequired items. Filter with search, slugFilter, translationGroup, status, or syncStatus; use i18n=true for translation coverage.',
     {
       collection: z
         .string()

@@ -35,6 +35,7 @@ import { reportActionFailure } from '../report-failure.js';
 import type { ResolveProfileResult, WorkspaceLinkDrift } from '../../utils/profile.js';
 import { resolvePostsSyncLimit } from '../../utils/sync-limit-precedence.js';
 import { isSnapshotStale } from '../../utils/snapshot-freshness.js';
+import { getEmitGuide } from '../../presentation/guide.js';
 
 export interface InitPlanResult {
   effectiveOrigin?: string;
@@ -399,54 +400,7 @@ export function registerStatusInitCommands(
     .command('guide')
     .description('Display the Golden Path workflow and tips for humans & AI')
     .action(() => {
-      console.log(`
-========================================================================
-  Emit - The Golden Path Workflow for Humans & AI
-========================================================================
-
-■ 4-Step Article Authoring Flow
-  1. Scaffold:      emit new <slug> --title "Article Title"
-                    --> Automatically generates posts/<locale>/draft/<yyyyMMdd>_<ulid>-<title>.md
-  2. Write & Edit:  Freely edit posts/<locale>/draft/*.md with editor or AI.
-                    --> No need to write a redundant # Title header in the body.
-                    --> Reference frontmatter taxonomies for categories and tags.
-                    --> Place offline images in media/drafts/<file> and reference them on a
-                        standalone line: ![alt](../../../media/drafts/<file>)
-  3. Push Draft:    emit push <file>
-                    --> Auto-uploads media/drafts/* images, rewrites URLs, and syncs draft.
-  4. Publish Live:  Update frontmatter status to "published", then run:
-                    emit push <file> --allow-publish
-
-■ Batch Translation Workflow (low-token, v0.2.6)
-  1. emit new --translation-of <fileOrId> --locale <ll> --no-term-hints   (repeat per locale;
-     omit the slug argument to inherit the source slug; publishedAt is also inherited by default
-     — pass --no-inherit-published-at to leave null, and note first push renames the file to
-     that date prefix; the source ULID/slug mismatch infos are informational only — same-group
-     slugs are a site convention, not an Emit guard)
-  2. Edit the generated posts/<locale>/draft/*.md files.
-  3. emit push --all
-     (MCP: sync_new(translationOf, termHints:false) x N, then sync_push(pushPending:true) —
-      summary-first counts + top actionable items, small even for 14 articles)
-
-■ Handy Commands
-  - emit status       ... View local editing status and diff against remote
-  - emit pull [id]    ... Sync remote articles + taxonomies into local workspace
-  - emit delete <id>  ... Safely delete article locally & remotely (saves .deleted.md rescue copy)
-  - emit conflicts    ... List, diff, and resolve quarantined copies in posts/conflicts/
-  - emit doctor       ... Diagnose workspace health, version, origin, and media references
-                          (--check-media-library compares the remote library to the local mirror count)
-  - emit media-search ... Search local mirrors + snapshot media by keyword (--limit, --mirrored-only)
-  - emit pull-media   ... Download remote media assets (--article <id> or --storage-key <key>;
-                          --all is a maintenance/full-backup run, referenced media mirrors on pull)
-  - emit mcp          ... Launch stdio MCP server for AI agents (Antigravity, Claude Code)
-
-■ Collaboration Rules with AI (AGENTS.md)
-  - Strict prohibition against creating throwaway temporary files (e.g. temp.md).
-  - Never manually rename (mv) cached files; update the frontmatter slug/status instead.
-  - Media uses two different ULIDs: featuredImage uses the media record id, while body URLs
-    and local mirrors use the storageKey. They never match — see docs/media-id-spaces.md.
-========================================================================
-`);
+      console.log(getEmitGuide('all'));
     });
 
   // emit init

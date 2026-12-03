@@ -38,7 +38,7 @@ export function registerSyncMediaSearchTool(
 ): void {
   server.tool(
     'sync_media_search',
-    'Search media exhaustively across local workspace mirrors and .emit/cache.db snapshot (0-HTTP) by keyword (filename, alt text, caption, storageKey, or local mirror stem) and date range (since/until: "today", "yesterday", YYYY-MM-DD). Omit "query" to browse the newest assets. Use "mirroredOnly:true" when only locally available assets matter. Guidance: if snapshotStatus is "missing" or "stale", explain coverage/freshness to the user and offer sync_snapshot(action: "capture"). If hits is empty and absenceGuaranteed is false, do NOT assert the asset does not exist, and never propose inserting a media record.',
+    'Search media across local media/ mirrors and .emit/cache.db snapshot (0-HTTP exhaustive) by keyword or since/until date, or omit query to browse newest assets. Set mirroredOnly=true to restrict to locally present binaries; use returned storageKey with sync_pull_media. If snapshotStatus is "missing" or "stale", run sync_snapshot(capture) and never assert absence when absenceGuaranteed=false.',
     {
       query: z
         .string()
@@ -127,7 +127,7 @@ export function registerSyncMediaSearchTool(
 
   server.tool(
     'sync_push_media',
-    'Upload local image file(s) to the remote EmDash media library and/or update alt/caption metadata on existing media records. Accepts one or more targets: (1) local image paths (e.g. "media/drafts/hero.jpg" which is moved into "media/<markdownRef>.<ext>", or an external path which is copied into "media/"), (2) companion YAML paths ("media/<stem>.yaml") to push edited alt/caption values to remote, or (3) a 26-char D1 mediaId or R2 storageKey (automatically resolved to its D1 mediaId before calling PUT /_emdash/api/media/{mediaId}). Pass alt="" or caption="" to clear existing metadata.',
+    'Upload local image file(s) to EmDash and/or update alt/caption metadata on existing media records (Remote). Accepts media/drafts/* or external paths (promoted to media/<markdownRef>.<ext>), companion media/*.yaml paths, or a 26-char mediaId/storageKey. Pass alt="" or caption="" to clear existing metadata.',
     {
       targets: z
         .array(z.string().min(1))

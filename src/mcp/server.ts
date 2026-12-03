@@ -50,6 +50,8 @@ import { registerSyncMediaSearchTool } from './tools/sync-media-search.js';
 import { registerSyncDeleteMediaTool } from './tools/sync-delete-media.js';
 import { registerSyncArticleSearchTool } from './tools/sync-article-search.js';
 import { registerSyncSnapshotTool } from './tools/sync-snapshot.js';
+import { registerSyncPreviewTool } from './tools/sync-preview.js';
+import { registerSyncGuideTool } from './tools/sync-guide.js';
 import { getPackageVersion } from '../utils/version.js';
 import { recordMcpHeartbeat } from './heartbeat.js';
 
@@ -266,6 +268,8 @@ export function createMcpServer(options?: CreateMcpServerOptions): McpServer {
   registerSyncDeleteMediaTool(server, resolveContext);
   registerSyncArticleSearchTool(server, resolveContext);
   registerSyncSnapshotTool(server, resolveContext);
+  registerSyncPreviewTool(server, resolveContext);
+  registerSyncGuideTool(server);
 
   return server;
 }

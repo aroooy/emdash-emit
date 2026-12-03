@@ -32,7 +32,7 @@ export function registerSyncUpdateTermTool(
 ): void {
   server.tool(
     'sync_update_term',
-    'Update an existing category or tag term on EmDash (or an offline staged draft under drafts/). Refreshes local taxonomy YAML mirrors after remote update and warns if any local articles still reference an old slug.',
+    'Update an existing category or tag term on remote EmDash and refresh local YAML mirrors, or update staged drafts/ terms offline (Remote/0-HTTP). Use before sync_push when renaming labels, slugs, parents, or descriptions; warns if local articles still reference an old slug.',
     {
       taxonomy: z.enum(['category', 'tag']).describe('Target taxonomy ("category" or "tag")'),
       target: z
