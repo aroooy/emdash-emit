@@ -24,7 +24,11 @@ import readline from 'node:readline/promises';
 import type { Command } from 'commander';
 import { pushArticle, type PushResult } from '../../sync/push/index.js';
 import { pushAll } from '../../sync/orchestrator.js';
-import { getWorkspaceStatus, selectPushCandidates } from '../../sync/status.js';
+import {
+  findSameUlidSiblingWarnings,
+  getWorkspaceStatus,
+  selectPushCandidates,
+} from '../../sync/status.js';
 import { loadLocalTaxonomyTerms, promoteAllDraftTerms } from '../../sync/taxonomies.js';
 import { resolveNoTaxonomyAuditOption } from '../../utils/config.js';
 import {
@@ -387,6 +391,9 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
             '   👉',
             mismatch ? [formatTranslationSlugMismatchNotice(mismatch)] : [],
           );
+          for (const sw of findSameUlidSiblingWarnings(statusItems, [res.id])) {
+            console.warn(`   ⚠️ ${sw.message}`);
+          }
         }
       } catch (err: unknown) {
         reportActionFailure(err);

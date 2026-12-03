@@ -95,6 +95,7 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
   const trimmedQuery = options.query?.trim();
   const normalizedQuery = trimmedQuery ? trimmedQuery.toLowerCase() : '';
   const normalizedSlug = options.slug?.trim().toLowerCase();
+  const normalizedTranslationGroup = options.translationGroup?.trim().toUpperCase();
   const normalizedTag = options.tag?.trim().toLowerCase();
   const normalizedCategory = options.category?.trim().toLowerCase();
 
@@ -157,9 +158,23 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
     const articleStatus = String(fm.status || defaultStatus)
       .trim()
       .toLowerCase();
+    const articleLocale =
+      typeof fm.locale === 'string' && fm.locale.trim() ? fm.locale.trim() : undefined;
+    const articleTranslationGroup =
+      typeof fm.translationGroup === 'string' && fm.translationGroup.trim()
+        ? fm.translationGroup.trim()
+        : undefined;
 
     // Status filter
     if (options.status && articleStatus !== options.status.toLowerCase()) {
+      continue;
+    }
+
+    // Translation group filter
+    if (
+      normalizedTranslationGroup &&
+      articleTranslationGroup?.toUpperCase() !== normalizedTranslationGroup
+    ) {
       continue;
     }
 
@@ -236,6 +251,8 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
       slug: articleSlug || null,
       title: articleTitle,
       status: articleStatus,
+      ...(articleLocale ? { locale: articleLocale } : {}),
+      ...(articleTranslationGroup ? { translationGroup: articleTranslationGroup } : {}),
       createdAt: dates.createdAt,
       publishedAt: dates.publishedAt,
       updatedAt: dates.updatedAt,
@@ -267,6 +284,14 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
 
       const rowStatus = row.status.toLowerCase();
       if (options.status && rowStatus !== options.status.toLowerCase()) {
+        continue;
+      }
+
+      const rowTranslationGroup = row.translationGroup?.trim() || undefined;
+      if (
+        normalizedTranslationGroup &&
+        rowTranslationGroup?.toUpperCase() !== normalizedTranslationGroup
+      ) {
         continue;
       }
 
@@ -336,6 +361,8 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
         slug: rowSlug || null,
         title: row.title || row.id,
         status: rowStatus,
+        ...(row.locale ? { locale: row.locale } : {}),
+        ...(rowTranslationGroup ? { translationGroup: rowTranslationGroup } : {}),
         createdAt: dates.createdAt,
         publishedAt: dates.publishedAt,
         updatedAt: dates.updatedAt,

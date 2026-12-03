@@ -58,6 +58,7 @@ import { throwRemoteArticleDeleted } from './transport.js';
 import type {
   PushOptions,
   PushResult,
+  PushTimingsMs,
   ResolvedTaxonomyItem,
   TaxonomyResolutionStrategy,
 } from './types.js';
@@ -78,6 +79,8 @@ export async function pushArticle(
   targetFilePath: string,
   options: PushOptions,
 ): Promise<PushResult> {
+  const pushStartMs = Date.now();
+  const timings: Omit<PushTimingsMs, 'totalMs'> = {};
   const fetchFn = createAuthedFetch(options);
   const fullPath = path.isAbsolute(targetFilePath)
     ? targetFilePath
@@ -141,12 +144,14 @@ export async function pushArticle(
   evaluatePostPreflightGuards(syncState, options, collection, id, targetFilePath);
 
   // 4.5. Promote any offline draft taxonomy terms referenced by this article before remote article writes
+  const tPromote = Date.now();
   await promoteDraftTaxonomiesForArticle({
     parsed,
     taxonomyMaps,
     options,
     fetchFn,
   });
+  timings.taxonomyPromoteMs = Date.now() - tPromote;
 
   // Track 1 (Transport Token): baseSnapshot holds the raw token from server. Prioritize it to prevent 409 conflicts.
   const currentRev = baseSnapshot?.rev || syncState?.remoteRev || '';
@@ -183,6 +188,7 @@ export async function pushArticle(
     if (Object.keys(cachedMaps.slugToId).length > 0) {
       bylineSlugToId = cachedMaps.slugToId;
     } else {
+      const tByline = Date.now();
       const freshMaps = await syncRemoteBylines({
         origin: options.origin,
         token: options.token,
@@ -190,6 +196,7 @@ export async function pushArticle(
         cache: options.cache,
         fetchFn: options.fetchFn,
       }).catch(() => ({ slugToId: {}, idToSlug: {} }));
+      timings.bylineSyncMs = Date.now() - tByline;
       bylineSlugToId = freshMaps.slugToId;
     }
   }
@@ -203,12 +210,14 @@ export async function pushArticle(
 
   if (isNewArticle) {
     // Upload/resolve standalone draft images and rewrite body
+    const tMediaCreate = Date.now();
     const { body: rewrittenBody, uploadedByAbsPath } = await uploadAndRewriteDraftImages(
       parsed.body,
       preflight.draftImages,
       options,
       fetchFn,
     );
+    timings.mediaMs = Date.now() - tMediaCreate;
     parsed.body = rewrittenBody;
 
     const fiResolution = resolveFeaturedImageMediaId(
@@ -250,6 +259,7 @@ export async function pushArticle(
     }
     const postUrl = articleContentEndpoint(options.origin, collection);
 
+    const tPost = Date.now();
     const res = await fetchFn(postUrl, {
       method: 'POST',
       headers: {
@@ -258,6 +268,7 @@ export async function pushArticle(
       },
       body: JSON.stringify(payload),
     });
+    timings.writeRequestMs = Date.now() - tPost;
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
@@ -320,6 +331,7 @@ export async function pushArticle(
       delete parsed.frontmatter.translationOf;
     }
 
+    const tTaxApplyCreate = Date.now();
     const taxFailures = await syncArticleTaxonomies({
       articleId: actualId,
       collection,
@@ -331,8 +343,10 @@ export async function pushArticle(
       fetchFn,
       warnings,
     });
+    timings.taxonomyApplyMs = Date.now() - tTaxApplyCreate;
 
-    return await commitPostPush({
+    const tCommitCreate = Date.now();
+    const createResult = await commitPostPush({
       mode: 'create',
       actualId,
       originalId: id,
@@ -353,20 +367,25 @@ export async function pushArticle(
       createdItemCreatedAt: (createdItem.createdAt as string) || null,
       updatedRawItem: createdJson,
     });
+    timings.commitMs = Date.now() - tCommitCreate;
+    createResult.timingsMs = { ...timings, totalMs: Date.now() - pushStartMs };
+    return createResult;
   }
 
   // Existing article: execute within full 7-minute entry lock lease
-  return await withEntryLock(
+  const updateResult = await withEntryLock(
     collection,
     id,
     { ...options, allowActiveCoediting: Boolean(options.force) },
     async () => {
+      const tMediaUpdate = Date.now();
       const { body: rewrittenBody, uploadedByAbsPath } = await uploadAndRewriteDraftImages(
         parsed.body,
         preflight.draftImages,
         options,
         fetchFn,
       );
+      timings.mediaMs = Date.now() - tMediaUpdate;
       parsed.body = rewrittenBody;
 
       const fiResolution = resolveFeaturedImageMediaId(
@@ -410,6 +429,7 @@ export async function pushArticle(
       const putUrl = articleContentEndpoint(options.origin, collection, id);
 
       // Pre-PUT Taxonomy Audit
+      const tAudit = Date.now();
       const { remoteTaxAudit, taxonomyDivergenceDetected } = await auditRemoteTaxonomies({
         collection,
         id,
@@ -420,9 +440,11 @@ export async function pushArticle(
         fetchFn,
         warnings,
       });
+      timings.auditMs = Date.now() - tAudit;
 
       let res: Response | null = null;
       if (!taxonomyDivergenceDetected) {
+        const tPut = Date.now();
         res = await fetchFn(putUrl, {
           method: 'PUT',
           headers: {
@@ -431,6 +453,7 @@ export async function pushArticle(
           },
           body: JSON.stringify(payload),
         });
+        timings.writeRequestMs = Date.now() - tPut;
 
         if (res.status === 404 || res.status === 410) {
           throwRemoteArticleDeleted(id, targetFilePath, putUrl);
@@ -574,6 +597,7 @@ export async function pushArticle(
         (!syncState?.remoteTaxonomyHash || syncState.remoteTaxonomyHash === localTaxHashForSkip),
       );
 
+      const tTaxApplyUpdate = Date.now();
       const taxFailures = canSkipTaxonomyPost
         ? []
         : await syncArticleTaxonomies({
@@ -588,8 +612,12 @@ export async function pushArticle(
             warnings,
             remoteTaxAudit,
           });
+      if (!canSkipTaxonomyPost) {
+        timings.taxonomyApplyMs = Date.now() - tTaxApplyUpdate;
+      }
 
-      return await commitPostPush({
+      const tCommitUpdate = Date.now();
+      const committed = await commitPostPush({
         mode: 'update',
         actualId: id,
         originalId: id,
@@ -611,6 +639,10 @@ export async function pushArticle(
         baseSnapshot,
         updatedRawItem: updatedJson,
       });
+      timings.commitMs = Date.now() - tCommitUpdate;
+      return committed;
     },
   );
+  updateResult.timingsMs = { ...timings, totalMs: Date.now() - pushStartMs };
+  return updateResult;
 }

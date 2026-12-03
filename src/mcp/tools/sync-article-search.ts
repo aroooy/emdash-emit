@@ -49,6 +49,10 @@ export function registerSyncArticleSearchTool(
         .optional()
         .describe('Filter by status: "draft" or "published" (default mode only)'),
       slug: z.string().optional().describe('Filter by article slug substring'),
+      translationGroup: z
+        .string()
+        .optional()
+        .describe('Filter by translationGroup ULID (default mode only)'),
       since: z
         .string()
         .optional()
@@ -89,6 +93,7 @@ export function registerSyncArticleSearchTool(
           category: args.category,
           status: args.status,
           slug: args.slug,
+          translationGroup: args.translationGroup,
           since: args.since,
           until: args.until,
           dateField: args.dateField,

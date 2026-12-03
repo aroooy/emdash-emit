@@ -102,18 +102,23 @@ export interface StatusFilterOptions {
   slugFilter?: string;
   status?: 'draft' | 'published';
   syncStatus?: 'synced' | 'modified' | 'untracked' | 'invalid';
+  translationGroup?: string;
 }
 
 /**
- * Filters a list of article status items based on search term, slug, publication status, or sync status.
+ * Filters a list of article status items based on search term, slug, publication status, sync status, or translation group.
  */
 export function filterStatusItems(
   items: ArticleStatusItem[],
   filters: StatusFilterOptions,
 ): ArticleStatusItem[] {
+  const normalizedGroup = filters.translationGroup?.trim().toUpperCase();
   return items.filter((item) => {
     if (filters.status && item.status !== filters.status) return false;
     if (filters.syncStatus && item.syncStatus !== filters.syncStatus) return false;
+    if (normalizedGroup && item.translationGroup?.trim().toUpperCase() !== normalizedGroup) {
+      return false;
+    }
     if (filters.slugFilter) {
       const q = filters.slugFilter.toLowerCase();
       if (!item.slug.toLowerCase().includes(q)) return false;
@@ -460,4 +465,66 @@ export function buildTranslationCoverage(
     missingPairs: missingPairs.slice(0, MAX_COVERAGE_MISSING_PAIRS),
     ...(missingPairsTruncated ? { missingPairsTruncated: true } : {}),
   };
+}
+
+export interface SameUlidSiblingWarning {
+  id: string;
+  filePath: string;
+  siblingPath: string;
+  message: string;
+}
+
+/**
+ * Detects `invalid` or `untracked` `.md` files whose ULID matches another article in the same
+ * collection (e.g. an editor typo file created alongside a canonical article).
+ */
+export function findSameUlidSiblingWarnings(
+  items: ArticleStatusItem[],
+  targetIds?: string[],
+): SameUlidSiblingWarning[] {
+  const targetSet = targetIds ? new Set(targetIds.map((id) => id.trim())) : null;
+  const byId = new Map<string, ArticleStatusItem[]>();
+  for (const item of items) {
+    if (!item.id || item.id === 'unknown') continue;
+    const list = byId.get(item.id) || [];
+    list.push(item);
+    byId.set(item.id, list);
+  }
+
+  const warnings: SameUlidSiblingWarning[] = [];
+  const seenFiles = new Set<string>();
+
+  for (const item of items) {
+    if (item.syncStatus !== 'invalid' && item.syncStatus !== 'untracked') continue;
+    if (!item.id || item.id === 'unknown') continue;
+    if (targetSet && !targetSet.has(item.id)) continue;
+
+    const candidates = (byId.get(item.id) || []).filter(
+      (other) => other.filePath !== item.filePath,
+    );
+    if (candidates.length === 0) continue;
+
+    // Prefer synced/modified canonical siblings in the same directory
+    const itemDir = path.dirname(item.filePath);
+    const sibling =
+      candidates.find(
+        (c) =>
+          (c.syncStatus === 'synced' || c.syncStatus === 'modified') &&
+          path.dirname(c.filePath) === itemDir,
+      ) ??
+      candidates.find((c) => c.syncStatus === 'synced' || c.syncStatus === 'modified') ??
+      candidates[0]!;
+
+    if (seenFiles.has(item.filePath)) continue;
+    seenFiles.add(item.filePath);
+
+    warnings.push({
+      id: item.id,
+      filePath: item.filePath,
+      siblingPath: sibling.filePath,
+      message: `[SAME_ULID_SIBLING] ${item.syncStatus} file "${item.filePath}" shares ULID ${item.id} with "${sibling.filePath}" (possible editor path typo; review or remove).`,
+    });
+  }
+
+  return warnings;
 }

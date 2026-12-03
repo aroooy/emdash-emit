@@ -38,6 +38,8 @@ export interface ArticleSearchHit {
   slug: string | null;
   title: string;
   status?: string;
+  locale?: string;
+  translationGroup?: string;
   snippet?: string;
   createdAt?: string;
   publishedAt?: string | null;
@@ -76,6 +78,7 @@ export interface ArticleSearchOptions {
   category?: string;
   status?: 'draft' | 'published';
   slug?: string;
+  translationGroup?: string;
   since?: string;
   until?: string;
   dateField?: 'publishedAt' | 'updatedAt' | 'createdAt';

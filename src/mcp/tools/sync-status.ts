@@ -27,6 +27,7 @@ import {
   getWorkspaceStatus,
   filterStatusItems,
   buildTranslationCoverage,
+  findSameUlidSiblingWarnings,
   type WorkspaceStatusResult,
 } from '../../sync/status.js';
 import { formatToolError, formatToolSuccess, withResolvedContext } from '../tool-errors.js';
@@ -58,6 +59,10 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
         .enum(['synced', 'modified', 'untracked', 'invalid'])
         .optional()
         .describe('Filter by synchronization state'),
+      translationGroup: z
+        .string()
+        .optional()
+        .describe('Filter articles by translationGroup ULID (returns all locales in the group)'),
       i18n: z
         .boolean()
         .optional()
@@ -81,7 +86,7 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
         }
 
         const isFiltered = Boolean(
-          args.search || args.slugFilter || args.status || args.syncStatus,
+          args.search || args.slugFilter || args.status || args.syncStatus || args.translationGroup,
         );
         const filteredList = isFiltered
           ? filterStatusItems(status.items, {
@@ -89,6 +94,7 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
               slugFilter: args.slugFilter,
               status: args.status,
               syncStatus: args.syncStatus,
+              translationGroup: args.translationGroup,
             })
           : null;
 
@@ -128,6 +134,9 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
           warnings.push(
             `⚠️ ${status.summary.conflicts} unreviewed quarantine copy(ies) in ${collection}/conflicts/`,
           );
+        }
+        for (const sw of findSameUlidSiblingWarnings(status.items)) {
+          warnings.push(`⚠️ ${sw.message}`);
         }
 
         const snapMeta = ctx.cache.getSnapshotMeta(collection);

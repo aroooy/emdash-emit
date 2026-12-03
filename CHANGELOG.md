@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.10] - 2026-12-03
+
+### Added
+
+- **`translationGroup` first-class filter (`emit status`, `sync_status`, `emit article-search`, `sync_article_search`) & Schema v10**:
+  - Added `--translation-group <ulid>` / `translationGroup` filtering to `status` and `article-search`, surfacing `locale` and `translationGroup` on `ArticleSearchHit`.
+  - Migrated `cache.db` from Schema v9 to v10 (`snapshot_articles.translation_group` + `idx_snapshot_articles_translation_group`). `live: true` rejects `translationGroup` with `LIVE_SEARCH_UNSUPPORTED_FILTER`.
+- **`SAME_ULID_SIBLING` diagnostic warning (`emit status`, `sync_status`, `emit push`, `sync_push`)**:
+  - Added `findSameUlidSiblingWarnings()` (`src/sync/status.ts`) to actively warn when an `invalid` or `untracked` `.md` file shares a ULID with another article in the same collection (e.g. an editor path typo).
+- **Push phase `timingsMs` & MCP timeout recovery guidance (`sync_push`)**:
+  - Added `timingsMs` (`taxonomyPromoteMs`, `bylineSyncMs`, `mediaMs`, `auditMs`, `writeRequestMs`, `taxonomyApplyMs`, `commitMs`, `totalMs`) to `PushResult` and surfaced it in `sync_push` (including `slowItems` in batch summaries when `totalMs >= 5000`), plus timeout recovery guidance (`sync_status({ search: "<ULID or slug>" })`) in the `sync_push` tool description.
+
+---
+
 ## [0.2.9] - 2026-12-03
 
 ### Added

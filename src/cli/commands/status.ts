@@ -25,6 +25,7 @@ import {
   getWorkspaceStatus,
   filterStatusItems,
   buildTranslationCoverage,
+  findSameUlidSiblingWarnings,
 } from '../../sync/status.js';
 import { inspectArticleDiff } from '../../sync/diff.js';
 import { formatSnapshotAge, formatSnapshotTimestamp } from '../../presentation/article_report.js';
@@ -113,6 +114,7 @@ export function registerStatusInitCommands(
     .option('--slug <slug>', 'Filter articles by slug')
     .option('--status <status>', 'Filter by publication status (draft or published)')
     .option('--sync-status <status>', 'Filter by sync state (synced, modified, untracked, invalid)')
+    .option('--translation-group <ulid>', 'Filter articles by translationGroup ULID')
     .option('--i18n', 'Show translation group coverage summary across locales')
     .option(
       '--coverage-detail',
@@ -126,7 +128,11 @@ export function registerStatusInitCommands(
         const status = getWorkspaceStatus(ctx.root, ctx.cache, collection);
 
         const isFiltered = Boolean(
-          options.search || options.slug || options.status || options.syncStatus,
+          options.search ||
+          options.slug ||
+          options.status ||
+          options.syncStatus ||
+          options.translationGroup,
         );
         const displayItems = isFiltered
           ? filterStatusItems(status.items, {
@@ -134,6 +140,7 @@ export function registerStatusInitCommands(
               slugFilter: options.slug,
               status: options.status,
               syncStatus: options.syncStatus,
+              translationGroup: options.translationGroup,
             })
           : status.items;
 
@@ -242,6 +249,13 @@ export function registerStatusInitCommands(
             '   Review each copy, merge any valuable content into the canonical article, then delete it. ' +
               'They are never pushed or pruned; pushing one directly is refused (QUARANTINED_COPY_NOT_PUSHABLE).\n',
           );
+        }
+        const siblingWarnings = findSameUlidSiblingWarnings(status.items);
+        if (siblingWarnings.length > 0) {
+          for (const sw of siblingWarnings) {
+            console.warn(`⚠️ ${sw.message}`);
+          }
+          console.log('');
         }
 
         const windowLimit = resolvePostsSyncLimit(ctx.config);

@@ -27,7 +27,7 @@ import type { CacheDatabase } from '../../db/cache.js';
 import { pushArticle } from '../../sync/push/index.js';
 import { pushAll } from '../../sync/orchestrator.js';
 import { promoteAllDraftTerms } from '../../sync/taxonomies.js';
-import { getWorkspaceStatus } from '../../sync/status.js';
+import { findSameUlidSiblingWarnings, getWorkspaceStatus } from '../../sync/status.js';
 import {
   classifyPushOutcome,
   findTranslationGroupSlugMismatch,
@@ -104,6 +104,13 @@ function buildPushBatchSummary(
       });
     }
   }
+  for (const sw of findSameUlidSiblingWarnings(items)) {
+    notices.push(sw.message);
+  }
+
+  const slowItems = batch.results
+    .filter((r) => r.timingsMs && r.timingsMs.totalMs >= 5000)
+    .map((r) => ({ id: r.id, filePath: r.filePath, timingsMs: r.timingsMs }));
 
   return {
     summary: {
@@ -115,6 +122,7 @@ function buildPushBatchSummary(
       skipped: batch.skipped,
       invalid: batch.invalid,
     },
+    ...(slowItems.length > 0 ? { slowItems } : {}),
     ...(renamed.length > 0 ? { renamed } : {}),
     ...(notices.length > 0
       ? { notices: notices.slice(0, MAX_BATCH_NOTICES), noticesTotal: notices.length }
@@ -135,7 +143,7 @@ function buildPushBatchSummary(
 export function registerSyncPushTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
     'sync_push',
-    'Push local Markdown article modifications or new articles to remote EmDash CMS. Set pushPending=true (no filePath) to push ALL locally modified/untracked articles in one batch, like "emit push --all" — the response is then summary-first. Automatically uploads standalone draft images in media/drafts/<file>, rewrites body URLs to /_emdash/api/media/file/<storageKey>, and promotes (moves) files to media/ (the original file in media/drafts/ is removed upon promotion). Performs 3-way merge to protect remote edits. Requires allowPublish=true when transitioning status from draft to published. If conflict markers are inserted, resolve them locally before re-pushing. Paths under posts/conflicts/ are preserved rescue copies and are refused with QUARANTINED_COPY_NOT_PUSHABLE: merge their content into the canonical article first. Note: On <!--ec:block ... --> opaque fences, safe image layout/caption attributes (alignment, displayWidth, displayHeight, caption, title, alt), block removal, and reordering are permitted, while modifying structural keys (_key, asset, etc.) or unknown blocks is rejected by Guard G9 unless allowModifiedOpaqueBlocks=true.',
+    'Push local Markdown article modifications or new articles to remote EmDash CMS. Set pushPending=true (no filePath) to push ALL locally modified/untracked articles in one batch, like "emit push --all" — the response is then summary-first. Automatically uploads standalone draft images in media/drafts/<file>, rewrites body URLs to /_emdash/api/media/file/<storageKey>, and promotes (moves) files to media/ (the original file in media/drafts/ is removed upon promotion). Performs 3-way merge to protect remote edits. Requires allowPublish=true when transitioning status from draft to published. If conflict markers are inserted, resolve them locally before re-pushing. Paths under posts/conflicts/ are preserved rescue copies and are refused with QUARANTINED_COPY_NOT_PUSHABLE: merge their content into the canonical article first. Note: On <!--ec:block ... --> opaque fences, safe image layout/caption attributes (alignment, displayWidth, displayHeight, caption, title, alt), block removal, and reordering are permitted, while modifying structural keys (_key, asset, etc.) or unknown blocks is rejected by Guard G9 unless allowModifiedOpaqueBlocks=true. Timeout recovery: an MCP client timeout (e.g. 60s) only severs the response channel — remote writes may still have completed; before retrying, call sync_status({ search: "<ULID or slug>" }) to check whether syncStatus moved to "synced" and rev advanced.',
     {
       filePath: z
         .string()
@@ -458,17 +466,31 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
           ...(mismatch ? [formatTranslationSlugMismatchNotice(mismatch)] : []),
         ].map((n) => `ℹ️ ${n}`);
 
+        const siblingWarnings = findSameUlidSiblingWarnings(statusItems, [res.id]).map(
+          (sw) => sw.message,
+        );
         const allWarnings = [
           ...(ctx.originWarning ? [ctx.originWarning] : []),
           ...(res.warnings || []),
+          ...siblingWarnings,
         ];
         const warningLines =
           allWarnings.length > 0 ? ['', '⚠️ Warnings:', ...allWarnings.map((w) => `  - ${w}`)] : [];
+
+        const timingParts = res.timingsMs
+          ? Object.entries(res.timingsMs)
+              .filter(([k, v]) => k !== 'totalMs' && typeof v === 'number' && v > 0)
+              .map(([k, v]) => `${k}=${v}ms`)
+          : [];
+        const timingLine = res.timingsMs
+          ? `⏱️ Timings: total=${res.timingsMs.totalMs}ms${timingParts.length > 0 ? ` (${timingParts.join(', ')})` : ''}`
+          : null;
 
         return formatToolTextWithMeta(
           [
             `✅ Successfully pushed '${res.id}' to remote (${res.filePath}, rev: ${res.rev}).`,
             outcomeLine,
+            ...(timingLine ? [timingLine] : []),
             ...(res.adminUrl ? [`🛠️ Admin: ${res.adminUrl}`] : []),
             ...transitionLines,
             ...taxonomyLines,

@@ -331,7 +331,7 @@ describe('Migration Hash Invariants & Workspace Upgrade Safety', () => {
 
     const upgraded = new CacheDatabase(v7DbPath);
     try {
-      expect(upgraded.getSchemaVersion()).toBe(9);
+      expect(upgraded.getSchemaVersion()).toBe(10);
       expect(upgraded.getSyncState('01M8MIG1')?.localHash).toBe('hash_v7');
       expect(upgraded.getBaseSnapshot('01M8MIG1')?.hash).toBe('hash_v7');
       const media = upgraded.getSnapshotMediaByStorageKey('01M8KEY0000000000000000001.png');

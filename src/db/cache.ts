@@ -140,6 +140,7 @@ export interface SnapshotArticleRecord {
   seoJson?: string;
   locale?: string | null;
   bylinesJson?: string;
+  translationGroup?: string | null;
   capturedAt: number;
 }
 
@@ -870,9 +871,9 @@ export class CacheDatabase {
           excerpt, body_markdown, body_source,
           categories_json, tags_json, taxonomy_verified,
           featured_image, seo_json, locale, bylines_json,
-          captured_at
+          translation_group, captured_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       const keepIds = new Set<string>();
@@ -898,6 +899,7 @@ export class CacheDatabase {
           rec.seoJson ?? '{}',
           rec.locale ?? null,
           rec.bylinesJson ?? '[]',
+          rec.translationGroup ?? null,
           rec.capturedAt,
         );
       }
@@ -1157,6 +1159,10 @@ export class CacheDatabase {
       seoJson: String(row.seo_json ?? '{}'),
       locale: row.locale !== null && row.locale !== undefined ? String(row.locale) : null,
       bylinesJson: String(row.bylines_json ?? '[]'),
+      translationGroup:
+        row.translation_group !== null && row.translation_group !== undefined
+          ? String(row.translation_group)
+          : null,
       capturedAt: Number(row.captured_at),
     };
   }

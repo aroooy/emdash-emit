@@ -223,6 +223,19 @@ export async function captureWorkspaceSnapshot(
       let seoJson = JSON.stringify(extractSeoFromRaw(rawObj) ?? {});
       let locale = extractLocaleFromRaw(rawObj);
       let bylinesJson = JSON.stringify(extractBylinesFromRaw(rawObj, bylineIdToSlug));
+      const extractTg = (obj: Record<string, unknown>): string | null => {
+        const d =
+          obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>) : null;
+        const raw =
+          obj.translationGroup ??
+          obj.translation_group ??
+          obj.translationGroupId ??
+          d?.translationGroup ??
+          d?.translation_group ??
+          d?.translationGroupId;
+        return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+      };
+      let translationGroup: string | null = extractTg(rawObj);
 
       if (!needsSingleGetForBody) {
         bodyMarkdown = extractBodyMarkdownFromRaw(rawObj);
@@ -235,6 +248,7 @@ export async function captureWorkspaceSnapshot(
           seoJson = JSON.stringify(baseFm.seo ?? {});
           locale = baseFm.locale || locale;
           bylinesJson = JSON.stringify(baseFm.bylines ?? []);
+          translationGroup = baseFm.translationGroup ?? translationGroup;
         }
       } else if (
         prevSnapshot &&
@@ -249,6 +263,7 @@ export async function captureWorkspaceSnapshot(
         seoJson = prevSnapshot.seoJson ?? '{}';
         locale = prevSnapshot.locale;
         bylinesJson = prevSnapshot.bylinesJson ?? '[]';
+        translationGroup = prevSnapshot.translationGroup ?? translationGroup;
       } else {
         try {
           articleSingleGetCount++;
@@ -270,6 +285,7 @@ export async function captureWorkspaceSnapshot(
             seoJson = JSON.stringify(extractSeoFromRaw(detailJson) ?? {});
             locale = extractLocaleFromRaw(detailJson);
             bylinesJson = JSON.stringify(extractBylinesFromRaw(detailJson, bylineIdToSlug));
+            translationGroup = extractTg(detailJson) ?? translationGroup;
           } else {
             bodyMarkdown = extractBodyMarkdownFromRaw(rawObj);
             bodySource = 'list-stale';
@@ -364,6 +380,7 @@ export async function captureWorkspaceSnapshot(
         seoJson,
         locale,
         bylinesJson,
+        translationGroup,
         capturedAt,
       };
     }

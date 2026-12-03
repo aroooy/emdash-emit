@@ -128,6 +128,8 @@ In EmDash, a live published article can hold uncommitted draft changes (`status:
 9. **`commit.ts`**: Post-push finalization (`pendingFlagsFor` / `PendingFlagsResult`), disk serialization (applying `localMediaRefs` localization on disk while keeping canonical URLs in `base_snapshots`), file relocation on title/status change, and atomic SQLite cache updates.
    - **Flag Symmetry & NULL Rule (`PendingFlagsResult`)**: `conflictCopyPath`, `conflictCopyHash`, and `conflictAt` in `sync_state` are cleared to `NULL` if and only if both `bodyConflictPending === 0` and `taxonomyConflictPending === 0`.
 10. **`index.ts`**: Top-level `pushArticle()` pipeline orchestrator, wrapped in the distributed mutex lock lifecycle.
+    - **Phase Observability (`timingsMs`)**: Records wall-clock durations for executed `await` stages (`taxonomyPromoteMs`, `bylineSyncMs`, `mediaMs`, `auditMs`, `writeRequestMs`, `taxonomyApplyMs`, `commitMs`, `totalMs`) on `PushResult`. MCP `sync_push` surfaces `⏱️ Timings:` on single-article responses and `slowItems` (`totalMs >= 5000`) on batch summaries.
+    - **MCP Client-Timeout Asymmetry**: An MCP client timeout (e.g. 60s) only severs the client response channel; the Emit process and remote write may still run to completion. Before retrying after a timeout, call `sync_status({ search: "<ULID or slug>" })` to verify whether `syncStatus` transitioned to `synced` and `rev` advanced.
 
 ---
 

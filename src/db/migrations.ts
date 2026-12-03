@@ -25,7 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getPackageVersion } from '../utils/version.js';
 
-export const CURRENT_CACHE_SCHEMA_VERSION = 9;
+export const CURRENT_CACHE_SCHEMA_VERSION = 10;
 
 function pruneBackups(dbPath: string): void {
   if (dbPath === ':memory:') return;
@@ -203,6 +203,7 @@ export function runCacheMigrations(db: DatabaseSync, dbPath = ':memory:'): void 
       seo_json TEXT NOT NULL DEFAULT '{}',
       locale TEXT,
       bylines_json TEXT NOT NULL DEFAULT '[]',
+      translation_group TEXT,
       captured_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_snapshot_articles_collection ON snapshot_articles (collection);
@@ -458,6 +459,11 @@ export function runCacheMigrations(db: DatabaseSync, dbPath = ':memory:'): void 
       db.exec('ALTER TABLE base_snapshots ADD COLUMN extra_data_json TEXT;');
     }
 
+    // Migration 10 (v10): extend snapshot_articles with translation_group for 0-HTTP group search
+    if (!snapshotArtColNames.has('translation_group')) {
+      db.exec('ALTER TABLE snapshot_articles ADD COLUMN translation_group TEXT;');
+    }
+
     db.exec(`PRAGMA user_version = ${CURRENT_CACHE_SCHEMA_VERSION};`);
   }
 
@@ -465,5 +471,6 @@ export function runCacheMigrations(db: DatabaseSync, dbPath = ':memory:'): void 
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_sync_state_conflict ON sync_state (conflict_pending);
     CREATE INDEX IF NOT EXISTS idx_media_state_content_hash ON media_state (local_content_hash);
+    CREATE INDEX IF NOT EXISTS idx_snapshot_articles_translation_group ON snapshot_articles (collection, translation_group);
   `);
 }

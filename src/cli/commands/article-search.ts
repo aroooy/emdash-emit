@@ -44,6 +44,7 @@ export function registerArticleSearchCommand(
     .option('-c, --category <slug>', 'Filter by category slug')
     .option('--status <status>', 'Filter by article status: "draft" or "published"')
     .option('--slug <slug>', 'Filter by article slug')
+    .option('--translation-group <ulid>', 'Filter by translationGroup ULID')
     .option(
       '--since <date>',
       'Only articles on or after this date: "today", "yesterday", or YYYY-MM-DD (local time)',
@@ -76,6 +77,7 @@ export function registerArticleSearchCommand(
           category: options.category,
           status: options.status,
           slug: options.slug,
+          translationGroup: options.translationGroup,
           since: options.since,
           until: options.until,
           dateField: options.dateField,

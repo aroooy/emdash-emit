@@ -76,6 +76,17 @@ export interface ResolvedTaxonomyItem {
   id?: string;
 }
 
+export interface PushTimingsMs {
+  taxonomyPromoteMs?: number;
+  bylineSyncMs?: number;
+  mediaMs?: number;
+  auditMs?: number;
+  writeRequestMs?: number;
+  taxonomyApplyMs?: number;
+  commitMs?: number;
+  totalMs: number;
+}
+
 export interface PushResult {
   success: boolean;
   id: string;
@@ -94,6 +105,7 @@ export interface PushResult {
    * divergence infos (R9). Distinct from `warnings` — they never ask for action.
    */
   notices?: string[];
+  timingsMs?: PushTimingsMs;
   errors?: PreflightError[];
   resolvedTaxonomies?: {
     categories?: ResolvedTaxonomyItem[];
