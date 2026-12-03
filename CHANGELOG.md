@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **3-Universe Data Visibility Map & Guide Enhancements (`src/presentation/guide.ts`, `sync_guide`)**:
   - Added `topic: 'search'` (`SEARCH_VISIBILITY_SECTION`) to `getEmitGuide()` and `sync_guide` documenting the 3-Universe Data Visibility Map (Local Window vs. `.emit/cache.db` Snapshot vs. Remote Live), `emit article-search` / `sync_article_search` Golden Path workflows, `since v0.2.x` capability markers, and a dynamic `Emit v<version>` footer via `getPackageVersion()`.
+  - Added `emit guide --topic <topic>` (`-t`) CLI option mirroring `sync_guide`'s `topic` parameter (post-release follow-up).
 - **Snapshot Search Filters & Read-Only Body Access (`emit article-search` / `sync_article_search`)**:
   - Added `--id` (`id`), `--locale` (`locale`), `--missing-locale` (`missingLocale`, 2-pass unified local + snapshot translation-group lookup with `presentLocales`), `--ungrouped` (`ungrouped`), and `--show-body` / `--max-body-chars` (`showBody` / `maxBodyChars`, capped at default 3 / max 5 hits without `id`, and excluding unverified `list-stale` snapshot bodies).
   - Rejected all new filters when `live: true` via `LIVE_SEARCH_UNSUPPORTED_FILTER`.

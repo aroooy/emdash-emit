@@ -328,8 +328,10 @@ emit snapshot [-c, --collection <collection>] [--status] [--clear] [--prune-cach
 Prints the Golden Path workflow cheat sheet, two-ID-space reminder, and AI collaboration safety rules to stdout (zero network or workspace context required).
 
 ```bash
-emit guide
+emit guide [--topic <topic>]
 ```
+
+- `-t, --topic <topic>`: Section to display — `all` (default), `authoring`, `search` (3-Universe Data Visibility Map & offline `article-search` Golden Path, since v0.2.14), `media`, `guards`, or `troubleshooting`. Output ends with a dynamic `Emit v<version>` footer.
 
 ---
 

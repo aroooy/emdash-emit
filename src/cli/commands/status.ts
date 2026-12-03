@@ -35,7 +35,7 @@ import { reportActionFailure } from '../report-failure.js';
 import type { ResolveProfileResult, WorkspaceLinkDrift } from '../../utils/profile.js';
 import { resolvePostsSyncLimit } from '../../utils/sync-limit-precedence.js';
 import { isSnapshotStale } from '../../utils/snapshot-freshness.js';
-import { getEmitGuide } from '../../presentation/guide.js';
+import { getEmitGuide, type EmitGuideTopic } from '../../presentation/guide.js';
 
 export interface InitPlanResult {
   effectiveOrigin?: string;
@@ -399,8 +399,12 @@ export function registerStatusInitCommands(
   program
     .command('guide')
     .description('Display the Golden Path workflow and tips for humans & AI')
-    .action(() => {
-      console.log(getEmitGuide('all'));
+    .option(
+      '-t, --topic <topic>',
+      'Section to display: all (default), authoring, search, media, guards, troubleshooting',
+    )
+    .action((options) => {
+      console.log(getEmitGuide((options.topic ?? 'all') as EmitGuideTopic));
     });
 
   // emit init
