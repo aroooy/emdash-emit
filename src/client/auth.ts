@@ -25,6 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { resolveTargetProfile } from '../utils/profile.js';
+import { assertNetworkAllowedAndCount } from '../utils/network-policy.js';
 import { authTokenEndpoint } from './endpoints.js';
 
 export interface EmDashAuthData {
@@ -173,6 +174,7 @@ export async function refreshAccessToken(
   }
 
   const tokenUrl = authTokenEndpoint(auth.origin);
+  assertNetworkAllowedAndCount(tokenUrl);
   const res = await fetchFn(tokenUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

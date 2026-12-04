@@ -250,7 +250,9 @@ describe('v0.2.15: MCP context economy (compact hits, 0-HTTP facets, offload, bo
       writeQueryOffloadFile(tempDir, `test-${i}`, 'json', `{"i":${i}}`);
     }
     const queriesDir = path.join(tempDir, '.emit', 'queries');
-    const files = fs.readdirSync(queriesDir, { withFileTypes: true }).filter((d) => d.isFile());
+    const files = fs
+      .readdirSync(queriesDir, { withFileTypes: true })
+      .filter((d) => d.isFile() && d.name !== '.gitignore');
     expect(files.length).toBeLessThanOrEqual(MAX_QUERY_OFFLOAD_FILES);
 
     clearWorkspaceSnapshot(cache, 'posts', tempDir);

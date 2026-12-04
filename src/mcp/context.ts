@@ -30,6 +30,8 @@ export interface McpMeta {
   workspace: string;
   origin: string;
   resolvedBy: string;
+  httpRequests?: number;
+  offline?: boolean;
 }
 
 export interface ServerContext {

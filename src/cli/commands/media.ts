@@ -42,6 +42,7 @@ import {
 } from '../../presentation/media_report.js';
 import type { CliContextResolver } from '../context.js';
 import { reportActionFailure } from '../report-failure.js';
+import { assertSafeCliOutPath } from '../out-path.js';
 
 export function registerMediaSearchCommand(
   program: Command,
@@ -126,7 +127,7 @@ export function registerMediaSearchCommand(
           );
         }
         if (options.out) {
-          const outPath = path.resolve(ctx.root, options.out);
+          const outPath = assertSafeCliOutPath(ctx.root, options.out, ctx.config.defaultCollection);
           fs.mkdirSync(path.dirname(outPath), { recursive: true });
           fs.writeFileSync(outPath, JSON.stringify(result, null, 2), 'utf8');
           console.log(`\n💾 Full results written to ${options.out}`);

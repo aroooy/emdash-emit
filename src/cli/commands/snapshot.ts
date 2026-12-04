@@ -82,8 +82,9 @@ export function registerSnapshotCommand(
             cleared.cacheFilesDeleted > 0 || cleared.cacheFilesPreserved > 0
               ? ` | Media cache GC: ${cleared.cacheFilesDeleted} deleted, ${cleared.cacheFilesPreserved} preserved [MEDIA_CACHE_PRESERVED]`
               : '';
+          const queriesMsg = cleared.queriesCleared ? ' | .emit/queries/ cleared' : '';
           console.log(
-            `🗑️  Cleared snapshot for "${cleared.collection}" (${cleared.articlesCleared} article(s), ${cleared.mediaCleared} media record(s)${cacheMsg}).`,
+            `🗑️  Cleared snapshot for "${cleared.collection}" (${cleared.articlesCleared} article(s), ${cleared.mediaCleared} media record(s)${cacheMsg}${queriesMsg}).`,
           );
           return;
         }

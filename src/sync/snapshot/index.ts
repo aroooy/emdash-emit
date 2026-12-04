@@ -682,11 +682,13 @@ export function clearWorkspaceSnapshot(
   }
 
   // Clean .emit/queries/ offload artifacts when clearing snapshot (inlined to respect Axis 4)
+  let queriesCleared = false;
   if (workspaceRoot) {
     const queriesDir = path.join(workspaceRoot, '.emit', 'queries');
     if (fs.existsSync(queriesDir)) {
       try {
         fs.rmSync(queriesDir, { recursive: true, force: true });
+        queriesCleared = true;
       } catch {
         // ignore cleanup error
       }
@@ -698,6 +700,7 @@ export function clearWorkspaceSnapshot(
     ...res,
     cacheFilesDeleted,
     cacheFilesPreserved,
+    ...(queriesCleared ? { queriesCleared: true } : {}),
   };
 }
 

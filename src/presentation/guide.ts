@@ -96,7 +96,11 @@ const SEARCH_VISIBILITY_SECTION = `
   - Find Missing Translations Across Entire Site (since v0.2.14):
       emit article-search --missing-locale en       (MCP: sync_article_search({ missingLocale: "en" }))
   - Materialize Snapshot Article to Local Disk for Editing:
-      emit pull <id> --from-snapshot`;
+      emit pull <id> --from-snapshot
+  - Fail-Closed Offline Mode & HTTP Accounting (since v0.2.16):
+      Pass --offline, set EMIT_OFFLINE=1, or set "offlineMode": true in .emit/config.json to
+      block all outbound HTTP calls (OFFLINE_MODE_NETWORK_FORBIDDEN) with 0-HTTP alternatives.
+      Every MCP _meta includes httpRequests (0 for offline/snapshot commands).`;
 
 const GUARDS_SECTION = `
 ■ Collaboration Rules & Key Guards (G1-G25)
@@ -126,7 +130,14 @@ const TROUBLESHOOTING_SECTION = `
   - emit prune-media  ... 0-HTTP reset of unreferenced local mirrors to media/_trash/
   - emit mcp          ... Launch stdio MCP server for AI agents (Antigravity, Claude Code)
   - Timeout Recovery: If an MCP client timeout cuts sync_push, remote writes may still complete.
-                      Always call sync_status({ search: "<ULID or slug>" }) before retrying.`;
+                      Always call sync_status({ search: "<ULID or slug>" }) before retrying.
+  - Delete & Cleanup Matrix:
+      • Articles:   emit delete <id> (dry-run by default; --yes to execute, rescues to posts/conflicts/)
+                    emit discard-draft <id> (discards staged remote draft revision)
+      • Media:      emit delete-media <target...> (--dry-run to preview; Guard G20; rescues to media/_trash/)
+                    emit prune-media (0-HTTP reset of unreferenced local mirrors to media/_trash/)
+      • Taxonomies: Draft terms live in categories/drafts/ & tags/drafts/ (remove locally before push;
+                    remote taxonomy deletion is managed in EmDash Admin).`;
 
 const GUIDE_FOOTER = `
 ========================================================================

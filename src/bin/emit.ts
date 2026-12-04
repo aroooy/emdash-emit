@@ -53,7 +53,18 @@ export const program = new Command();
 program
   .name('emit')
   .description('AI-First Local Workspace & Sync Tool for EmDash (Cloudflare Workers + D1)')
-  .version(getPackageVersion());
+  .version(getPackageVersion())
+  .option(
+    '--offline',
+    'Fail-closed offline mode: block all outbound HTTP requests (same as EMIT_OFFLINE=1)',
+  );
+
+program.hook('preAction', (thisCommand) => {
+  const opts = thisCommand.optsWithGlobals() as { offline?: boolean };
+  if (opts.offline) {
+    process.env.EMIT_OFFLINE = '1';
+  }
+});
 
 const resolveContext = createCliContextResolver();
 

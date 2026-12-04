@@ -42,6 +42,8 @@ import {
   formatPruneSkippedNotice,
   formatPrunedTaxonomiesNotice,
 } from '../../presentation/article_report.js';
+import { setNetworkOfflineSuggestion } from '../../utils/network-policy.js';
+import { isSnapshotStale } from '../../utils/snapshot-freshness.js';
 import {
   formatPreservedBlocksHint,
   formatSnapshotFallbackNotice,
@@ -233,6 +235,20 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
         }
 
         if (targetId) {
+          const snapArticle = ctx.cache.getSnapshotArticle(targetId);
+          const snapMeta = ctx.cache.getSnapshotMeta(collection);
+          const isFreshSnapHit = Boolean(
+            snapArticle &&
+            snapArticle.collection === collection &&
+            snapMeta &&
+            !isSnapshotStale(snapMeta.capturedAt),
+          );
+          if (snapArticle) {
+            setNetworkOfflineSuggestion(
+              `Article ${targetId} is available in your local snapshot. Run sync_pull({ id: "${targetId}", fromSnapshot: true }) (0-HTTP) or sync_article_search({ id: "${targetId}", showBody: true }).`,
+            );
+          }
+
           let singlePull: PullSingleArticleResult;
           let taxonomiesMsg = '';
           const mediaSync = args.noMedia ? false : !args.postsOnly;
@@ -254,7 +270,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
               mediaSyncLimit: resolveMediaSyncLimit(ctx.config),
             });
           } catch (error) {
-            return formatToolError(error);
+            return formatToolError(error, ctx.meta);
           }
 
           if (singlePull.taxonomies) {
@@ -303,13 +319,17 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
           const warnLine = ctx.originWarning ? `\n\n${ctx.originWarning}` : '';
           const quarantineNotice = formatQuarantineNotice(res.quarantined);
           const quarantineLine = quarantineNotice ? `\n\n${quarantineNotice}` : '';
+          const freshSnapNudge =
+            isFreshSnapHit && !res.deleted
+              ? `\n\nℹ️ Tip: This article is already in your fresh snapshot. Next time use fromSnapshot: true (0-HTTP, saves D1 reads) or sync_article_search({ id: "${targetId}", showBody: true }).`
+              : '';
           const nextStep = res.localEditsPreserved
             ? '\n\nYour local version is intact. Push it with sync_push to publish your edits, ' +
               'or re-run sync_pull with force: true to accept the remote version instead.'
             : '\n\nYou can now read or edit this local Markdown file directly.';
 
           return formatToolTextWithMeta(
-            `${actionText}${titleText} (${res.slug})\nFile path: ${res.filePath}\nStatus: ${res.status}${preservedLine}${mediaMsg}${taxonomiesMsg}${quarantineLine}${warnLine}${nextStep}`,
+            `${actionText}${titleText} (${res.slug})\nFile path: ${res.filePath}\nStatus: ${res.status}${preservedLine}${mediaMsg}${taxonomiesMsg}${quarantineLine}${warnLine}${freshSnapNudge}${nextStep}`,
             ctx.meta,
           );
         }

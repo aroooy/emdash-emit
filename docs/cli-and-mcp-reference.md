@@ -6,6 +6,8 @@ This document provides the complete reference for all **24 top-level CLI command
 
 ## Part 1: CLI Command Reference
 
+- **Global Option `--offline` / `EMIT_OFFLINE=1` / `.emit/config.json` `offlineMode: true`** (since v0.2.16): Enables fail-closed offline mode (precedence: `--offline` > `EMIT_OFFLINE` > `offlineMode`). Blocks all outbound HTTP calls with `OFFLINE_MODE_NETWORK_FORBIDDEN` and suggests 0-HTTP alternatives (e.g. `--from-snapshot`, `article-search --show-body`).
+
 ### 1. `emit init`
 
 Initializes the current directory as an Emit local workspace (`.emit/config.json`, `.emit/cache.db`, and `.emit/.gitignore`).
@@ -349,7 +351,7 @@ emit mcp [-w, --workspace <path>]
 
 ## Part 2: Model Context Protocol (MCP) Tool Reference
 
-All 24 MCP tools attach structured `_meta` (`profile`, `workspace`, `origin`, `resolvedBy`) to workspace-scoped responses and format errors via `formatToolError()` with error codes and remediation suggestions.
+All 24 MCP tools attach structured `_meta` (`profile`, `workspace`, `origin`, `resolvedBy`, `httpRequests`, and `offline` when active) to workspace-scoped responses and format errors via `formatToolError()` with error codes and remediation suggestions.
 
 | #   | MCP Tool Name          | CLI Equivalent         | Key Parameters (Zod Schema)                                                                                                                                                                                                                                                                                                                                    | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | --- | ---------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

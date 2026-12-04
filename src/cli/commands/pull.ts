@@ -43,6 +43,8 @@ import {
   resolvePostsSyncLimit,
 } from '../../utils/sync-limit-precedence.js';
 import { toStorageKey, type StorageKey } from '../../utils/media-id.js';
+import { setNetworkOfflineSuggestion } from '../../utils/network-policy.js';
+import { isSnapshotStale } from '../../utils/snapshot-freshness.js';
 import { isCanonicalUlid } from '../../utils/ulid.js';
 import {
   resolveAndPersistLocalMediaRefs,
@@ -577,6 +579,20 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
           });
         } else {
           // Single article mode: pull article and synchronize taxonomies (unless --posts-only)
+          const snapArticle = ctx.cache.getSnapshotArticle(targetId);
+          const snapMeta = ctx.cache.getSnapshotMeta(collection);
+          const isFreshSnapHit = Boolean(
+            snapArticle &&
+            snapArticle.collection === collection &&
+            snapMeta &&
+            !isSnapshotStale(snapMeta.capturedAt),
+          );
+          if (snapArticle) {
+            setNetworkOfflineSuggestion(
+              `Article ${targetId} is available in your local snapshot. Run "emit pull ${targetId} --from-snapshot" (0-HTTP) or "emit article-search --id ${targetId} --show-body".`,
+            );
+          }
+
           if (includeMedia) {
             console.log('Pulling media library assets...');
           }
@@ -663,6 +679,11 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
 
           const quarantineNotice = formatQuarantineNotice(res.quarantined);
           if (quarantineNotice) console.log(`\n${quarantineNotice}`);
+          if (isFreshSnapHit && !res.deleted) {
+            console.log(
+              `\nℹ️ Tip: This article is in your fresh snapshot. Next time use "emit pull ${targetId} --from-snapshot" (0-HTTP, saves D1 reads) or "emit article-search --id ${targetId} --show-body".`,
+            );
+          }
         }
       } catch (error) {
         reportActionFailure(error);

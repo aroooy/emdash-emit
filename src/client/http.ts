@@ -23,6 +23,7 @@
 import { refreshAccessToken, type ResolvedAuth } from './auth.js';
 import { ApiError } from './error.js';
 import { articlePreviewUrlEndpoint, stripPreviewTokenFromUrl } from './endpoints.js';
+import { assertNetworkAllowedAndCount } from '../utils/network-policy.js';
 
 export interface AuthenticatedFetchOptions extends RequestInit {
   auth?: ResolvedAuth;
@@ -97,6 +98,8 @@ export async function authenticatedFetch(
   };
 
   const executeFetch = async (reqHeaders: Headers): Promise<Response> => {
+    const endpoint = typeof input === 'string' || input instanceof URL ? String(input) : undefined;
+    assertNetworkAllowedAndCount(endpoint);
     try {
       return await fetchFn(input, {
         ...requestInit,
@@ -111,8 +114,6 @@ export async function authenticatedFetch(
       const cause = (err as { cause?: { message?: string; code?: string } })?.cause;
       const causeDetail =
         cause && (cause.message || cause.code) ? ` (${cause.message || cause.code})` : '';
-      const endpoint =
-        typeof input === 'string' || input instanceof URL ? String(input) : undefined;
       throw new ApiError({
         message: `Network request failed: ${baseMsg}${causeDetail}`,
         code: 'NETWORK_ERROR',
@@ -230,6 +231,7 @@ export async function fetchPublicWithTimeout(
   timeoutMs = 5000,
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
+  assertNetworkAllowedAndCount(url);
   const signal =
     init.signal ??
     (typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined);

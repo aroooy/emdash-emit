@@ -26,6 +26,7 @@ import path from 'node:path';
 import { unwrapEnvelope } from './api.js';
 import { ApiError } from './error.js';
 import { createAuthedFetch } from './http.js';
+import { assertNetworkAllowedAndCount } from '../utils/network-policy.js';
 import { mediaDetailEndpoint, mediaConfirmEndpoint, mediaUploadUrlEndpoint } from './endpoints.js';
 import type { CacheDatabase } from '../db/cache.js';
 import { MEDIA_FILE_ROUTE_PREFIX } from '../utils/media-refs.js';
@@ -749,6 +750,9 @@ async function putBinaryStream(
   }
 
   const putFn = isSameOrigin ? fetchFn : rawFetchFn;
+  if (!isSameOrigin) {
+    assertNetworkAllowedAndCount(putUrlObj.toString());
+  }
   const putRes = await putFn(putUrlObj.toString(), {
     method: target.method || 'PUT',
     headers: putHeaders,

@@ -35,6 +35,22 @@ import {
 import { CanonicalHasUnpushedEditsError, QuarantinedPathRequiredError } from '../sync/conflicts.js';
 import { MediaInUseDeletionForbiddenError } from '../sync/media/index.js';
 import { formatMediaDeleteReport } from '../presentation/media_report.js';
+import {
+  getCurrentNetworkStats,
+  resolveOfflineMode,
+  runWithNetworkContext,
+} from '../utils/network-policy.js';
+
+function mergeNetworkStats(meta?: McpMeta): McpMeta | undefined {
+  if (!meta) return undefined;
+  const stats = getCurrentNetworkStats();
+  if (!stats) return meta;
+  return {
+    ...meta,
+    httpRequests: stats.httpRequests,
+    ...(stats.offline ? { offline: true } : {}),
+  };
+}
 
 function toolError(text: string): CallToolResult {
   return {
@@ -52,7 +68,8 @@ function toolError(text: string): CallToolResult {
  * Formats a successful MCP response as formatted JSON with optional _meta context.
  */
 export function formatToolSuccess(data: Record<string, unknown>, meta?: McpMeta): CallToolResult {
-  const payload = meta ? { ...data, _meta: meta } : data;
+  const effectiveMeta = mergeNetworkStats(meta);
+  const payload = effectiveMeta ? { ...data, _meta: effectiveMeta } : data;
   return {
     content: [
       {
@@ -71,7 +88,8 @@ export function formatToolTextWithMeta(
   meta?: McpMeta,
   trailingText?: string,
 ): CallToolResult {
-  const metaSuffix = meta ? `\n\n_meta: ${JSON.stringify(meta)}` : '';
+  const effectiveMeta = mergeNetworkStats(meta);
+  const metaSuffix = effectiveMeta ? `\n\n_meta: ${JSON.stringify(effectiveMeta)}` : '';
   const tail = trailingText ? `\n\n${trailingText}` : '';
   return {
     content: [
@@ -95,10 +113,17 @@ export async function withResolvedContext<TArgs extends { profile?: string }>(
   let ctx: ServerContext | undefined;
   try {
     ctx = resolveContext(args.profile);
-    return await handler(ctx);
   } catch (error) {
     return formatToolError(error, ctx?.meta);
   }
+  const offline = resolveOfflineMode({ configOfflineMode: ctx.config.offlineMode });
+  return await runWithNetworkContext({ offline }, async () => {
+    try {
+      return await handler(ctx!);
+    } catch (error) {
+      return formatToolError(error, ctx?.meta);
+    }
+  });
 }
 
 /**
@@ -110,7 +135,8 @@ export async function withResolvedContext<TArgs extends { profile?: string }>(
  * `ApiError.toActionableString()`. AI agents need the same actionable detail.
  */
 export function formatToolError(error: unknown, meta?: McpMeta): CallToolResult {
-  const metaSuffix = meta ? `\n\n_meta: ${JSON.stringify(meta)}` : '';
+  const effectiveMeta = mergeNetworkStats(meta);
+  const metaSuffix = effectiveMeta ? `\n\n_meta: ${JSON.stringify(effectiveMeta)}` : '';
 
   if (error instanceof ApiError) {
     return toolError(error.toActionableString() + metaSuffix);
@@ -141,7 +167,7 @@ export function formatToolError(error: unknown, meta?: McpMeta): CallToolResult 
           line: error.line,
           reason: error.reason,
           suggestion: error.suggestion,
-          ...(meta ? { _meta: meta } : {}),
+          ...(effectiveMeta ? { _meta: effectiveMeta } : {}),
         },
         null,
         2,
@@ -160,7 +186,7 @@ export function formatToolError(error: unknown, meta?: McpMeta): CallToolResult 
           existingFilePath: error.existingFilePath,
           existingStatus: error.existingStatus,
           suggestion: error.suggestion,
-          ...(meta ? { _meta: meta } : {}),
+          ...(effectiveMeta ? { _meta: effectiveMeta } : {}),
         },
         null,
         2,
@@ -180,7 +206,7 @@ export function formatToolError(error: unknown, meta?: McpMeta): CallToolResult 
           filePath: error.filePath,
           id: error.id,
           suggestion: error.suggestion,
-          ...(meta ? { _meta: meta } : {}),
+          ...(effectiveMeta ? { _meta: effectiveMeta } : {}),
         },
         null,
         2,
@@ -198,7 +224,7 @@ export function formatToolError(error: unknown, meta?: McpMeta): CallToolResult 
           conflictFilePath: error.conflictFilePath,
           id: error.id,
           suggestion: error.suggestion,
-          ...(meta ? { _meta: meta } : {}),
+          ...(effectiveMeta ? { _meta: effectiveMeta } : {}),
         },
         null,
         2,
@@ -215,7 +241,7 @@ export function formatToolError(error: unknown, meta?: McpMeta): CallToolResult 
           filePath: error.filePath,
           collection: error.collection,
           suggestion: error.suggestion,
-          ...(meta ? { _meta: meta } : {}),
+          ...(effectiveMeta ? { _meta: effectiveMeta } : {}),
         },
         null,
         2,
@@ -239,7 +265,7 @@ export function formatToolError(error: unknown, meta?: McpMeta): CallToolResult 
             ],
           }),
           suggestion: error.suggestion,
-          ...(meta ? { _meta: meta } : {}),
+          ...(effectiveMeta ? { _meta: effectiveMeta } : {}),
         },
         null,
         2,

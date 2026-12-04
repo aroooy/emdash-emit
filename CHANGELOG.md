@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.16] - 2026-12-04
+
+### Added
+
+- **Fail-Closed Offline Mode & Layer 0 HTTP Accounting (`src/utils/network-policy.ts`)**:
+  - Added `AsyncLocalStorage`-backed Layer 0 network policy (`parseEnvOffline`, `resolveOfflineMode`, `runWithNetworkContext`, `assertNetworkAllowedAndCount`) with precedence `--offline` > `EMIT_OFFLINE` (`"1"`/`"true"` vs `"0"`/`"false"`) > `.emit/config.json` `offlineMode`.
+  - Wired `assertNetworkAllowedAndCount` into `authenticatedFetch()`, `fetchPublicWithTimeout()`, `refreshAccessToken()` (`src/client/auth.ts`), and cross-origin R2 signed-URL PUTs (`src/client/media.ts`), throwing `OFFLINE_MODE_NETWORK_FORBIDDEN` with contextual 0-HTTP alternatives.
+  - Attached `httpRequests` (and `offline: true` when active) to MCP `_meta` across both `formatToolSuccess` and `formatToolError` via `withResolvedContext()`.
+  - Added fresh-snapshot nudge on online single-article `pull` (`emit pull <id>` / `sync_pull({ id })`) when the article is already present in a fresh snapshot, plus a Delete & Cleanup Matrix in `guide.ts`.
+- **v0.2.15 Follow-Up Polish**:
+  - Auto-created `.emit/queries/.gitignore` (`*\n`, preserved across rolling GC) so existing pre-v0.2.15 workspaces never surface `.emit/queries/` in `git status`.
+  - Added monotonic sequence suffix to `formatOffloadStamp()` to prevent same-millisecond filename collisions.
+  - Added `src/cli/out-path.ts` (`assertSafeCliOutPath`) to block CLI `--out` path traversal/symlink escapes and accidental writes inside `media/` or `<collection>/`.
+  - Added `queriesCleared: boolean` to `SnapshotClearResult` (`clearWorkspaceSnapshot()`).
+
+---
+
 ## [0.2.15] - 2026-12-04
 
 ### Added

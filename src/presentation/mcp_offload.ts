@@ -70,11 +70,24 @@ export const DEFAULT_OFFLOAD_HIT_THRESHOLD = 10;
 export const MAX_QUERY_OFFLOAD_FILES = 30;
 export const MAX_BODY_OFFLOAD_FILES = 50;
 
+let offloadSeq = 0;
+
 function formatOffloadStamp(now = new Date()): string {
-  return now
+  const iso = now
     .toISOString()
     .replace(/[-:]/g, '')
     .replace(/\.\d+Z$/, (m) => `${m.slice(1, 4)}Z`);
+  const seq = offloadSeq++;
+  return `${iso}-${seq}`;
+}
+
+function ensureQueriesGitignore(workspaceRoot: string): void {
+  const queriesDir = path.join(workspaceRoot, '.emit', 'queries');
+  fs.mkdirSync(queriesDir, { recursive: true });
+  const gitignorePath = path.join(queriesDir, '.gitignore');
+  if (!fs.existsSync(gitignorePath)) {
+    fs.writeFileSync(gitignorePath, '*\n', 'utf8');
+  }
 }
 
 function pruneDirFiles(dirPath: string, maxFiles: number): number {
@@ -83,7 +96,7 @@ function pruneDirFiles(dirPath: string, maxFiles: number): number {
   try {
     entries = fs
       .readdirSync(dirPath, { withFileTypes: true })
-      .filter((d) => d.isFile())
+      .filter((d) => d.isFile() && d.name !== '.gitignore')
       .map((d) => {
         const full = path.join(dirPath, d.name);
         return { name: d.name, mtimeMs: fs.statSync(full).mtimeMs };
@@ -132,8 +145,8 @@ export function writeQueryOffloadFile(
   ext: 'json' | 'diff',
   content: string,
 ): { relPath: string; bytes: number } {
+  ensureQueriesGitignore(workspaceRoot);
   const queriesDir = path.join(workspaceRoot, '.emit', 'queries');
-  fs.mkdirSync(queriesDir, { recursive: true });
   const safeKind = kind.replace(/[^a-zA-Z0-9_-]+/g, '-');
   const fileName = `${formatOffloadStamp()}-${safeKind}.${ext}`;
   const fullPath = path.join(queriesDir, fileName);
@@ -150,6 +163,7 @@ export function writeBodyOffloadFile(
   id: string,
   markdown: string,
 ): { relPath: string; chars: number } {
+  ensureQueriesGitignore(workspaceRoot);
   const bodiesDir = path.join(workspaceRoot, '.emit', 'queries', 'bodies');
   fs.mkdirSync(bodiesDir, { recursive: true });
   const safeId = id.replace(/[^a-zA-Z0-9_-]+/g, '');

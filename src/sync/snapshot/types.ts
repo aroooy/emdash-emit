@@ -74,6 +74,7 @@ export interface SnapshotClearResult {
   mediaCleared: number;
   cacheFilesDeleted: number;
   cacheFilesPreserved: number;
+  queriesCleared?: boolean;
 }
 
 export interface SnapshotPruneCacheResult {

@@ -145,3 +145,8 @@ Emit provides exhaustive 0-HTTP search across both articles (`src/sync/article_s
 
 - **Cause**: The resolved `origin` URL is unreachable (DNS failure, offline state, or misconfigured origin in `profiles.yaml` / `.emit/config.json`).
 - **Solution**: Check `emit profile current` and `emit profile list` to verify the resolved origin URL and resolution rationale (`Resolved by: ...`).
+
+### Q8: `[OFFLINE_MODE_NETWORK_FORBIDDEN]`: Network request blocked in offline mode
+
+- **Cause**: Fail-closed offline mode is active via `--offline`, `EMIT_OFFLINE=1`, or `.emit/config.json` `offlineMode: true` (`resolveOfflineMode()`).
+- **Solution**: Use 0-HTTP commands (`emit status`, `emit article-search --id <ulid> --show-body`, `emit media-search`, `emit pull <id> --from-snapshot`, `emit new`), or override with `EMIT_OFFLINE=0` when back online.

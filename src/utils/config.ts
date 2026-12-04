@@ -56,6 +56,11 @@ export interface EmitConfig {
    */
   noTaxonomyAudit?: boolean;
   /**
+   * When true, enables fail-closed offline mode by default for this workspace (blocks all outbound
+   * HTTP requests unless overridden by `EMIT_OFFLINE=0`). Never mutated by MCP tools.
+   */
+  offlineMode?: boolean;
+  /**
    * Package version that initialized this workspace.
    */
   createdWithVersion?: string;
