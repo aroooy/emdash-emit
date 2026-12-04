@@ -30,6 +30,7 @@ export interface NetworkContextState {
 }
 
 const networkStorage = new AsyncLocalStorage<NetworkContextState>();
+let fallbackOfflineSuggestion: string | undefined;
 
 /**
  * Parses `EMIT_OFFLINE` strictly:
@@ -79,10 +80,12 @@ export function runWithNetworkContext<T>(
 /**
  * Sets or updates a contextual 0-HTTP fallback suggestion on the active network context.
  */
-export function setNetworkOfflineSuggestion(suggestion: string): void {
+export function setNetworkOfflineSuggestion(suggestion: string | undefined): void {
   const store = networkStorage.getStore();
   if (store) {
     store.offlineSuggestion = suggestion;
+  } else {
+    fallbackOfflineSuggestion = suggestion;
   }
 }
 
@@ -115,6 +118,7 @@ export function assertNetworkAllowedAndCount(endpoint?: string, overrideSuggesti
     const suggestion =
       overrideSuggestion ||
       store?.offlineSuggestion ||
+      (!store ? fallbackOfflineSuggestion : undefined) ||
       'Use 0-HTTP commands (emit status, emit article-search, emit media-search, emit pull <id> --from-snapshot, emit new) or disable offline mode (EMIT_OFFLINE=0 / offlineMode: false).';
     throw new ApiError({
       message:

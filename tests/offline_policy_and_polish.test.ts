@@ -47,6 +47,7 @@ import {
   parseEnvOffline,
   resolveOfflineMode,
   runWithNetworkContext,
+  setNetworkOfflineSuggestion,
 } from '../src/utils/network-policy.js';
 
 type ToolHandler = (args: Record<string, unknown>) => Promise<{
@@ -155,6 +156,21 @@ describe('v0.2.16: offline fail-closed, httpRequests accounting, and v0.2.15 pol
     });
 
     expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Verify ALS-free fallback suggestion works when EMIT_OFFLINE=1 (CLI path)
+    process.env.EMIT_OFFLINE = '1';
+    setNetworkOfflineSuggestion('Run "emit pull 01M8TEST --from-snapshot" (0-HTTP).');
+    await expect(
+      authenticatedFetch('https://example.test/_emdash/api/content/posts/01M8TEST', {
+        token: 'tok',
+        fetchFn: fetchSpy as typeof fetch,
+      }),
+    ).rejects.toMatchObject({
+      code: 'OFFLINE_MODE_NETWORK_FORBIDDEN',
+      suggestion: 'Run "emit pull 01M8TEST --from-snapshot" (0-HTTP).',
+    });
+    setNetworkOfflineSuggestion(undefined);
+    delete process.env.EMIT_OFFLINE;
   });
 
   it('S2: MCP _meta includes httpRequests (0 offline/local, >=1 remote), offline error includes --from-snapshot suggestion, and online pull nudges on fresh snapshot', async () => {

@@ -77,7 +77,7 @@ function formatOffloadStamp(now = new Date()): string {
     .toISOString()
     .replace(/[-:]/g, '')
     .replace(/\.\d+Z$/, (m) => `${m.slice(1, 4)}Z`);
-  const seq = offloadSeq++;
+  const seq = String(offloadSeq++).padStart(4, '0');
   return `${iso}-${seq}`;
 }
 

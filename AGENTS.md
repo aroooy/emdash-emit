@@ -41,7 +41,7 @@ The codebase strictly enforces a 4-tier unidirectional architecture verified by 
 
 ### Static Enforcement Axes & Allowlist Governance
 
-- **Axis 0 (Layer 0 Outbound Isolation)**: Layer 0 never imports Layer 1, 2, or 3 (`node:fs` is permitted in Layer 0 only for config/profile loading and `utils/media-body-refs.ts`).
+- **Axis 0 (Layer 0 Outbound Isolation)**: Layer 0 never imports Layer 1, 2, or 3 (`node:fs` is permitted in Layer 0 for config/profile/workspace/version loading, `disk-spelling.ts`, `mcp-heartbeat.ts`, and `utils/media-body-refs.ts`).
 - **Axis 1 (Layer 1 → Layer 2 Prohibition)**: Layer 1 modules must remain side-effect-free and never import Layer 2 modules.
 - **Axis 2 (Layer 3 → Layer 2 Controlled Access)**: Layer 3 consumers may only import Layer 2 symbols listed in `ALLOWED_LAYER_2_SYMBOLS` (`tests/layering.test.ts`).
 - **Axis 3 (Layer 3 Intra-Layer Isolation)**: `src/mcp/` must never import from `src/cli/commands/`. Shared formatting belongs in `src/presentation/`.
@@ -107,6 +107,7 @@ Every core invariant is paired with the structural mechanism (Architecture, Type
 | **5. Diagnostic Lenient Parse & `retrackLocalHashOnly`**                                          | Static Test & Unit Test      | • `parseMarkdownLenient` & `gray-matter` isolation: `tests/layering.test.ts` (Axis 7)<br>• `saveSyncState` / `retrackLocalHashOnly` isolation: `tests/layering.test.ts` (Axis 6) & `tests/baseline_reconstruction.test.ts`<br>• `reconstructBaseline` / `isLocalFileUnmodified` parity: `tests/baseline_reconstruction.test.ts` & `tests/diagnostic_draft_alignment.test.ts` |
 | **6. Snapshot-First Search (`snapshotStatus`) & Offline Doctor**                                  | Runtime & Unit Test          | `tests/article_search.test.ts`, `tests/media_search.test.ts`, `tests/cli_media_search.test.ts`, `tests/doctor.test.ts`                                                                                                                                                                                                                                                       |
 | **7. CLI / MCP Presentation & Error Handling Symmetry**                                           | Static Test & Unit Test      | • File-level presenter/wrapper gates: `tests/layering.test.ts` (Axes 8 & 9)<br>• Behavioral & symmetry verification: `tests/presentation_symmetry.test.ts`, `tests/mcp_tool_errors.test.ts`, `tests/cli.test.ts`                                                                                                                                                             |
+| **8. Fail-Closed Offline Policy & HTTP Accounting Choke Point**                                   | Runtime & Unit Test          | `src/utils/network-policy.ts` (`resolveOfflineMode`, `assertNetworkAllowedAndCount` across `http.ts`, `auth.ts`, `media.ts`; ALS no-op outside CLI/MCP; CLI `--offline` propagates via `EMIT_OFFLINE=1`), `tests/offline_policy_and_polish.test.ts`                                                                                                                          |
 
 ---
 
