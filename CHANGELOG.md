@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.17] - 2026-12-04
+
+### Added
+
+- **Taxonomy Term Deletion (`emit delete-term` / `sync_delete_term`)**:
+  - Added Layer 1 `deleteTaxonomyTerm()`, `isReservedTaxonomySubdir()`, `TermInUseDeletionForbiddenError` (`TERM_IN_USE_PROTECTION`), and `TermHasChildrenDeletionForbiddenError` (`TERM_HAS_CHILDREN_PROTECTION`, ULID `parentId` matching) in `src/sync/taxonomies.ts`, exporting `resolveLocalTermTarget()` for DRY reuse.
+  - Supports 0-HTTP deletion of offline staged `drafts/` terms (works under `EMIT_OFFLINE=1` / `--offline`) and remote single-locale `DELETE /_emdash/api/taxonomies/{taxonomy}/terms/{canonicalSlug}?locale=...` for synced terms (404 resolves as `already-deleted`; 400/non-2xx leaves local YAML intact).
+  - Rescues deleted YAML mirrors into `categories/_trash/` or `tags/_trash/` (excluded from `readTaxonomyDir()` and `pullTaxonomies()` pruning), with CLI dry-run by default unless `--yes` is passed and MCP `dryRun?: boolean`.
+  - Synchronized CLI command & MCP tool counts (`25` / `25`) across `tests/mcp.test.ts`, `README.md`, `AGENTS.md`, and `docs/cli-and-mcp-reference.md`.
+
+---
+
 ## [0.2.16] - 2026-12-04
 
 ### Added

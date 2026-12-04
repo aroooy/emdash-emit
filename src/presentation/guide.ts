@@ -136,8 +136,10 @@ const TROUBLESHOOTING_SECTION = `
                     emit discard-draft <id> (discards staged remote draft revision)
       • Media:      emit delete-media <target...> (--dry-run to preview; Guard G20; rescues to media/_trash/)
                     emit prune-media (0-HTTP reset of unreferenced local mirrors to media/_trash/)
-      • Taxonomies: Draft terms live in categories/drafts/ & tags/drafts/ (remove locally before push;
-                    remote taxonomy deletion is managed in EmDash Admin).`;
+      • Taxonomies: emit delete-term <category|tag> <target> (since v0.2.17; 0-HTTP for drafts/,
+                    Remote DELETE for synced single-locale term; dry-run without --yes; rescues to
+                    categories/_trash/ & tags/_trash/; protected by TERM_IN_USE_PROTECTION &
+                    TERM_HAS_CHILDREN_PROTECTION, no bypass).`;
 
 const GUIDE_FOOTER = `
 ========================================================================

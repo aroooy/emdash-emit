@@ -34,6 +34,10 @@ import {
 } from '../sync/delete.js';
 import { CanonicalHasUnpushedEditsError, QuarantinedPathRequiredError } from '../sync/conflicts.js';
 import { MediaInUseDeletionForbiddenError } from '../sync/media/index.js';
+import {
+  TermHasChildrenDeletionForbiddenError,
+  TermInUseDeletionForbiddenError,
+} from '../sync/taxonomies.js';
 import { formatMediaDeleteReport } from '../presentation/media_report.js';
 import {
   getCurrentNetworkStats,
@@ -264,6 +268,42 @@ export function formatToolError(error: unknown, meta?: McpMeta): CallToolResult 
               '[LOCAL_REFERENCE_SCAN_ONLY] references from articles outside this workspace are NOT checked',
             ],
           }),
+          suggestion: error.suggestion,
+          ...(effectiveMeta ? { _meta: effectiveMeta } : {}),
+        },
+        null,
+        2,
+      ),
+    );
+  }
+
+  if (error instanceof TermInUseDeletionForbiddenError) {
+    return toolError(
+      JSON.stringify(
+        {
+          error: error.code,
+          message: error.message,
+          taxonomy: error.taxonomy,
+          slug: error.slug,
+          referencedBy: error.referencedBy,
+          suggestion: error.suggestion,
+          ...(effectiveMeta ? { _meta: effectiveMeta } : {}),
+        },
+        null,
+        2,
+      ),
+    );
+  }
+
+  if (error instanceof TermHasChildrenDeletionForbiddenError) {
+    return toolError(
+      JSON.stringify(
+        {
+          error: error.code,
+          message: error.message,
+          taxonomy: error.taxonomy,
+          slug: error.slug,
+          children: error.children,
           suggestion: error.suggestion,
           ...(effectiveMeta ? { _meta: effectiveMeta } : {}),
         },

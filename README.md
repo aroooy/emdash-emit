@@ -60,7 +60,7 @@ EmDash is a modern serverless headless CMS built on Cloudflare Workers, D1, and 
   │                                                                          │
   │   AI Agents (Google Antigravity / Cursor / Claude Code)                  │
   │        ▲                                                                 │
-  │        │ MCP (21 tools) / CLI                                            │
+  │        │ MCP (25 tools) / CLI                                            │
   │        ▼                                                                 │
   │   Emit Engine + Local SQLite (.emit/cache.db Staging Desk)               │
   │        ▲                                                                 │
@@ -127,7 +127,7 @@ Most headless CMS tools only support one-way Markdown import or strip custom sty
 
 ### 4. Deterministic Data Validation & Epistemic Search (24 Preflight Checks)
 
-- **25 Code-Level Preflight Validation Gates (G1–G25)**: Validates workspace state and payload integrity before any write hits the network—ensuring malformed data or unintended state transitions never reach EmDash. Automatically catches unapproved `published` status changes (**G3**), unregistered category/tag names (**G4**), path/frontmatter mismatches from manual `mv` (**G2**), accidental pushes of quarantined conflict files (**G12**), unintended taxonomy wipes (**G19**), and deletion of in-use media (**G20**).
+- **25 Code-Level Preflight Validation Gates (G1–G25)** + Protection Checks: Validates workspace state and payload integrity before any write hits the network—ensuring malformed data or unintended state transitions never reach EmDash. Automatically catches unapproved `published` status changes (**G3**), unregistered category/tag names (**G4**), path/frontmatter mismatches from manual `mv` (**G2**), accidental pushes of quarantined conflict files (**G12**), unintended taxonomy wipes (**G19**), deletion of in-use media (**G20**), and deletion of in-use or parent taxonomy terms (`TERM_IN_USE_PROTECTION` / `TERM_HAS_CHILDREN_PROTECTION`, non-bypassable).
 - **Snapshot-First Exhaustive Search (`snapshotStatus` Framing) & 0-GET Self-Healing**: `emit article-search` and `emit media-search` search 100% of the local workspace + `.emit/cache.db` snapshot with zero network calls (with explicit `fresh` / `stale` / `missing` coverage framing and optional `--live` keyword-only FTS for articles). On pull, untouched local articles self-heal deleted remote taxonomy terms and legacy spellings on the **0-GET fast path**.
 - **Zero-Friction Multi-Site Profiles & Zero Native Dependencies**: Auto-detects the target EmDash site from your current working directory (`~/.config/emit/profiles.yaml`) and runs on Node.js 22+ built-in `node:sqlite` (`DatabaseSync`) with zero C++ `node-gyp` dependencies.
 
@@ -347,7 +347,7 @@ Articles migrated from older CMSes can carry pre-existing corruption — e.g. re
 
 ## 🛠 CLI Commands Overview
 
-Emit provides **24 top-level CLI commands** (plus **9 subcommands** under `profile` and `conflicts`). For all flags, parameters, and output examples, see **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)**.
+Emit provides **25 top-level CLI commands** (plus **9 subcommands** under `profile` and `conflicts`). For all flags, parameters, and output examples, see **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)**.
 
 | Command                        | Summary                                                                                                                            | Common Example                                                                                             |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -397,7 +397,7 @@ Emit includes a first-class stdio MCP server so AI coding agents (**Google Antig
 
 _(If Emit is not installed globally, use `"command": "npx", "args": ["-y", "emdash-emit", "mcp"]`.)_
 
-### Available MCP Tools (21 Tools)
+### Available MCP Tools (25 Tools)
 
 Every tool attaches structured `_meta` (`profile`, `workspace`, `origin`, `resolvedBy`) and returns actionable error codes and remediation hints. See **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)** for full parameter schemas.
 
@@ -438,7 +438,7 @@ Detailed specifications, subsystem designs, and troubleshooting guides are organ
 5. **[Two Media ID Spaces: `id` vs `storageKey` (`docs/media-id-spaces.md`)](docs/media-id-spaces.md)** — Authoritative specification of D1 record `id` vs R2 `storageKey`, endpoint lookup matrices, and migrated-corpus behavior.
 6. **[Taxonomies (Two-Layer Representation) & Bylines (`docs/taxonomies-and-bylines.md`)](docs/taxonomies-and-bylines.md)** — Layer A percent-encoded slugs vs Layer B decoded CJK display, collision resolution, 0-GET deleted taxonomy auto-healing, pre-PUT remote taxonomy audit, and author bylines.
 7. **[Safety Guardrails (G1–G25), Diagnostics, Search & Troubleshooting FAQ (`docs/safety-guards-and-diagnostics.md`)](docs/safety-guards-and-diagnostics.md)** — Complete G1–G25 guard table, `emit doctor` checks, snapshot-first search rules (`snapshotStatus`), and Troubleshooting FAQ.
-8. **[CLI Command & MCP Tool Complete Reference (`docs/cli-and-mcp-reference.md`)](docs/cli-and-mcp-reference.md)** — Full option reference and output examples for all 24 CLI commands (+9 subcommands) and 21 MCP tools.
+8. **[CLI Command & MCP Tool Complete Reference (`docs/cli-and-mcp-reference.md`)](docs/cli-and-mcp-reference.md)** — Full option reference and output examples for all 25 CLI commands (+9 subcommands) and 25 MCP tools.
 9. **[npm Publish Guide (`docs/npm-publish-guide.md`)](docs/npm-publish-guide.md)** & **[Historical Implementation Plans (`docs/plans/`)](docs/README.md)** — Release workflow and archived design plans (`v0.1.012` – `v0.1.046`).
 
 ---

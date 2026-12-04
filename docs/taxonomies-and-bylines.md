@@ -90,6 +90,12 @@ Updating an article on EmDash requires two separate HTTP calls: `PUT /content/{c
 - Subsequent bare pushes of that article are blocked by Guard **G17 (`TAXONOMY_APPLY_PENDING`)** so the unapplied taxonomy change is never silently forgotten.
 - **Resolution**: Run `emit pull-taxonomies` (or `emit pull <id>`), verify permissions, and re-run `emit push <file>` (or pass `--allow-unapplied-taxonomies` / `--force` to override).
 
+### 3.4 Taxonomy Term Deletion (`emit delete-term` / `sync_delete_term`)
+
+- **Offline Drafts (0-HTTP)**: Deleting a staged term under `categories/drafts/` or `tags/drafts/` requires no network and works in fail-closed offline mode (`EMIT_OFFLINE=1`).
+- **Synced Terms (Single-Locale Variant)**: Issues `DELETE /_emdash/api/taxonomies/{taxonomy}/terms/{canonicalSlug}?locale=<locale>` via `createAuthedFetch()`. Sibling translation variants in other locales remain untouched.
+- **Protection Checks & `_trash/` Isolation**: Before deletion, Emit enforces `TERM_HAS_CHILDREN_PROTECTION` (matching `parentId === target.id` by ULID) and `TERM_IN_USE_PROTECTION` (`[LOCAL_REFERENCE_SCAN_ONLY]`, no bypass), and moves deleted YAML mirrors into `categories/_trash/` or `tags/_trash/` (excluded from `readTaxonomyDir()` and `pullTaxonomies()` pruning via `isReservedTaxonomySubdir()`).
+
 ---
 
 ## 4. Author Bylines Synchronization (`src/sync/bylines.ts`)

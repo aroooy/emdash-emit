@@ -39,6 +39,17 @@ import {
   type PrunedTaxonomiesDetail,
   type TaxonomyLookupMaps,
 } from '../utils/taxonomy-key.js';
+import type { CacheDatabase } from '../db/cache.js';
+import { isSnapshotStale } from '../utils/snapshot-freshness.js';
+
+/**
+ * Subdirectories under `categories/` or `tags/` reserved for Emit's internal lifecycle
+ * (`drafts/` for offline staged terms, `_trash/` for deleted term backups).
+ * Distinct from Layer 0 `isReservedMediaSubdir()` in `src/utils/media-cache.ts`.
+ */
+export function isReservedTaxonomySubdir(name: string): boolean {
+  return name.startsWith('.') || name === 'drafts' || name === '_trash';
+}
 
 export type { PrunedTaxonomiesDetail, TaxonomyLookupMaps };
 
@@ -222,7 +233,7 @@ function writeAndPruneTaxonomyDir(params: {
         } catch {
           // Ignore unlink errors
         }
-      } else if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'drafts') {
+      } else if (entry.isDirectory() && !isReservedTaxonomySubdir(entry.name)) {
         const subFiles = fs.readdirSync(fullEntry);
         for (const file of subFiles) {
           if (file.endsWith('.yaml') && !activeRelPaths.has(`${entry.name}/${file}`)) {
@@ -423,7 +434,7 @@ export function readTaxonomyDir(dir: string): LocalTaxonomyItem[] {
             }
           }
         }
-      } else if (entry.isDirectory() && !entry.name.startsWith('.')) {
+      } else if (entry.isDirectory() && !isReservedTaxonomySubdir(entry.name)) {
         const subDir = path.join(dir, entry.name);
         for (const subFile of fs.readdirSync(subDir)) {
           if (subFile.endsWith('.yaml')) {
@@ -1387,7 +1398,7 @@ export interface UpdateTaxonomyTermResult {
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
 
-function resolveLocalTermTarget(params: {
+export function resolveLocalTermTarget(params: {
   workspaceRoot: string;
   taxonomy: 'category' | 'tag';
   target: string;
@@ -1943,4 +1954,337 @@ export async function promoteAllDraftTerms(options: {
     draftById,
     targets: drafts,
   });
+}
+
+export class TermInUseDeletionForbiddenError extends Error {
+  public readonly code = 'TERM_IN_USE_PROTECTION';
+  public readonly taxonomy: 'category' | 'tag';
+  public readonly slug: string;
+  public readonly referencedBy: string[];
+  public readonly suggestion: string;
+
+  constructor(params: { taxonomy: 'category' | 'tag'; slug: string; referencedBy: string[] }) {
+    const sample = params.referencedBy.slice(0, 10).join(', ');
+    const more =
+      params.referencedBy.length > 10 ? ` (+${params.referencedBy.length - 10} more)` : '';
+    const suggestion = `Remove "${params.slug}" from those local article(s) first (or push the updates), then retry delete-term.`;
+    super(
+      `Cannot delete ${params.taxonomy} "${params.slug}": referenced by ${params.referencedBy.length} local article(s) (${sample}${more}) [LOCAL_REFERENCE_SCAN_ONLY].`,
+    );
+    this.name = 'TermInUseDeletionForbiddenError';
+    this.taxonomy = params.taxonomy;
+    this.slug = params.slug;
+    this.referencedBy = params.referencedBy;
+    this.suggestion = suggestion;
+  }
+}
+
+export class TermHasChildrenDeletionForbiddenError extends Error {
+  public readonly code = 'TERM_HAS_CHILDREN_PROTECTION';
+  public readonly taxonomy: 'category' | 'tag';
+  public readonly slug: string;
+  public readonly children: string[];
+  public readonly suggestion: string;
+
+  constructor(params: { taxonomy: 'category' | 'tag'; slug: string; children: string[] }) {
+    const list = params.children.join(', ');
+    const suggestion = `Delete or reparent child ${params.taxonomy} term(s) first (${list}), then retry delete-term.`;
+    super(
+      `Cannot delete ${params.taxonomy} "${params.slug}": ${params.children.length} child term(s) still reference it as parent (${list}).`,
+    );
+    this.name = 'TermHasChildrenDeletionForbiddenError';
+    this.taxonomy = params.taxonomy;
+    this.slug = params.slug;
+    this.children = params.children;
+    this.suggestion = suggestion;
+  }
+}
+
+export interface DeleteTaxonomyTermOptions {
+  workspaceRoot: string;
+  taxonomy: 'category' | 'tag';
+  target: string;
+  locale?: string;
+  collection?: string;
+  dryRun?: boolean;
+  noBackup?: boolean;
+  origin?: string;
+  token?: string;
+  refreshToken?: string;
+  cache?: CacheDatabase;
+  fetchFn?: typeof fetch;
+}
+
+export interface DeleteTaxonomyTermResult {
+  action: 'dry-run' | 'deleted-draft' | 'deleted' | 'already-deleted';
+  dryRun: boolean;
+  isDraft: boolean;
+  taxonomy: 'category' | 'tag';
+  id: string;
+  slug: string;
+  canonicalSlug: string;
+  name: string;
+  locale?: string;
+  filePath: string;
+  backupPath?: string;
+  children: string[];
+  referencedBy: string[];
+  snapshotStatus: 'fresh' | 'stale' | 'missing';
+  snapshotReferencedCount: number;
+  warnings: string[];
+}
+
+function countSnapshotTermReferences(params: {
+  cache?: CacheDatabase;
+  collection: string;
+  taxonomy: 'category' | 'tag';
+  aliases: string[];
+}): { snapshotStatus: 'fresh' | 'stale' | 'missing'; count: number } {
+  if (!params.cache) return { snapshotStatus: 'missing', count: 0 };
+  const meta = params.cache.getSnapshotMeta(params.collection);
+  if (!meta) return { snapshotStatus: 'missing', count: 0 };
+  if (isSnapshotStale(meta.capturedAt)) return { snapshotStatus: 'stale', count: 0 };
+
+  const targetKeys = new Set(params.aliases.map((a) => normalizeTaxonomyKey(a).toLowerCase()));
+  let count = 0;
+  for (const row of params.cache.listSnapshotArticles(params.collection)) {
+    const rawJson = params.taxonomy === 'category' ? row.categoriesJson : row.tagsJson;
+    let terms: string[] = [];
+    try {
+      const parsed = JSON.parse(rawJson) as unknown;
+      if (Array.isArray(parsed)) terms = parsed.map(String);
+    } catch {
+      terms = [];
+    }
+    const matched = terms.some((t) => {
+      const decoded = tryDecodeTaxonomyTerm(t);
+      return (
+        targetKeys.has(normalizeTaxonomyKey(t).toLowerCase()) ||
+        targetKeys.has(normalizeTaxonomyKey(decoded).toLowerCase())
+      );
+    });
+    if (matched) count++;
+  }
+  return { snapshotStatus: 'fresh', count };
+}
+
+function moveOrRemoveTermYaml(params: {
+  workspaceRoot: string;
+  dirName: 'categories' | 'tags';
+  absPath: string;
+  noBackup: boolean;
+}): string | undefined {
+  if (!fs.existsSync(params.absPath)) return undefined;
+  if (params.noBackup) {
+    fs.unlinkSync(params.absPath);
+    return undefined;
+  }
+  const trashDir = path.join(params.workspaceRoot, params.dirName, '_trash');
+  fs.mkdirSync(trashDir, { recursive: true });
+  const baseName = path.basename(params.absPath, '.yaml');
+  let targetPath = path.join(trashDir, `${baseName}.deleted.yaml`);
+  if (fs.existsSync(targetPath)) {
+    targetPath = path.join(trashDir, `${baseName}.${Date.now()}.deleted.yaml`);
+  }
+  fs.renameSync(params.absPath, targetPath);
+  return path.relative(params.workspaceRoot, targetPath).split(path.sep).join('/');
+}
+
+/**
+ * Deletes an offline staged draft term (0-HTTP) or a synced remote taxonomy term (single locale
+ * variant via `DELETE /_emdash/api/taxonomies/{taxonomy}/terms/{canonicalSlug}`).
+ * Enforces child-term ULID protection (`TERM_HAS_CHILDREN_PROTECTION`) and local article reference
+ * protection (`TERM_IN_USE_PROTECTION`), and rescues deleted YAML files to `<taxonomy>/_trash/`.
+ */
+export async function deleteTaxonomyTerm(
+  options: DeleteTaxonomyTermOptions,
+): Promise<DeleteTaxonomyTermResult> {
+  const collection = options.collection || 'posts';
+  const dirName: 'categories' | 'tags' = options.taxonomy === 'category' ? 'categories' : 'tags';
+  const targetTerm = resolveLocalTermTarget({
+    workspaceRoot: options.workspaceRoot,
+    taxonomy: options.taxonomy,
+    target: options.target,
+    locale: options.locale,
+  });
+
+  const absFilePath = targetTerm.filePath;
+  if (!absFilePath) {
+    throw new Error(
+      `Resolved ${options.taxonomy} term "${targetTerm.slug}" has no local file path.`,
+    );
+  }
+  const relFilePath = path.relative(options.workspaceRoot, absFilePath).split(path.sep).join('/');
+  const allSameTaxonomy = loadLocalTaxonomyTerms(options.workspaceRoot).filter(
+    (t) => t.taxonomy === options.taxonomy,
+  );
+
+  // 1. Child term check (ULID match: parentId === targetTerm.id)
+  const children =
+    options.taxonomy === 'category'
+      ? allSameTaxonomy
+          .filter((t) => t.id !== targetTerm.id && t.parentId === targetTerm.id)
+          .map((t) => `${t.slug} (${t.id})`)
+      : [];
+
+  // 2. Local article reference scan ([LOCAL_REFERENCE_SCAN_ONLY])
+  const aliases = aliasesOf(targetTerm);
+  const referencedBy = findPostsReferencingTermSlug({
+    workspaceRoot: options.workspaceRoot,
+    taxonomy: options.taxonomy,
+    oldAliases: aliases,
+  });
+
+  // 3. Snapshot reference check (Invariant 6 framing; non-blocking advisory)
+  const snapCheck = countSnapshotTermReferences({
+    cache: options.cache,
+    collection,
+    taxonomy: options.taxonomy,
+    aliases,
+  });
+
+  const warnings: string[] = [
+    '[LOCAL_REFERENCE_SCAN_ONLY] Local reference check covers workspace articles only; remote/out-of-window articles may still reference this term.',
+  ];
+  if (snapCheck.snapshotStatus === 'fresh' && snapCheck.count > 0) {
+    warnings.push(
+      `Snapshot indicates ${snapCheck.count} article(s) in "${collection}" may reference "${targetTerm.slug}". Run "emit pull" if you want to inspect or update them first.`,
+    );
+  } else if (snapCheck.snapshotStatus !== 'fresh') {
+    warnings.push(
+      `Snapshot is ${snapCheck.snapshotStatus}; run "emit snapshot" for wider offline visibility before deleting terms.`,
+    );
+  }
+
+  const canonicalSlug = canonicalSlugOf(targetTerm);
+  const baseResult = {
+    isDraft: Boolean(targetTerm.isDraft),
+    taxonomy: options.taxonomy,
+    id: targetTerm.id,
+    slug: targetTerm.slug,
+    canonicalSlug,
+    name: targetTerm.name,
+    ...(targetTerm.locale ? { locale: targetTerm.locale } : {}),
+    filePath: relFilePath,
+    children,
+    referencedBy,
+    snapshotStatus: snapCheck.snapshotStatus,
+    snapshotReferencedCount: snapCheck.count,
+    warnings,
+  };
+
+  if (options.dryRun) {
+    return {
+      action: 'dry-run',
+      dryRun: true,
+      ...baseResult,
+    };
+  }
+
+  if (children.length > 0) {
+    throw new TermHasChildrenDeletionForbiddenError({
+      taxonomy: options.taxonomy,
+      slug: targetTerm.slug,
+      children,
+    });
+  }
+
+  if (referencedBy.length > 0) {
+    throw new TermInUseDeletionForbiddenError({
+      taxonomy: options.taxonomy,
+      slug: targetTerm.slug,
+      referencedBy,
+    });
+  }
+
+  // Branch A: Offline staged draft term (0-HTTP)
+  if (targetTerm.isDraft) {
+    const backupPath = moveOrRemoveTermYaml({
+      workspaceRoot: options.workspaceRoot,
+      dirName,
+      absPath: absFilePath,
+      noBackup: Boolean(options.noBackup),
+    });
+    return {
+      action: 'deleted-draft',
+      dryRun: false,
+      ...baseResult,
+      ...(backupPath ? { backupPath } : {}),
+    };
+  }
+
+  // Branch B: Synced remote term (DELETE /_emdash/api/taxonomies/{taxonomy}/terms/{canonicalSlug})
+  if (!options.origin || !options.token) {
+    throw new ApiError({
+      message: `Cannot delete synced ${options.taxonomy} "${targetTerm.slug}" without authentication.`,
+      code: 'TERM_DELETE_FAILED',
+      status: 401,
+      suggestion:
+        'Configure a profile token via "emit profile add" / "emit profile set-token" or pass --dry-run.',
+    });
+  }
+
+  const fetchFn = createAuthedFetch({
+    origin: options.origin,
+    token: options.token,
+    refreshToken: options.refreshToken,
+    fetchFn: options.fetchFn,
+  });
+
+  const endpoint = taxonomyTermEndpoint(
+    options.origin,
+    options.taxonomy,
+    canonicalSlug,
+    targetTerm.locale,
+  );
+  const res = await fetchFn(endpoint, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${options.token}`,
+      Accept: 'application/json',
+    },
+  });
+
+  if (res.status === 404) {
+    const backupPath = moveOrRemoveTermYaml({
+      workspaceRoot: options.workspaceRoot,
+      dirName,
+      absPath: absFilePath,
+      noBackup: Boolean(options.noBackup),
+    });
+    return {
+      action: 'already-deleted',
+      dryRun: false,
+      ...baseResult,
+      ...(backupPath ? { backupPath } : {}),
+    };
+  }
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => '');
+    throw new ApiError({
+      message: `Failed to delete ${options.taxonomy} "${targetTerm.slug}" on remote (${res.status}): ${errBody || res.statusText}`,
+      code: 'TERM_DELETE_FAILED',
+      status: res.status,
+      endpoint,
+      suggestion:
+        res.status === 400
+          ? 'EmDash rejected the deletion (e.g. remote child categories still exist). Run "emit pull" to refresh local categories and delete children first.'
+          : 'Check network connectivity and permissions, then retry.',
+    });
+  }
+
+  const backupPath = moveOrRemoveTermYaml({
+    workspaceRoot: options.workspaceRoot,
+    dirName,
+    absPath: absFilePath,
+    noBackup: Boolean(options.noBackup),
+  });
+
+  return {
+    action: 'deleted',
+    dryRun: false,
+    ...baseResult,
+    ...(backupPath ? { backupPath } : {}),
+  };
 }

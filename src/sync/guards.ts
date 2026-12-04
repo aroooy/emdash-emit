@@ -110,6 +110,7 @@ export const OPERATIONAL_ERROR_CODES = [
   'MEDIA_SEARCH_QUERY_REQUIRED',
   'NETWORK_ERROR',
   'OFFLINE_MODE_NETWORK_FORBIDDEN',
+  'TERM_DELETE_FAILED',
   // snapshot fallback pull
   'SNAPSHOT_NOT_AVAILABLE',
   'SNAPSHOT_MISS',
@@ -130,6 +131,8 @@ export const OPERATIONAL_ERROR_CODES = [
 export const PROTECTION_ERROR_CODES = [
   'UNPUSHED_CHANGES_PROTECTION', // sync/delete.ts (UnpushedModificationsError)
   'PUBLISHED_ARTICLE_PROTECTION', // sync/delete.ts (PublishedArticleDeletionForbiddenError)
+  'TERM_IN_USE_PROTECTION', // sync/taxonomies.ts (TermInUseDeletionForbiddenError)
+  'TERM_HAS_CHILDREN_PROTECTION', // sync/taxonomies.ts (TermHasChildrenDeletionForbiddenError)
   'FRONTMATTER_PARSE_ERROR', // utils/frontmatter.ts (FrontmatterParseError)
 ] as const;
 

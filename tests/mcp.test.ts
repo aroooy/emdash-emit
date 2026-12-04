@@ -110,9 +110,10 @@ describe('Emit MCP Server', () => {
       }
     )._registeredTools;
 
-    // All 24 MCP tools (22 existing + sync_preview + sync_guide) must stay concise and uniform
+    // All 25 MCP tools must stay concise and uniform
     const allRegisteredNames = Object.keys(registered);
-    expect(allRegisteredNames).toHaveLength(24);
+    expect(allRegisteredNames).toHaveLength(25);
+    expect(allRegisteredNames).toContain('sync_delete_term');
     for (const toolName of allRegisteredNames) {
       const desc = registered[toolName]?.description;
       expect(desc, `${toolName} must have a description`).toBeDefined();
