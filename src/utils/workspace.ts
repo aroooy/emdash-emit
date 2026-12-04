@@ -147,3 +147,63 @@ export function discoverLocalCollections(
   }
   return result;
 }
+
+/**
+ * Local Layer 0 reserved directory names excluded from locale discovery.
+ * Kept as a local constant in Layer 0 (Axis 0 forbids importing Layer 1/2 helpers here).
+ */
+const RESERVED_LOCALE_DIR_NAMES = new Set(['drafts', '_trash', 'conflicts', 'draft', 'published']);
+
+function readLocaleSubdirs(dirPath: string): string[] {
+  if (!fs.existsSync(dirPath)) return [];
+  try {
+    return fs
+      .readdirSync(dirPath, { withFileTypes: true })
+      .filter(
+        (e) =>
+          e.isDirectory() &&
+          !e.name.startsWith('.') &&
+          !RESERVED_LOCALE_DIR_NAMES.has(e.name.toLowerCase()),
+      )
+      .map((e) => e.name.trim().toLowerCase())
+      .filter((name) => name.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Discovers locale directories present directly under `<workspaceRoot>/content/<collection>/`.
+ */
+export function discoverCollectionLocales(workspaceRoot: string, collection: string): string[] {
+  const root = path.resolve(workspaceRoot);
+  return Array.from(new Set(readLocaleSubdirs(path.join(root, CONTENT_DIR, collection)))).sort();
+}
+
+/**
+ * Discovers all distinct locale directories across `categories/`, `tags/`, and
+ * `content/<collection>/` for the given collections (or all discovered local collections).
+ */
+export function discoverWorkspaceLocales(
+  workspaceRoot: string,
+  collections?: readonly string[],
+): string[] {
+  const root = path.resolve(workspaceRoot);
+  const found = new Set<string>();
+
+  for (const dirName of ['categories', 'tags']) {
+    for (const loc of readLocaleSubdirs(path.join(root, dirName))) {
+      found.add(loc);
+    }
+  }
+
+  const targetCollections =
+    collections && collections.length > 0 ? collections : discoverLocalCollections(root);
+  for (const col of targetCollections) {
+    for (const loc of readLocaleSubdirs(path.join(root, CONTENT_DIR, col))) {
+      found.add(loc);
+    }
+  }
+
+  return Array.from(found).sort();
+}

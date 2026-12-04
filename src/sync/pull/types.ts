@@ -152,6 +152,8 @@ export interface ListRemoteArticlesOptions {
   all?: boolean;
   status?: 'draft' | 'published' | 'all';
   batchSize?: number;
+  locale?: string;
+  onLocaleFilterFallback?: (reason: string) => void;
   fetchFn?: typeof fetch;
 }
 

@@ -36,6 +36,12 @@ export interface EmitConfig {
    */
   collections?: string[];
   defaultLocale: string;
+  /**
+   * Optional explicit list of locales to sync per collection when `--locale` is omitted
+   * (e.g. `["ja", "en", "th"]`). When unset, `emit pull` auto-discovers locales from
+   * synced taxonomy folders and `content/<collection>/` directories.
+   */
+  locales?: string[];
   syncLimit?: number; // legacy fallback for posts
   postsSyncLimit?: number;
   mediaSyncLimit?: number;
@@ -293,6 +299,15 @@ export function loadConfig(workspaceRoot?: string): EmitConfig {
           .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
           .map((c) => c.trim())
       : undefined;
+    const normalizedLocales = Array.isArray(parsed.locales)
+      ? Array.from(
+          new Set(
+            parsed.locales
+              .filter((l): l is string => typeof l === 'string' && l.trim().length > 0)
+              .map((l) => l.trim().toLowerCase()),
+          ),
+        )
+      : undefined;
     return {
       origin: parsed.origin || DEFAULT_CONFIG.origin,
       defaultCollection: parsed.defaultCollection || DEFAULT_CONFIG.defaultCollection,
@@ -300,6 +315,7 @@ export function loadConfig(workspaceRoot?: string): EmitConfig {
         ? { collections: normalizedCollections }
         : {}),
       defaultLocale: parsed.defaultLocale || DEFAULT_CONFIG.defaultLocale,
+      ...(normalizedLocales && normalizedLocales.length > 0 ? { locales: normalizedLocales } : {}),
       postsSyncLimit: parsed.postsSyncLimit || DEFAULT_CONFIG.postsSyncLimit,
       mediaSyncLimit: parsed.mediaSyncLimit || DEFAULT_CONFIG.mediaSyncLimit,
       concurrency: parsed.concurrency || DEFAULT_CONFIG.concurrency,

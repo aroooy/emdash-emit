@@ -29,6 +29,7 @@ import {
   createMediaMirrorSession,
   type PullResult,
   type ListRemoteArticlesOptions,
+  type RemoteArticleItem,
 } from './pull/index.js';
 import {
   findLocalFilesByUlid,
@@ -49,7 +50,12 @@ import {
 } from './taxonomies.js';
 import { pullMedia, type PullMediaResult } from './media/index.js';
 import { updateConfigSyncedVersion } from '../utils/config.js';
-import { CONTENT_DIR, discoverLocalCollections } from '../utils/workspace.js';
+import {
+  CONTENT_DIR,
+  discoverCollectionLocales,
+  discoverLocalCollections,
+  discoverWorkspaceLocales,
+} from '../utils/workspace.js';
 import {
   createAuthedFetch,
   fetchPreviewAndLiveUrls,
@@ -65,6 +71,7 @@ import {
 import { ApiError } from '../client/error.js';
 import { acquireLock, releaseLock } from '../client/lock.js';
 import { extractComparisonRev, extractRev, isSameRev, unwrapItem } from '../client/api.js';
+import { extractLocaleFromRaw } from '../client/mapper.js';
 import { parseMarkdown, serializeMarkdown, type Frontmatter } from '../utils/frontmatter.js';
 import { extractDatePrefixFromPath } from '../utils/naming.js';
 import { isCanonicalUlid } from '../utils/ulid.js';
@@ -121,6 +128,10 @@ export interface PullBatchOptions extends ListRemoteArticlesOptions {
   mediaSyncLimit?: number;
   /** When true, skips taxonomy synchronization before article batch pull. */
   postsOnly?: boolean;
+  /** Optional explicit single-locale filter (`--locale <lang>`). */
+  locale?: string;
+  /** Optional configured locales from `.emit/config.json` (`locales`). */
+  locales?: string[];
   onTaxonomySync?: (result: OrchestratorTaxonomiesResult) => void;
   onProgress?: (progress: { current: number; total: number; item: PullResult }) => void;
 }
@@ -156,6 +167,10 @@ export interface PullBatchResult {
   taxonomies?: OrchestratorTaxonomiesResult;
   /** Collections actually pulled in this batch run. */
   collectionsPulled?: string[];
+  /** Locales queried via per-locale sliding windows (absent in unfiltered fast path). */
+  localesPulled?: string[];
+  /** Non-fatal warnings emitted during per-locale filtering (dedupe, mismatch, or 400 fallback). */
+  localeWarnings?: string[];
 }
 
 export interface PullSingleArticleOptions {
@@ -350,16 +365,112 @@ export async function pullBatch(options: PullBatchOptions): Promise<PullBatchRes
 
   const concurrency = resolveConcurrency({}, { concurrency: options.concurrency });
 
+  const explicitLocale = options.locale?.trim().toLowerCase() || undefined;
+  const configuredLocales = Array.from(
+    new Set((options.locales ?? []).map((l) => l.trim().toLowerCase()).filter((l) => l.length > 0)),
+  );
+  const autoDiscoveredLocales =
+    !explicitLocale && configuredLocales.length === 0
+      ? discoverWorkspaceLocales(options.workspaceRoot, targetCollections)
+      : [];
+
+  const localesPulledSet = new Set<string>();
+  const localeWarnings: string[] = [];
+
   for (const col of targetCollections) {
-    const remoteList = await listRemoteArticles(col, {
-      origin: options.origin,
-      token: options.token,
-      refreshToken: options.refreshToken,
-      limit: options.all ? undefined : limit,
-      all: options.all,
-      status: options.status,
-      fetchFn: options.fetchFn,
-    });
+    let perLocaleMode = false;
+    let colLocales: string[] = [];
+
+    if (explicitLocale) {
+      perLocaleMode = true;
+      colLocales = [explicitLocale];
+    } else if (configuredLocales.length > 0) {
+      const merged = Array.from(
+        new Set([...configuredLocales, ...discoverCollectionLocales(options.workspaceRoot, col)]),
+      );
+      if (merged.length >= 2) {
+        perLocaleMode = true;
+        colLocales = merged;
+      }
+    } else if (autoDiscoveredLocales.length >= 2) {
+      perLocaleMode = true;
+      colLocales = autoDiscoveredLocales;
+    }
+
+    let effectivePerLocale = perLocaleMode;
+    let effectiveColLocales = [...colLocales];
+    let remoteList: RemoteArticleItem[];
+
+    if (!perLocaleMode) {
+      remoteList = await listRemoteArticles(col, {
+        origin: options.origin,
+        token: options.token,
+        refreshToken: options.refreshToken,
+        limit: options.all ? undefined : limit,
+        all: options.all,
+        status: options.status,
+        fetchFn: options.fetchFn,
+      });
+    } else {
+      const seenItemsById = new Map<string, { item: RemoteArticleItem; firstLocale: string }>();
+      remoteList = [];
+      let fallbackTriggered = false;
+
+      for (const loc of colLocales) {
+        if (fallbackTriggered) break;
+        let locFallbackReason: string | undefined;
+        const locItems = await listRemoteArticles(col, {
+          origin: options.origin,
+          token: options.token,
+          refreshToken: options.refreshToken,
+          limit: options.all ? undefined : limit,
+          all: options.all,
+          status: options.status,
+          locale: loc,
+          onLocaleFilterFallback: (reason) => {
+            if (!locFallbackReason) {
+              locFallbackReason = reason;
+            }
+          },
+          fetchFn: options.fetchFn,
+        });
+
+        if (locFallbackReason) {
+          fallbackTriggered = true;
+          effectivePerLocale = false;
+          effectiveColLocales = [];
+          localeWarnings.push(locFallbackReason);
+          seenItemsById.clear();
+          remoteList = [];
+          for (const item of locItems) {
+            if (!seenItemsById.has(item.id)) {
+              seenItemsById.set(item.id, { item, firstLocale: loc });
+              remoteList.push(item);
+            }
+          }
+          break;
+        }
+
+        localesPulledSet.add(loc);
+        for (const item of locItems) {
+          const existing = seenItemsById.get(item.id);
+          if (existing) {
+            localeWarnings.push(
+              `Skipped duplicate article ${item.id} (${item.slug || 'untitled'}) returned under locale "${loc}" (already collected under "${existing.firstLocale}")`,
+            );
+            continue;
+          }
+          const remoteLocale = extractLocaleFromRaw(item.rawItem).trim().toLowerCase();
+          if (remoteLocale && remoteLocale !== loc) {
+            localeWarnings.push(
+              `Article ${item.id} (${item.slug || 'untitled'}) returned for ?locale=${loc} has remote locale "${remoteLocale}"`,
+            );
+          }
+          seenItemsById.set(item.id, { item, firstLocale: loc });
+          remoteList.push(item);
+        }
+      }
+    }
     totalRemote += remoteList.length;
 
     let candidatesToPrune: SyncState[] = [];
@@ -371,14 +482,25 @@ export async function pullBatch(options: PullBatchOptions): Promise<PullBatchRes
       const targetStatus = options.status || 'all';
       const contentPrefixPosix = `${CONTENT_DIR}/${col}/`;
       const contentPrefixNative = path.join(CONTENT_DIR, col) + path.sep;
+      const localePrefixes = effectivePerLocale
+        ? effectiveColLocales.map((loc) => ({
+            posix: `${CONTENT_DIR}/${col}/${loc}/`,
+            native: path.join(CONTENT_DIR, col, loc) + path.sep,
+          }))
+        : [];
 
       for (const syncState of allLocalSyncs) {
-        const belongsToCollection =
-          collectionEntryIds.has(syncState.id) ||
-          syncState.localFilePath.startsWith(contentPrefixPosix) ||
-          syncState.localFilePath.startsWith(contentPrefixNative);
+        const belongsToScope = effectivePerLocale
+          ? localePrefixes.some(
+              (p) =>
+                syncState.localFilePath.startsWith(p.posix) ||
+                syncState.localFilePath.startsWith(p.native),
+            )
+          : collectionEntryIds.has(syncState.id) ||
+            syncState.localFilePath.startsWith(contentPrefixPosix) ||
+            syncState.localFilePath.startsWith(contentPrefixNative);
 
-        if (!belongsToCollection) continue;
+        if (!belongsToScope) continue;
 
         if (targetStatus !== 'all' && syncState.status !== targetStatus) {
           continue;
@@ -546,6 +668,8 @@ export async function pullBatch(options: PullBatchOptions): Promise<PullBatchRes
     items: results,
     taxonomies: taxonomiesResult,
     collectionsPulled: targetCollections,
+    localesPulled: localesPulledSet.size > 0 ? Array.from(localesPulledSet) : undefined,
+    localeWarnings: localeWarnings.length > 0 ? localeWarnings : undefined,
   };
 }
 

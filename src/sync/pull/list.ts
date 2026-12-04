@@ -98,6 +98,7 @@ async function fetchStatusArticles(
   const items: RemoteArticleItem[] = [];
   let cursor: string | undefined = undefined;
   let batchLimit = serverMaxLimit;
+  let effectiveLocale = options.locale?.trim().toLowerCase() || undefined;
 
   while (items.length < targetTotal) {
     const remaining = targetTotal - items.length;
@@ -106,6 +107,9 @@ async function fetchStatusArticles(
     const url = new URL(articleContentEndpoint(options.origin, collection));
     url.searchParams.set('status', status);
     url.searchParams.set('limit', String(currentBatch));
+    if (effectiveLocale) {
+      url.searchParams.set('locale', effectiveLocale);
+    }
     if (cursor) {
       url.searchParams.set('cursor', cursor);
     }
@@ -118,13 +122,15 @@ async function fetchStatusArticles(
       },
     });
 
-    // Adaptive fallback if server responds with validation error on limit
+    // Adaptive fallback if server responds with validation error on limit or unsupported ?locale=
     if (!res.ok && res.status === 400) {
+      let limitMatched = false;
       try {
         const errJson = (await res.clone().json()) as Record<string, unknown>;
         const errMsg = JSON.stringify(errJson);
         const match = errMsg.match(/expected number to be <=(\d+)/);
         if (match && Number(match[1]) < batchLimit) {
+          limitMatched = true;
           batchLimit = Number(match[1]);
           url.searchParams.set('limit', String(Math.min(remaining, batchLimit)));
           res = await fetchFn(url.toString(), {
@@ -137,6 +143,22 @@ async function fetchStatusArticles(
         }
       } catch {
         // Continue to normal error handling below
+      }
+
+      if (!res.ok && res.status === 400 && !limitMatched && effectiveLocale) {
+        const droppedLocale = effectiveLocale;
+        effectiveLocale = undefined;
+        url.searchParams.delete('locale');
+        options.onLocaleFilterFallback?.(
+          `Remote server rejected ?locale=${droppedLocale} (HTTP 400); falling back to unfiltered pull`,
+        );
+        res = await fetchFn(url.toString(), {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${options.token}`,
+            Accept: 'application/json',
+          },
+        });
       }
     }
 

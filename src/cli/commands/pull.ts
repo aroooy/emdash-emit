@@ -277,6 +277,7 @@ async function runBatchPull(
     explicitCollection?: string;
     collection: string;
     status: 'all' | 'draft' | 'published';
+    locale?: string;
     concurrencyOption?: string;
     limitOverride?: number;
     force?: boolean;
@@ -330,6 +331,8 @@ async function runBatchPull(
     refreshToken: ctx.auth.refreshToken,
     limit,
     status,
+    locale: args.locale,
+    locales: ctx.config.locales,
     force: args.force,
     localMediaRefs,
     concurrency,
@@ -345,12 +348,19 @@ async function runBatchPull(
     onProgress: printBatchPullProgress,
   });
 
+  for (const warning of batchResult.localeWarnings ?? []) {
+    console.warn(`⚠️ ${warning}`);
+  }
+
   if (batchResult.total === 0 && (!batchResult.deleted || batchResult.deleted === 0)) {
     console.log('No remote articles found.');
     return;
   }
 
   printBatchPullSummary(status, batchResult);
+  if (batchResult.localesPulled && batchResult.localesPulled.length > 0) {
+    console.log(`🌐 Locales pulled: ${batchResult.localesPulled.join(', ')}`);
+  }
 
   if (args.includeMedia) {
     await runBatchIncludeMediaStage(ctx, args.metadataOnly);
@@ -369,6 +379,7 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
       'Collection name (omit to sync config.collections or auto-discovered collections)',
     )
     .option('-s, --status <status>', 'Filter by status: "all", "draft", or "published"', 'all')
+    .option('--locale <locale>', 'Pull only articles matching a single locale (e.g., ja, en)')
     .option('--no-prune', 'Do not prune local articles outside the sync window')
     .option(
       '-l, --limit <number>',
@@ -611,6 +622,7 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
             explicitCollection,
             collection,
             status: options.status,
+            locale: options.locale,
             concurrencyOption: options.concurrency,
             limitOverride,
             force: options.force,

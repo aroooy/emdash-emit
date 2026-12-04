@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.3] - 2026-12-04
+
+### Added
+
+- **Per-Locale Sliding Window (`collection × locale`) with Single-Locale Fast Path**:
+  - Added optional `locales?: string[]` in `.emit/config.json` (`loadConfig()` trims, lowercases, and deduplicates entries) and Layer 0 locale discovery helpers (`discoverCollectionLocales()`, `discoverWorkspaceLocales()` in `src/utils/workspace.ts`) ignoring reserved subdirectories (`drafts`, `_trash`, `conflicts`, `draft`, `published`, dot-dirs).
+  - Updated `pullBatch()` (`src/sync/orchestrator.ts`) and `fetchStatusArticles()` (`src/sync/pull/list.ts`) to resolve locale mode per collection:
+    - Explicit `--locale <lang>` / `sync_pull.locale`: pulls only that locale with `?locale=<lang>`.
+    - Multi-locale (`config.locales` merged with local `content/<col>/<locale>/` or auto-discovered from `pullTaxonomies()` when `>= 2` locales exist): queries each `(collection, locale)` sliding window independently so high-volume locales never push other languages out of the window.
+    - Single-locale (`<= 1` locale): keeps the zero-overhead unfiltered fast path (zero `?locale=` calls).
+  - Scoped batch pruning in per-locale mode strictly to `content/<col>/<locale>/` prefixes so targeted `--locale` pulls never prune other languages, deduplicated duplicate ULIDs first-wins with warnings, warned on remote/query locale mismatches, and added one-shot HTTP `400` `?locale=` fallback for older EmDash servers.
+  - Added `--locale <locale>` to `emit pull` (`src/cli/commands/pull.ts`) and `locale?: string` to MCP `sync_pull` (`src/mcp/tools/sync-pull.ts`), with unit tests in `tests/per_locale_window.test.ts`.
+
+---
+
 ## [0.3.2] - 2026-12-04
 
 ### Fixed

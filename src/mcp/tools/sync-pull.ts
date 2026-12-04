@@ -80,6 +80,10 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
         .enum(['all', 'draft', 'published'])
         .optional()
         .describe('Filter articles by status (batch mode, defaults to "all")'),
+      locale: z
+        .string()
+        .optional()
+        .describe('Pull only articles matching a single locale (e.g., "ja", "en")'),
       force: z
         .boolean()
         .optional()
@@ -397,6 +401,8 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
           refreshToken: ctx.auth.refreshToken,
           limit,
           status: args.status,
+          locale: args.locale,
+          locales: ctx.config.locales,
           force: args.force,
           prune: shouldPrune,
           localMediaRefs,
@@ -488,9 +494,17 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
           mediaMsg += `\nMedia (library pass, limit ${mediaLimit}): ${mediaResult.total} items (${mediaResult.downloaded} downloaded, ${mediaResult.skipped} up-to-date).`;
         }
 
+        const localesNote =
+          batchResult.localesPulled && batchResult.localesPulled.length > 0
+            ? `; locales: ${batchResult.localesPulled.join(', ')}`
+            : '';
+        const localeWarnMsg =
+          batchResult.localeWarnings && batchResult.localeWarnings.length > 0
+            ? `\n${batchResult.localeWarnings.map((w) => `⚠️ ${w}`).join('\n')}`
+            : '';
         const warnLine = ctx.originWarning ? `\n\n${ctx.originWarning}` : '';
         return formatToolTextWithMeta(
-          `✅ Synced ${batchResult.total} articles (${targetCollections.join(', ')}; ${batchResult.updated} updated, ${batchResult.skipped} up-to-date/skipped${deletedMsg}).${discoveryWarnLine}${taxonomiesMsg}${mediaMsg}${preservedMsg}${pruneSkippedMsg}${quarantineMsg}${detailBlock}${warnLine}`,
+          `✅ Synced ${batchResult.total} articles (${targetCollections.join(', ')}; ${batchResult.updated} updated, ${batchResult.skipped} up-to-date/skipped${deletedMsg}${localesNote}).${discoveryWarnLine}${localeWarnMsg}${taxonomiesMsg}${mediaMsg}${preservedMsg}${pruneSkippedMsg}${quarantineMsg}${detailBlock}${warnLine}`,
           ctx.meta,
           'You can now read or edit these local Markdown files directly.',
         );
