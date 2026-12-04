@@ -29,6 +29,7 @@ import {
   resolveConflict,
   pruneConflicts,
 } from '../../sync/conflicts.js';
+import { applyJsonOffload, type OffloadMode } from '../../presentation/mcp_offload.js';
 import { formatToolError, formatToolSuccess, withResolvedContext } from '../tool-errors.js';
 
 export function registerSyncConflictsTool(
@@ -78,22 +79,42 @@ export function registerSyncConflictsTool(
         .string()
         .optional()
         .describe('Collection containing conflicts (defaults to "posts")'),
+      offload: z
+        .enum(['auto', 'never', 'always'])
+        .optional()
+        .describe(
+          'Offload large list/diff payloads (>6KB) to .emit/queries/: "auto" (default), "never", or "always"',
+        ),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>
       withResolvedContext(resolveContext, args, (ctx) => {
         const collection = args.collection || ctx.config.defaultCollection || 'posts';
+        const offloadMode: OffloadMode = args.offload ?? 'auto';
 
         if (args.action === 'list') {
           const items = listConflicts(ctx.root, collection);
-          return formatToolSuccess(
-            {
-              conflicts: items,
+          const fullPayload = {
+            conflicts: items,
+            count: items.length,
+            collection,
+          };
+          const offloaded = applyJsonOffload({
+            workspaceRoot: ctx.root,
+            kind: 'conflicts-list',
+            mode: offloadMode,
+            fullPayload,
+            hitCount: items.length,
+            buildSummary: (offloadPath, offloadBytes) => ({
               count: items.length,
               collection,
-            },
-            ctx.meta,
-          );
+              firstConflicts: items.slice(0, 5),
+              offloadPath,
+              offloadBytes,
+              hint: `Full conflict list (${items.length} items) written to ${offloadPath}.`,
+            }),
+          });
+          return formatToolSuccess(offloaded.payload, ctx.meta);
         }
 
         if (args.action === 'diff') {
@@ -108,7 +129,21 @@ export function registerSyncConflictsTool(
             filePath: args.filePath,
             collection,
           });
-          return formatToolSuccess(diffResult as unknown as Record<string, unknown>, ctx.meta);
+          const fullPayload = diffResult as unknown as Record<string, unknown>;
+          const offloaded = applyJsonOffload({
+            workspaceRoot: ctx.root,
+            kind: 'conflicts-diff',
+            mode: offloadMode,
+            fullPayload,
+            buildSummary: (offloadPath, offloadBytes) => ({
+              filePath: args.filePath,
+              collection,
+              offloadPath,
+              offloadBytes,
+              hint: `Large conflict diff written to ${offloadPath}. Use read_file or offload="never".`,
+            }),
+          });
+          return formatToolSuccess(offloaded.payload, ctx.meta);
         }
 
         if (args.action === 'resolve') {

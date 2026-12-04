@@ -31,6 +31,7 @@ import {
   type WorkspaceStatusResult,
 } from '../../sync/status.js';
 import { formatToolError, formatToolSuccess, withResolvedContext } from '../tool-errors.js';
+import { applyJsonOffload, type OffloadMode } from '../../presentation/mcp_offload.js';
 import { resolvePostsSyncLimit } from '../../utils/sync-limit-precedence.js';
 import { isSnapshotStale, snapshotAgeDays } from '../../utils/snapshot-freshness.js';
 
@@ -73,6 +74,12 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
         .boolean()
         .optional()
         .describe('With i18n: true, include full per-group article details (larger payload)'),
+      offload: z
+        .enum(['auto', 'never', 'always'])
+        .optional()
+        .describe(
+          'Offload large payloads (>6KB, e.g. coverageDetail:true) to .emit/queries/: "auto" (default), "never", or "always"',
+        ),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>
@@ -215,7 +222,27 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
             : {}),
         };
 
-        return formatToolSuccess(responsePayload, ctx.meta);
+        const offloadMode: OffloadMode = args.offload ?? (args.coverageDetail ? 'auto' : 'never');
+        const offloaded = applyJsonOffload({
+          workspaceRoot: ctx.root,
+          kind: 'status',
+          mode: offloadMode,
+          fullPayload: responsePayload,
+          buildSummary: (offloadPath, offloadBytes) => ({
+            summary: responsePayload.summary,
+            window: responsePayload.window,
+            ...(responsePayload.snapshot ? { snapshot: responsePayload.snapshot } : {}),
+            ...(responsePayload.conflictsNote
+              ? { conflictsNote: responsePayload.conflictsNote }
+              : {}),
+            ...(responsePayload.warnings ? { warnings: responsePayload.warnings } : {}),
+            offloadPath,
+            offloadBytes,
+            hint: `Full status payload written to ${offloadPath}. Use read_file or offload="never".`,
+          }),
+        });
+
+        return formatToolSuccess(offloaded.payload, ctx.meta);
       }),
   );
 }

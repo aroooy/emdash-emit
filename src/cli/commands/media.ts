@@ -20,6 +20,8 @@
  * SOFTWARE.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Command } from 'commander';
 import {
   collectLocalMirrorIndex,
@@ -58,6 +60,11 @@ export function registerMediaSearchCommand(
     )
     .option('--until <date>', 'Only assets created on or before this date (same formats)')
     .option('--suggest-keywords', 'Append the top local tag slugs as search hints')
+    .option('--facets', 'Include 0-HTTP pre-limit facet counts (byMimeType, byMirrored, byYear)')
+    .option(
+      '--out <path>',
+      'Write full JSON search result to a file (relative to workspace or absolute)',
+    )
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
     .action(async (query: string | undefined, options) => {
       try {
@@ -74,6 +81,7 @@ export function registerMediaSearchCommand(
           mirrorIndex,
           cache: ctx.cache,
           mirroredOnly: Boolean(options.mirroredOnly),
+          facets: Boolean(options.facets),
         });
 
         const rangeLabel = [
@@ -111,6 +119,17 @@ export function registerMediaSearchCommand(
 
         if (framing.truncatedHint) {
           console.log(`\nℹ️ ${framing.truncatedHint}`);
+        }
+        if (result.facets) {
+          console.log(
+            `\n📊 Facets: mirrored=${JSON.stringify(result.facets.byMirrored)} | mime=${JSON.stringify(result.facets.byMimeType)} | years=${JSON.stringify(result.facets.byYear)}`,
+          );
+        }
+        if (options.out) {
+          const outPath = path.resolve(ctx.root, options.out);
+          fs.mkdirSync(path.dirname(outPath), { recursive: true });
+          fs.writeFileSync(outPath, JSON.stringify(result, null, 2), 'utf8');
+          console.log(`\n💾 Full results written to ${options.out}`);
         }
         if (framing.userNotice) {
           console.log(`\n⚠️ ${framing.userNotice}`);

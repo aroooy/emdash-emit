@@ -40,6 +40,7 @@ import {
   resolveArticleDateField,
 } from './query.js';
 import {
+  type ArticleSearchFacets,
   type ArticleSearchHit,
   type ArticleSearchOptions,
   type ArticleSearchResult,
@@ -100,6 +101,8 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
   const normalizedMissingLocale = options.missingLocale?.trim().toLowerCase();
   const ungroupedOnly = Boolean(options.ungrouped);
   const showBody = Boolean(options.showBody);
+  const bodyOut = Boolean(options.bodyOut);
+  const wantFacets = Boolean(options.facets);
   const maxBodyChars = Math.min(32_000, Math.max(200, Math.floor(options.maxBodyChars ?? 8000)));
   const normalizedTranslationGroup = options.translationGroup?.trim().toUpperCase();
   const normalizedTag = options.tag?.trim().toLowerCase();
@@ -123,16 +126,18 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
 
   const limit =
     showBody && !normalizedId
-      ? Math.min(Math.max(1, Math.floor(options.limit ?? 3)), 5)
+      ? bodyOut
+        ? Math.min(Math.max(1, Math.floor(options.limit ?? 10)), 20)
+        : Math.min(Math.max(1, Math.floor(options.limit ?? 3)), 5)
       : clampSearchLimit(options.limit);
 
   const snapshotMeta = options.cache?.getSnapshotMeta(collection) ?? null;
   const snapshotRows =
     snapshotMeta && options.cache ? options.cache.listSnapshotArticles(collection) : [];
 
-  // Pass 1 (when missingLocale is set): build unified local + snapshot translation-group locale map
+  // Pass 1 (when missingLocale or facets is set): build unified local + snapshot translation-group locale map
   const groupLocalesMap = new Map<string, Set<string>>();
-  if (normalizedMissingLocale) {
+  if (normalizedMissingLocale || wantFacets) {
     const groupSeenDiskIds = new Set<string>();
     for (const { fullPath } of iterWorkspaceArticles(root, collection, {
       statuses: ['published', 'draft'],
@@ -207,6 +212,38 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
     : ['published', 'draft'];
 
   const hits: ArticleSearchHit[] = [];
+  const facetEntries: Array<{
+    categories: string[];
+    presentKey: string;
+    year: string;
+    status: string;
+  }> = [];
+  const recordFacet = (
+    categories: string[],
+    articleLocale: string | undefined,
+    translationGroup: string | undefined,
+    publishedAt: string | null | undefined,
+    createdAt: string | undefined,
+    status: string,
+  ): void => {
+    if (!wantFacets) return;
+    const ownLoc = (articleLocale?.trim() || 'ja').toLowerCase();
+    let presentKey = 'ungrouped';
+    if (translationGroup) {
+      const set = groupLocalesMap.get(translationGroup.toUpperCase()) ?? new Set([ownLoc]);
+      presentKey = Array.from(set).sort().join(',');
+    } else if (articleLocale?.trim()) {
+      presentKey = ownLoc;
+    }
+    const dateStr = publishedAt || createdAt;
+    const year = dateStr && /^\d{4}/.test(dateStr) ? dateStr.slice(0, 4) : 'undated';
+    facetEntries.push({
+      categories,
+      presentKey,
+      year,
+      status: status || 'unknown',
+    });
+  };
   const seenDiskIds = new Set<string>();
   let scannedCount = 0;
 
@@ -353,6 +390,14 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
       matchedOn.push(normalizedId ? 'id' : 'recency');
     }
 
+    recordFacet(
+      categories,
+      articleLocale,
+      articleTranslationGroup,
+      dates.publishedAt,
+      dates.createdAt,
+      articleStatus,
+    );
     hits.push({
       id: articleId,
       slug: articleSlug || null,
@@ -482,6 +527,14 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
       }
 
       const isUnverifiedBody = row.bodySource === 'list-stale';
+      recordFacet(
+        categories,
+        rowLocale,
+        rowTranslationGroup,
+        dates.publishedAt,
+        dates.createdAt,
+        rowStatus,
+      );
       hits.push({
         id: row.id,
         slug: rowSlug || null,
@@ -513,6 +566,29 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
   const truncated = hits.length > limit;
   const slicedHits = hits.slice(0, limit);
 
+  let facets: ArticleSearchFacets | undefined;
+  if (wantFacets) {
+    const byCategoryRaw: Record<string, number> = {};
+    const byPresentLocales: Record<string, number> = {};
+    const byYear: Record<string, number> = {};
+    const byStatus: Record<string, number> = {};
+    for (const entry of facetEntries) {
+      for (const c of entry.categories) {
+        if (c) byCategoryRaw[c] = (byCategoryRaw[c] || 0) + 1;
+      }
+      byPresentLocales[entry.presentKey] = (byPresentLocales[entry.presentKey] || 0) + 1;
+      byYear[entry.year] = (byYear[entry.year] || 0) + 1;
+      byStatus[entry.status] = (byStatus[entry.status] || 0) + 1;
+    }
+    const byCategory: Record<string, number> = {};
+    for (const [k, v] of Object.entries(byCategoryRaw)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 20)) {
+      byCategory[k] = v;
+    }
+    facets = { byCategory, byPresentLocales, byYear, byStatus };
+  }
+
   return {
     hits: slicedHits,
     searchMode: 'local',
@@ -524,5 +600,6 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
     taxonomyFetchCount: 0,
     taxonomyCacheHitCount: 0,
     ...(snapshotInfo ? { snapshot: snapshotInfo } : {}),
+    ...(facets ? { facets } : {}),
   };
 }

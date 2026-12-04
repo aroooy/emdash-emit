@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.15] - 2026-12-04
+
+### Added
+
+- **MCP Context Economy (`compact` hits, 0-HTTP `facets`, `.emit/queries/` `offload`, and `bodyOut`)**:
+  - Added Layer 3 `src/presentation/mcp_offload.ts` (`applyJsonOffload`, `applyTextOffload`, `compactArticleHit`, `compactMediaHit`, `writeBodyOffloadFile`, rolling GC up to 30 query files / 50 body files) plus `.emit/queries/` cleanup in `clearWorkspaceSnapshot()` and `queries/` in `EMIT_GITIGNORE_TEMPLATE`.
+  - Added 0-HTTP pre-limit `facets` (`byCategory`, `byPresentLocales`, `byYear`, `byStatus` for articles; `byMimeType`, `byMirrored`, `byYear` for media) and `bodyOut` (`.emit/queries/bodies/<id>.md`, raising `showBody` limit cap to 10/max 20) across MCP (`sync_article_search`, `sync_media_search`) and CLI (`emit article-search --facets --body-out --out`, `emit media-search --facets --out`).
+  - Wired `offload: 'auto' | 'never' | 'always'` (default `'auto'` at >6KB or >10 hits; `'never'` opt-in on `sync_doctor` keeping non-`ok` checks inline; `'auto'` on `sync_status` when `coverageDetail: true`) across `sync_article_search`, `sync_media_search`, `sync_diff`, `sync_conflicts`, `sync_status`, and `sync_doctor`.
+
+### Changed
+
+- **MCP Search Default Detail (`detail: 'compact'` vs `'full'`)**:
+  - `sync_article_search` and `sync_media_search` now default to `detail: 'compact'` (omitting `null` keys, duplicated `snapshot` metadata while keeping `snapshotCount` + full `framing`, and uniform browse `matchedOn: ["recency"]`, while always preserving truthy epistemic flags `quarantined`, `bodyUnverified`, `enrichedFromSnapshot`, `enrichmentStale`). Pass `detail: 'full'` + `offload: 'never'` for the exact legacy payload.
+
+---
+
 ## [0.2.14] - 2026-12-04
 
 ### Added

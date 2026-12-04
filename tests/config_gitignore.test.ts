@@ -59,7 +59,13 @@ describe('ensureEmitGitignore (v0.1.38 P3)', () => {
     expect(result.path).toBe(path.join(emitDir, '.gitignore'));
     expect(fs.readFileSync(result.path, 'utf8')).toBe(EMIT_GITIGNORE_TEMPLATE);
 
-    for (const pattern of ['cache.db', 'cache.db-wal', 'cache.db-shm', 'mcp_state.json']) {
+    for (const pattern of [
+      'cache.db',
+      'cache.db-wal',
+      'cache.db-shm',
+      'mcp_state.json',
+      'queries/',
+    ]) {
       expect(EMIT_GITIGNORE_TEMPLATE).toContain(pattern);
     }
     // A backup rotation writes cache.db.bak-<n>, so the glob must be a glob and not one literal name.
@@ -80,7 +86,9 @@ describe('ensureEmitGitignore (v0.1.38 P3)', () => {
     fs.copyFileSync(path.join(emitDir, '.gitignore'), path.join(tempRepoDir, '.gitignore'));
 
     const isIgnored = (file: string): boolean => {
-      fs.writeFileSync(path.join(tempRepoDir, file), 'x');
+      const target = path.join(tempRepoDir, file);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, 'x');
       const status = spawnSync('git', ['check-ignore', '-q', file], {
         cwd: tempRepoDir,
         encoding: 'utf8',
@@ -89,7 +97,14 @@ describe('ensureEmitGitignore (v0.1.38 P3)', () => {
       return status.status === 0;
     };
 
-    for (const file of ['cache.db', 'cache.db-wal', 'cache.db-shm', 'cache.db.bak-20261119']) {
+    for (const file of [
+      'cache.db',
+      'cache.db-wal',
+      'cache.db-shm',
+      'cache.db.bak-20261119',
+      'queries/x.json',
+      'queries/bodies/x.md',
+    ]) {
       expect(isIgnored(file), `${file} must be ignored`).toBe(true);
     }
 

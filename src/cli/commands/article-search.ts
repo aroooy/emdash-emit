@@ -20,6 +20,8 @@
  * SOFTWARE.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Command } from 'commander';
 import { searchRemoteArticles } from '../../sync/article_search/index.js';
 import {
@@ -28,6 +30,7 @@ import {
   formatArticleSearchHeader,
   formatArticleSearchHit,
 } from '../../presentation/article_report.js';
+import { writeBodyOffloadFile } from '../../presentation/mcp_offload.js';
 import type { CliContextResolver } from '../context.js';
 import { reportActionFailure } from '../report-failure.js';
 
@@ -57,8 +60,20 @@ export function registerArticleSearchCommand(
       'Include verified Markdown body in output (0-HTTP; caps limit to 3/max 5 without --id)',
     )
     .option(
+      '--body-out',
+      'Write bodies to .emit/queries/bodies/<id>.md instead of printing inline (with --show-body)',
+    )
+    .option(
       '--max-body-chars <number>',
       'Max body characters per hit when --show-body is set (default 8000, max 32000)',
+    )
+    .option(
+      '--facets',
+      'Include 0-HTTP pre-limit facet counts (byCategory, byPresentLocales, byYear, byStatus)',
+    )
+    .option(
+      '--out <path>',
+      'Write full JSON search result to a file (relative to workspace or absolute)',
     )
     .option(
       '--since <date>',
@@ -103,7 +118,9 @@ export function registerArticleSearchCommand(
           dateField: options.dateField,
           live: isLive,
           showBody: Boolean(options.showBody),
+          bodyOut: Boolean(options.bodyOut),
           maxBodyChars,
+          facets: Boolean(options.facets),
           limit,
           includeConflicts: Boolean(options.includeConflicts),
           workspaceRoot: ctx.root,
@@ -133,8 +150,28 @@ export function registerArticleSearchCommand(
         } else {
           console.log('');
           result.hits.forEach((hit, i) => {
-            console.log(formatArticleSearchHit(hit, i));
+            if (options.bodyOut && options.showBody && hit.body !== undefined) {
+              const written = writeBodyOffloadFile(ctx.root, hit.id, hit.body);
+              const { body: _b, bodyTruncated: _bt, ...withoutBody } = hit;
+              console.log(formatArticleSearchHit(withoutBody, i));
+              console.log(`     📄 Body written: ${written.relPath} (${written.chars} chars)`);
+            } else {
+              console.log(formatArticleSearchHit(hit, i));
+            }
           });
+        }
+
+        if (result.facets) {
+          console.log(
+            `\n📊 Facets: status=${JSON.stringify(result.facets.byStatus)} | locales=${JSON.stringify(result.facets.byPresentLocales)} | years=${JSON.stringify(result.facets.byYear)} | categories=${JSON.stringify(result.facets.byCategory)}`,
+          );
+        }
+
+        if (options.out) {
+          const outPath = path.resolve(ctx.root, options.out);
+          fs.mkdirSync(path.dirname(outPath), { recursive: true });
+          fs.writeFileSync(outPath, JSON.stringify(result, null, 2), 'utf8');
+          console.log(`\n💾 Full results written to ${options.out}`);
         }
 
         const framing = buildSnapshotSearchFraming({

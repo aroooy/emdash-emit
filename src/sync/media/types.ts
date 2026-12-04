@@ -294,6 +294,12 @@ export interface MediaSearchHit {
   matchedOn: Array<'filename' | 'alt' | 'caption' | 'storageKey' | 'mirrorStem'>;
 }
 
+export interface MediaSearchFacets {
+  byMimeType: Record<string, number>;
+  byMirrored: { mirrored: number; snapshotOnly: number };
+  byYear: Record<string, number>;
+}
+
 export interface MediaSearchResult {
   hits: MediaSearchHit[];
   /** Records inspected across local mirrors and cached snapshot. */
@@ -308,6 +314,8 @@ export interface MediaSearchResult {
   normalizedQuery: string;
   /** Present when a metadata snapshot exists in cache.db. */
   snapshot?: MediaSearchSnapshotInfo;
+  /** Present when `facets: true` was requested (computed across all matched items before limit). */
+  facets?: MediaSearchFacets;
 }
 
 export interface LocalMirrorEntry {

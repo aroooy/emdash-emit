@@ -63,6 +63,13 @@ export interface ArticleSearchHit {
   matchedOn: Array<'id' | 'title' | 'slug' | 'excerpt' | 'body' | 'tag' | 'category' | 'recency'>;
 }
 
+export interface ArticleSearchFacets {
+  byCategory: Record<string, number>;
+  byPresentLocales: Record<string, number>;
+  byYear: Record<string, number>;
+  byStatus: Record<string, number>;
+}
+
 export interface ArticleSearchResult {
   hits: ArticleSearchHit[];
   searchMode: 'local' | 'fts';
@@ -76,6 +83,7 @@ export interface ArticleSearchResult {
   fallbackReason?: string;
   snapshot?: ArticleSearchSnapshotInfo;
   snapshotEnrichedCount?: number;
+  facets?: ArticleSearchFacets;
 }
 
 export interface ArticleSearchOptions {
@@ -96,8 +104,12 @@ export interface ArticleSearchOptions {
   live?: boolean;
   /** Include verified Markdown body on returned hits (0-HTTP, default mode only). */
   showBody?: boolean;
+  /** Write bodies to `.emit/queries/bodies/<id>.md` instead of inlining (raises showBody limit to 10/max 20). */
+  bodyOut?: boolean;
   /** Max body characters per hit when `showBody` is true (default 8000, max 32000). */
   maxBodyChars?: number;
+  /** Compute 0-HTTP pre-limit facet counts (`byCategory`, `byPresentLocales`, `byYear`, `byStatus`). */
+  facets?: boolean;
   limit?: number;
   collection?: string;
   origin: string;

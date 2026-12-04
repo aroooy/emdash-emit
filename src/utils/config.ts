@@ -172,6 +172,7 @@ export const EMIT_GITIGNORE_TEMPLATE = [
   'cache.db-shm',
   'cache.db.bak-*',
   'mcp_state.json',
+  'queries/',
   '',
 ].join('\n');
 

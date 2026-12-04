@@ -50,6 +50,7 @@ export function searchLocalMirrorMedia(options: {
   mirrorIndex: LocalMirrorIndex;
   cache?: CacheDatabase;
   mirroredOnly?: boolean;
+  facets?: boolean;
 }): MediaSearchResult {
   const { sinceBoundary, untilBoundary } = resolveSearchDateBoundaries({
     since: options.since,
@@ -68,6 +69,23 @@ export function searchLocalMirrorMedia(options: {
   const normalizedQuery = trimmed ? trimmed.toLowerCase() : '';
 
   const limit = clampSearchLimit(options.limit);
+  const wantFacets = Boolean(options.facets);
+  const byMimeType: Record<string, number> = {};
+  const byMirrored = { mirrored: 0, snapshotOnly: 0 };
+  const byYear: Record<string, number> = {};
+  const recordMediaFacet = (
+    mimeType: string | null | undefined,
+    mirrored: boolean,
+    createdAt: string | null | undefined,
+  ): void => {
+    if (!wantFacets) return;
+    const mime = mimeType?.trim() || 'unknown';
+    byMimeType[mime] = (byMimeType[mime] || 0) + 1;
+    if (mirrored) byMirrored.mirrored += 1;
+    else byMirrored.snapshotOnly += 1;
+    const year = createdAt && /^\d{4}/.test(createdAt) ? createdAt.slice(0, 4) : 'undated';
+    byYear[year] = (byYear[year] || 0) + 1;
+  };
 
   const index = options.mirrorIndex;
   const hits: MediaSearchHit[] = [];
@@ -112,6 +130,7 @@ export function searchLocalMirrorMedia(options: {
     if (matchedOn.length === 0) continue;
 
     matchCount++;
+    recordMediaFacet(null, true, entry.createdAt);
     if (hits.length >= limit) continue;
 
     hits.push({
@@ -186,6 +205,7 @@ export function searchLocalMirrorMedia(options: {
       if (matchedOn.length === 0) continue;
 
       matchCount++;
+      recordMediaFacet(row.mimeType, false, row.createdAt);
       if (hits.length >= limit) continue;
 
       hits.push({
@@ -218,5 +238,6 @@ export function searchLocalMirrorMedia(options: {
     truncated: matchCount > hits.length,
     normalizedQuery,
     ...(snapshotInfo ? { snapshot: snapshotInfo } : {}),
+    ...(wantFacets ? { facets: { byMimeType, byMirrored, byYear } } : {}),
   };
 }

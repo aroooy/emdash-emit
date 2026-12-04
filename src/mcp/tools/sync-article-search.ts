@@ -24,6 +24,13 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { searchRemoteArticles } from '../../sync/article_search/index.js';
 import { buildSnapshotSearchFraming } from '../../presentation/article_report.js';
+import {
+  applyJsonOffload,
+  compactArticleHit,
+  writeBodyOffloadFile,
+  type DetailMode,
+  type OffloadMode,
+} from '../../presentation/mcp_offload.js';
 import type { ContextResolver } from '../context.js';
 import { formatToolSuccess, withResolvedContext } from '../tool-errors.js';
 
@@ -33,7 +40,7 @@ export function registerSyncArticleSearchTool(
 ): void {
   server.tool(
     'sync_article_search',
-    'Search articles across local + .emit/cache.db snapshot (0-HTTP exhaustive: id, query, locale, missingLocale, ungrouped, tag, category, status, slug, translationGroup, since/until, showBody), or live:true for keyword-only remote FTS. Use id+showBody to read past articles offline; missingLocale to find untranslated pairs; sync_pull(id, fromSnapshot:true) to edit. If snapshotStatus is missing/stale, run sync_snapshot(capture) first.',
+    'Search articles across local + .emit/cache.db snapshot (0-HTTP: id, query, locale, missingLocale, ungrouped, tag, category, status, slug, translationGroup, since/until, showBody, bodyOut, facets), or live:true for keyword-only remote FTS. Defaults to detail:"compact" and offload:"auto" (.emit/queries/); use detail:"full" or offload:"never" for raw output. See sync_guide(topic:"search").',
     {
       id: z
         .string()
@@ -100,10 +107,34 @@ export function registerSyncArticleSearchTool(
         .boolean()
         .optional()
         .describe('Include verified Markdown body on returned hits (0-HTTP; default mode only)'),
+      bodyOut: z
+        .boolean()
+        .optional()
+        .describe(
+          'Write bodies to .emit/queries/bodies/<id>.md instead of inlining (with showBody=true; raises cap to 10/max 20)',
+        ),
       maxBodyChars: z
         .number()
         .optional()
         .describe('Max body characters per hit when showBody=true (default 8000, max 32000)'),
+      facets: z
+        .boolean()
+        .optional()
+        .describe(
+          'Include 0-HTTP pre-limit counts (byCategory, byPresentLocales, byYear, byStatus); auto-enabled on offload',
+        ),
+      detail: z
+        .enum(['compact', 'full'])
+        .optional()
+        .describe(
+          'Response detail level: "compact" (default, omits nulls/redundant meta) or "full"',
+        ),
+      offload: z
+        .enum(['auto', 'never', 'always'])
+        .optional()
+        .describe(
+          'Offload large payloads (>6KB or >10 hits) to .emit/queries/: "auto" (default), "never", or "always"',
+        ),
       includeConflicts: z
         .boolean()
         .optional()
@@ -113,6 +144,12 @@ export function registerSyncArticleSearchTool(
     async (args) =>
       withResolvedContext(resolveContext, args, async (ctx) => {
         const isLive = Boolean(args.live);
+        const detailMode: DetailMode = args.detail ?? 'compact';
+        const offloadMode: OffloadMode = args.offload ?? 'auto';
+        const wantBodyOut = Boolean(args.bodyOut);
+        const wantFacets =
+          !isLive && args.facets !== false && (Boolean(args.facets) || offloadMode !== 'never');
+
         const result = await searchRemoteArticles({
           id: args.id,
           query: args.query,
@@ -129,7 +166,9 @@ export function registerSyncArticleSearchTool(
           dateField: args.dateField,
           live: isLive,
           showBody: Boolean(args.showBody),
+          bodyOut: wantBodyOut,
           maxBodyChars: args.maxBodyChars,
+          facets: wantFacets,
           limit: args.limit,
           includeConflicts: Boolean(args.includeConflicts),
           workspaceRoot: ctx.root,
@@ -150,17 +189,52 @@ export function registerSyncArticleSearchTool(
           isMcp: true,
         });
 
+        const bodyOutMap = new Map<string, { bodyPath: string; bodyChars: number }>();
+        if (wantBodyOut && args.showBody) {
+          for (const hit of result.hits) {
+            if (hit.body !== undefined) {
+              const written = writeBodyOffloadFile(ctx.root, hit.id, hit.body);
+              bodyOutMap.set(hit.id, { bodyPath: written.relPath, bodyChars: written.chars });
+            }
+          }
+        }
+
+        const omitBrowseMatchedOn =
+          !args.query &&
+          result.hits.length > 0 &&
+          result.hits.every((h) => h.matchedOn.length === 1 && h.matchedOn[0] === 'recency');
+
+        const formattedHits =
+          detailMode === 'full'
+            ? result.hits.map((h) => {
+                const bodyInfo = bodyOutMap.get(h.id);
+                if (!bodyInfo) return h;
+                const { body: _b, bodyTruncated: _bt, ...rest } = h;
+                return { ...rest, ...bodyInfo };
+              })
+            : result.hits.map((h) =>
+                compactArticleHit(h, {
+                  omitBrowseMatchedOn,
+                  bodyOutInfo: bodyOutMap.get(h.id),
+                }),
+              );
+
         const payload: Record<string, unknown> = {
-          query: args.query ?? null,
+          ...(detailMode === 'full' || args.query ? { query: args.query ?? null } : {}),
           searchMode: result.searchMode,
           scannedCount: result.scannedCount,
           walkComplete: result.walkComplete,
           totalCount: result.totalCount,
           truncated: result.truncated,
-          hits: result.hits,
+          hits: formattedHits,
           ...framing,
         };
-        if (result.snapshot) payload.snapshot = result.snapshot;
+        if (detailMode === 'full') {
+          if (result.snapshot) payload.snapshot = result.snapshot;
+        } else if (result.snapshot) {
+          payload.snapshotCount = result.snapshot.articleCount;
+        }
+        if (args.facets === true && result.facets) payload.facets = result.facets;
         if (typeof result.snapshotEnrichedCount === 'number') {
           payload.snapshotEnrichedCount = result.snapshotEnrichedCount;
         }
@@ -170,7 +244,30 @@ export function registerSyncArticleSearchTool(
         if (args.category) payload.category = args.category;
         if (args.status) payload.status = args.status;
 
-        return formatToolSuccess(payload, ctx.meta);
+        const offloaded = applyJsonOffload({
+          workspaceRoot: ctx.root,
+          kind: 'article-search',
+          mode: offloadMode,
+          fullPayload: {
+            ...payload,
+            ...(result.facets ? { facets: result.facets } : {}),
+          },
+          hitCount: result.hits.length,
+          buildSummary: (offloadPath, offloadBytes) => ({
+            totalCount: result.totalCount,
+            scannedCount: result.scannedCount,
+            truncated: result.truncated,
+            ...(result.facets ? { facets: result.facets } : {}),
+            firstHits: formattedHits.slice(0, 5),
+            offloadPath,
+            offloadBytes,
+            hint: `Full results (${formattedHits.length} hits) written to ${offloadPath}. Narrow filters using facets or read the file.`,
+            ...framing,
+            ...(result.snapshot ? { snapshotCount: result.snapshot.articleCount } : {}),
+          }),
+        });
+
+        return formatToolSuccess(offloaded.payload, ctx.meta);
       }),
   );
 }

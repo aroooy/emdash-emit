@@ -24,6 +24,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ContextResolver } from '../context.js';
 import { inspectArticleDiff } from '../../sync/diff.js';
+import { applyTextOffload, type OffloadMode } from '../../presentation/mcp_offload.js';
 import { formatToolTextWithMeta, withResolvedContext } from '../tool-errors.js';
 
 export function registerSyncDiffTool(server: McpServer, resolveContext: ContextResolver): void {
@@ -38,6 +39,12 @@ export function registerSyncDiffTool(server: McpServer, resolveContext: ContextR
           'Relative path to the markdown file to inspect (e.g. "posts/ja/draft/20261103_01...-my-article.md")',
         ),
       id: z.string().optional().describe('Article ID (ULID) to inspect'),
+      offload: z
+        .enum(['auto', 'never', 'always'])
+        .optional()
+        .describe(
+          'Offload large diffs (>6KB) to .emit/queries/*.diff: "auto" (default), "never", or "always"',
+        ),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>
@@ -48,7 +55,25 @@ export function registerSyncDiffTool(server: McpServer, resolveContext: ContextR
           filePath: args.filePath,
           id: args.id,
         });
-        return formatToolTextWithMeta(inspection.formattedOutput, ctx.meta);
+        const offloadMode: OffloadMode = args.offload ?? 'auto';
+        const diffText = inspection.formattedOutput;
+        const offloaded = applyTextOffload({
+          workspaceRoot: ctx.root,
+          kind: 'diff',
+          ext: 'diff',
+          mode: offloadMode,
+          text: diffText,
+          buildSummaryText: (offloadPath, bytes) => {
+            const lines = diffText.split('\n');
+            const added = lines.filter((l) => l.startsWith('+') && !l.startsWith('+++')).length;
+            const removed = lines.filter((l) => l.startsWith('-') && !l.startsWith('---')).length;
+            return [
+              `📄 Diff offloaded to ${offloadPath} (${bytes} bytes, ${lines.length} lines, +${added}/-${removed}).`,
+              `Use read_file on "${offloadPath}" or pass offload="never" to inline.`,
+            ].join('\n');
+          },
+        });
+        return formatToolTextWithMeta(offloaded.text, ctx.meta);
       }),
   );
 }

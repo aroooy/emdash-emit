@@ -24,6 +24,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ContextResolver } from '../context.js';
 import { runWorkspaceDoctor } from '../../sync/doctor.js';
+import { applyJsonOffload, type OffloadMode } from '../../presentation/mcp_offload.js';
 import { formatToolSuccess, withResolvedContext } from '../tool-errors.js';
 
 export function registerSyncDoctorTool(server: McpServer, resolveContext: ContextResolver): void {
@@ -66,10 +67,17 @@ export function registerSyncDoctorTool(server: McpServer, resolveContext: Contex
         .describe(
           'Opt-in (0 HTTP): audit every local article featuredImage against local mirrors and snapshot_media to detect storageKey landmines before push',
         ),
+      offload: z
+        .enum(['auto', 'never', 'always'])
+        .optional()
+        .describe(
+          'Offload large ok check details to .emit/queries/: "never" (default, keeps warnings/errors inline), "auto", or "always"',
+        ),
     },
     async (args) =>
       withResolvedContext(resolveContext, args, async (ctx) => {
         const collection = args.collection || ctx.config.defaultCollection || 'posts';
+        const offloadMode: OffloadMode = args.offload ?? 'never';
         const report = await runWorkspaceDoctor({
           workspaceRoot: ctx.root,
           cache: ctx.cache,
@@ -86,7 +94,31 @@ export function registerSyncDoctorTool(server: McpServer, resolveContext: Contex
           refreshToken: ctx.auth.refreshToken,
         });
 
-        return formatToolSuccess(report as unknown as Record<string, unknown>, ctx.meta);
+        const fullPayload = report as unknown as Record<string, unknown>;
+        const offloaded = applyJsonOffload({
+          workspaceRoot: ctx.root,
+          kind: 'doctor',
+          mode: offloadMode,
+          fullPayload,
+          buildSummary: (offloadPath, offloadBytes) => {
+            const warningsAndErrors = report.checks.filter((c) => c.status !== 'ok');
+            const okCount = report.checks.length - warningsAndErrors.length;
+            return {
+              overallStatus: report.overallStatus,
+              checkCounts: {
+                total: report.checks.length,
+                ok: okCount,
+                nonOk: warningsAndErrors.length,
+              },
+              warningsAndErrors,
+              offloadPath,
+              offloadBytes,
+              hint: `Full doctor report (${report.checks.length} checks) written to ${offloadPath}. All non-ok checks are shown inline above.`,
+            };
+          },
+        });
+
+        return formatToolSuccess(offloaded.payload, ctx.meta);
       }),
   );
 }

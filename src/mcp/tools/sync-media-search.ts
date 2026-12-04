@@ -29,6 +29,12 @@ import {
 } from '../../sync/media/index.js';
 import { getLocalTaxonomiesSummary } from '../../sync/taxonomies.js';
 import { buildSnapshotSearchFraming } from '../../presentation/article_report.js';
+import {
+  applyJsonOffload,
+  compactMediaHit,
+  type DetailMode,
+  type OffloadMode,
+} from '../../presentation/mcp_offload.js';
 import type { ContextResolver } from '../context.js';
 import { formatToolSuccess, withResolvedContext } from '../tool-errors.js';
 
@@ -38,7 +44,7 @@ export function registerSyncMediaSearchTool(
 ): void {
   server.tool(
     'sync_media_search',
-    'Search media across local media/ mirrors and .emit/cache.db snapshot (0-HTTP exhaustive) by keyword or since/until date, or omit query to browse newest assets. Set mirroredOnly=true to restrict to locally present binaries; use returned storageKey with sync_pull_media. If snapshotStatus is "missing" or "stale", run sync_snapshot(capture) and never assert absence when absenceGuaranteed=false.',
+    'Search media across local media/ mirrors and .emit/cache.db snapshot (0-HTTP exhaustive) by keyword or since/until date, or omit query to browse newest assets. Defaults to detail:"compact" and offload:"auto" (.emit/queries/); supports facets:true and detail:"full"/offload:"never". Set mirroredOnly=true for local binaries; if snapshotStatus is missing/stale, run sync_snapshot(capture).',
     {
       query: z
         .string()
@@ -68,10 +74,33 @@ export function registerSyncMediaSearchTool(
         .boolean()
         .optional()
         .describe('Append top local tag slugs as extra search hints'),
+      facets: z
+        .boolean()
+        .optional()
+        .describe(
+          'Include 0-HTTP pre-limit counts (byMimeType, byMirrored, byYear); auto-enabled on offload',
+        ),
+      detail: z
+        .enum(['compact', 'full'])
+        .optional()
+        .describe(
+          'Response detail level: "compact" (default, omits nulls/redundant meta) or "full"',
+        ),
+      offload: z
+        .enum(['auto', 'never', 'always'])
+        .optional()
+        .describe(
+          'Offload large payloads (>6KB or >10 hits) to .emit/queries/: "auto" (default), "never", or "always"',
+        ),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>
       withResolvedContext(resolveContext, args, async (ctx) => {
+        const detailMode: DetailMode = args.detail ?? 'compact';
+        const offloadMode: OffloadMode = args.offload ?? 'auto';
+        const wantFacets =
+          args.facets !== false && (Boolean(args.facets) || offloadMode !== 'never');
+
         const mirrorIndex = collectLocalMirrorIndex(ctx.root, ctx.cache);
         const result = searchLocalMirrorMedia({
           query: args.query,
@@ -81,6 +110,7 @@ export function registerSyncMediaSearchTool(
           mirrorIndex,
           cache: ctx.cache,
           mirroredOnly: Boolean(args.mirroredOnly),
+          facets: wantFacets,
         });
 
         const framing = buildSnapshotSearchFraming({
@@ -107,21 +137,52 @@ export function registerSyncMediaSearchTool(
           }
         }
 
+        const formattedHits =
+          detailMode === 'full' ? result.hits : result.hits.map((h) => compactMediaHit(h));
+
         const payload: Record<string, unknown> = {
-          query: args.query ?? null,
+          ...(detailMode === 'full' || args.query ? { query: args.query ?? null } : {}),
           scannedCount: result.scannedCount,
           walkComplete: result.walkComplete,
           totalCount: result.totalCount,
           truncated: result.truncated,
-          hits: result.hits,
+          hits: formattedHits,
           ...framing,
         };
-        if (result.snapshot) payload.snapshot = result.snapshot;
+        if (detailMode === 'full') {
+          if (result.snapshot) payload.snapshot = result.snapshot;
+        } else if (result.snapshot) {
+          payload.snapshotCount = result.snapshot.mediaCount;
+        }
+        if (args.facets === true && result.facets) payload.facets = result.facets;
         if (args.since) payload.since = args.since;
         if (args.until) payload.until = args.until;
         if (tagHints) payload.tagHints = tagHints;
 
-        return formatToolSuccess(payload, ctx.meta);
+        const offloaded = applyJsonOffload({
+          workspaceRoot: ctx.root,
+          kind: 'media-search',
+          mode: offloadMode,
+          fullPayload: {
+            ...payload,
+            ...(result.facets ? { facets: result.facets } : {}),
+          },
+          hitCount: result.hits.length,
+          buildSummary: (offloadPath, offloadBytes) => ({
+            totalCount: result.totalCount,
+            scannedCount: result.scannedCount,
+            truncated: result.truncated,
+            ...(result.facets ? { facets: result.facets } : {}),
+            firstHits: formattedHits.slice(0, 5),
+            offloadPath,
+            offloadBytes,
+            hint: `Full results (${formattedHits.length} hits) written to ${offloadPath}. Narrow filters or read the file.`,
+            ...framing,
+            ...(result.snapshot ? { snapshotCount: result.snapshot.mediaCount } : {}),
+          }),
+        });
+
+        return formatToolSuccess(offloaded.payload, ctx.meta);
       }),
   );
 

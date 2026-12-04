@@ -94,6 +94,8 @@ export async function searchRemoteArticles(
   if (options.ungrouped) unsupportedFilters.push('ungrouped');
   if (options.translationGroup?.trim()) unsupportedFilters.push('translationGroup');
   if (options.showBody) unsupportedFilters.push('showBody');
+  if (options.bodyOut) unsupportedFilters.push('bodyOut');
+  if (options.facets) unsupportedFilters.push('facets');
   if (sinceBoundary !== null) unsupportedFilters.push('since');
   if (untilBoundary !== null) unsupportedFilters.push('until');
 

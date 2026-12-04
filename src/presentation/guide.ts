@@ -88,6 +88,11 @@ const SEARCH_VISIBILITY_SECTION = `
       (Counterpart to "emit media-search"; scans Local Window + Snapshot with snapshotStatus framing.)
   - Read Past / Out-of-Window Body Without Pulling (since v0.2.14):
       emit article-search --id <ulid> --show-body   (MCP: sync_article_search({ id, showBody: true }))
+  - Context Economy & Offload (MCP, since v0.2.15):
+      sync_article_search & sync_media_search default to detail:"compact" + offload:"auto"
+      (>6KB or >10 hits writes full JSON to .emit/queries/ and returns facets + firstHits).
+      Use showBody:true + bodyOut:true to write .emit/queries/bodies/<id>.md (1 file/article).
+      Use offload:"never" or detail:"full" to force inline output; sync_diff also offloads >6KB.
   - Find Missing Translations Across Entire Site (since v0.2.14):
       emit article-search --missing-locale en       (MCP: sync_article_search({ missingLocale: "en" }))
   - Materialize Snapshot Article to Local Disk for Editing:
