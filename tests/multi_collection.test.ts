@@ -161,6 +161,32 @@ describe('v0.3.0 Multi-Collection First-Class Support & content/<collection>/ La
     expect(resWeird.warning).toContain('Unexpected response shape');
   });
 
+  it('S2/B3: parses live EmDash { success: true, data: { items: [...] } } envelope and excludes hidden collections', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        data: {
+          items: [
+            { id: '01M64ZZGBB4FMP74JR671JY9WA', slug: 'pages', hidden: false },
+            { id: '01M64ZZG68XGM7R62HPKQPMGYX', slug: 'posts', hidden: false },
+            { id: '01M64ZZG68XGM7R62HPKQPZZZZ', slug: '_internal', hidden: true },
+          ],
+        },
+      }),
+    });
+    const res = await resolveRemoteTargetCollections({
+      defaultCollection: 'posts',
+      origin: 'https://aroooy.net',
+      token: 'tok',
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+    expect(res.source).toBe('remote');
+    expect(res.collections).toEqual(['pages', 'posts']);
+    expect(res.warning).toBeUndefined();
+  });
+
   it('S2/B2: remote 200 discovery pulls posts + reviews in one pullBatch while syncing taxonomies ONCE', async () => {
     let categoryTaxCalls = 0;
     const mockFetch = vi.fn().mockImplementation(async (urlStr: string) => {

@@ -406,10 +406,21 @@ export async function fetchRemoteCollections(options: {
     }
 
     const body = (await res.json().catch(() => null)) as unknown;
-    const rawList =
-      body && typeof body === 'object' && Array.isArray((body as { data?: unknown }).data)
-        ? ((body as { data: unknown[] }).data as unknown[])
-        : null;
+    let rawList: unknown[] | null = null;
+    if (body && typeof body === 'object') {
+      const obj = body as { data?: unknown; items?: unknown };
+      if (Array.isArray(obj.data)) {
+        rawList = obj.data;
+      } else if (
+        obj.data &&
+        typeof obj.data === 'object' &&
+        Array.isArray((obj.data as { items?: unknown }).items)
+      ) {
+        rawList = (obj.data as { items: unknown[] }).items;
+      } else if (Array.isArray(obj.items)) {
+        rawList = obj.items;
+      }
+    }
 
     if (!rawList) {
       return {
@@ -424,6 +435,7 @@ export async function fetchRemoteCollections(options: {
       if (
         item &&
         typeof item === 'object' &&
+        (item as { hidden?: unknown }).hidden !== true &&
         typeof (item as { slug?: unknown }).slug === 'string'
       ) {
         const slug = (item as { slug: string }).slug.trim();
