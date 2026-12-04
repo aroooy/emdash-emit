@@ -405,7 +405,8 @@ export function pullFromSnapshot(
       code: 'SNAPSHOT_NOT_AVAILABLE',
       status: 404,
       message: `No captured snapshot found for collection "${collection}" in .emit/cache.db.`,
-      suggestion: 'Run "emit snapshot capture" while online before using --from-snapshot.',
+      suggestion:
+        'Run "emit snapshot --status" to list captured collections, or run "emit snapshot" while online before using --from-snapshot.',
     });
   }
 

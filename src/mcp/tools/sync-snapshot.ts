@@ -77,7 +77,7 @@ export function registerSyncSnapshotTool(server: McpServer, resolveContext: Cont
     async (args) =>
       withResolvedContext(resolveContext, args, async (ctx) => {
         const action = args.action ?? 'capture';
-        const collection = args.collection || ctx.config.defaultCollection;
+        const explicitCollection = args.collection?.trim() || undefined;
 
         if (action === 'prune-cache') {
           const pruned = pruneOrphanMediaCache(ctx.cache, ctx.root);
@@ -85,18 +85,28 @@ export function registerSyncSnapshotTool(server: McpServer, resolveContext: Cont
         }
 
         if (action === 'clear') {
-          const cleared = clearWorkspaceSnapshot(ctx.cache, collection, ctx.root);
+          const cleared = clearWorkspaceSnapshot(ctx.cache, explicitCollection, ctx.root);
           return formatToolSuccess({ action: 'clear', ...cleared }, ctx.meta);
         }
 
         if (action === 'status') {
-          const status = getWorkspaceSnapshotStatus(ctx.cache, collection, ctx.root);
+          const status = getWorkspaceSnapshotStatus(ctx.cache, explicitCollection, ctx.root);
           const ageDays = status.meta ? snapshotAgeDays(status.meta.capturedAt) : null;
           return formatToolSuccess(
             {
               action: 'status',
               collection: status.collection,
               ...(status.mediaCache ? { mediaCache: status.mediaCache } : {}),
+              ...(status.metas
+                ? {
+                    metas: status.metas.map((m) => ({
+                      ...m,
+                      capturedAtIso: new Date(m.capturedAt).toISOString(),
+                      ageDays: snapshotAgeDays(m.capturedAt),
+                      stale: isSnapshotStale(m.capturedAt),
+                    })),
+                  }
+                : {}),
               meta: status.meta
                 ? {
                     ...status.meta,
@@ -111,7 +121,7 @@ export function registerSyncSnapshotTool(server: McpServer, resolveContext: Cont
         }
 
         const targetResolution = await resolveRemoteTargetCollections({
-          explicitCollection: args.collection?.trim() || undefined,
+          explicitCollection,
           configCollections: ctx.config.collections,
           defaultCollection: ctx.config.defaultCollection,
           origin: ctx.origin,
@@ -119,33 +129,27 @@ export function registerSyncSnapshotTool(server: McpServer, resolveContext: Cont
           refreshToken: ctx.auth.refreshToken,
         });
 
-        const results = [];
-        for (const targetCol of targetResolution.collections) {
-          const res = await captureWorkspaceSnapshot({
-            workspaceRoot: ctx.root,
-            cache: ctx.cache,
-            origin: ctx.origin,
-            token: ctx.auth.token,
-            refreshToken: ctx.auth.refreshToken,
-            collection: targetCol,
-            concurrency: args.concurrency,
-            includeMedia: args.includeMedia,
-            mediaCacheLimit: args.mediaCacheLimit,
-            mediaCacheMaxBytes: args.mediaCacheMaxBytes,
-          });
-          results.push(res);
-        }
+        const result = await captureWorkspaceSnapshot({
+          workspaceRoot: ctx.root,
+          cache: ctx.cache,
+          origin: ctx.origin,
+          token: ctx.auth.token,
+          refreshToken: ctx.auth.refreshToken,
+          collection: targetResolution.collections[0],
+          collections: targetResolution.collections,
+          concurrency: args.concurrency,
+          includeMedia: args.includeMedia,
+          mediaCacheLimit: args.mediaCacheLimit,
+          mediaCacheMaxBytes: args.mediaCacheMaxBytes,
+        });
 
-        const primary = results[0]!;
         return formatToolSuccess(
           {
             action: 'capture',
-            ...primary,
-            collectionsCaptured: targetResolution.collections,
-            ...(results.length > 1 ? { perCollection: results } : {}),
+            ...result,
             ...(targetResolution.warning ? { discoveryWarning: targetResolution.warning } : {}),
-            mediaCacheSummary: formatMediaCacheSummary(primary),
-            capturedAtIso: new Date(primary.capturedAt).toISOString(),
+            mediaCacheSummary: formatMediaCacheSummary(result),
+            capturedAtIso: new Date(result.capturedAt).toISOString(),
           },
           ctx.meta,
         );

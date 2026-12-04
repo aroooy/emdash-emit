@@ -1429,7 +1429,7 @@ describe('Emit CLI (Commander)', () => {
       process.chdir(tempDir);
       try {
         await program.parseAsync(['node', 'emit', 'snapshot', '--status']);
-        expect(logLines.join('\n')).toContain('Snapshot (posts): none');
+        expect(logLines.join('\n')).toContain('Snapshot (all): none');
 
         const localCache = new CacheDatabase(path.join(tempDir, '.emit', 'cache.db'));
         try {
@@ -1453,7 +1453,7 @@ describe('Emit CLI (Commander)', () => {
 
         logLines.length = 0;
         await program.parseAsync(['node', 'emit', 'snapshot', '--clear']);
-        expect(logLines.join('\n')).toContain('Cleared snapshot for "posts"');
+        expect(logLines.join('\n')).toContain('Cleared snapshot for "all"');
 
         const verifyCache = new CacheDatabase(path.join(tempDir, '.emit', 'cache.db'));
         try {

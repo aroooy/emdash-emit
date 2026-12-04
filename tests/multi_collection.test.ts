@@ -43,6 +43,12 @@ import { deleteMedia } from '../src/sync/media/delete_media.js';
 import { deleteTaxonomyTerm } from '../src/sync/taxonomies.js';
 import { runWorkspaceDoctor } from '../src/sync/doctor.js';
 import { assertSafeCliOutPath } from '../src/cli/out-path.js';
+import {
+  captureWorkspaceSnapshot,
+  clearWorkspaceSnapshot,
+  getWorkspaceSnapshotStatus,
+} from '../src/sync/snapshot/index.js';
+import { pullFromSnapshot } from '../src/sync/pull/index.js';
 
 describe('v0.3.0 Multi-Collection First-Class Support & content/<collection>/ Layout', () => {
   let tempDir: string;
@@ -447,5 +453,132 @@ describe('v0.3.0 Multi-Collection First-Class Support & content/<collection>/ La
     expect(() => assertSafeCliOutPath(tempDir, 'media/out.json')).toThrow(/media\//i);
     const okPath = assertSafeCliOutPath(tempDir, '.emit/queries/reviews.json');
     expect(okPath).toContain(path.join('.emit', 'queries', 'reviews.json'));
+  });
+
+  it('v0.3.2: captureWorkspaceSnapshot shares 1 taxonomy + 1 media walk across collections, and status/clear/from-snapshot cover all captured collections', async () => {
+    let categoryCalls = 0;
+    let mediaCalls = 0;
+    const mockFetch = vi.fn().mockImplementation(async (urlStr: string) => {
+      const url = new URL(urlStr);
+      if (url.pathname === '/_emdash/api/taxonomies/category/terms') {
+        categoryCalls++;
+        return { ok: true, status: 200, json: async () => ({ data: [] }) };
+      }
+      if (url.pathname === '/_emdash/api/taxonomies/tag/terms') {
+        return { ok: true, status: 200, json: async () => ({ data: [] }) };
+      }
+      if (url.pathname === '/_emdash/api/bylines') {
+        return { ok: true, status: 200, json: async () => ({ data: [] }) };
+      }
+      if (url.pathname === '/_emdash/api/media') {
+        mediaCalls++;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: [
+              {
+                id: '01M8MEDA000000000000000099',
+                storageKey: '01M8STKY000000000000000099.jpg',
+                filename: 'hero.jpg',
+              },
+            ],
+          }),
+        };
+      }
+      if (url.pathname === '/_emdash/api/content/posts') {
+        const status = url.searchParams.get('status');
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items:
+              status === 'published'
+                ? [
+                    {
+                      id: '01M8SNAP000000000000000001',
+                      slug: 'snap-post',
+                      status: 'published',
+                      locale: 'ja',
+                      publishedAt: '2026-12-01T00:00:00.000Z',
+                      data: { title: 'Snap Post', content: [] },
+                    },
+                  ]
+                : [],
+          }),
+        };
+      }
+      if (url.pathname === '/_emdash/api/content/pages') {
+        const status = url.searchParams.get('status');
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items:
+              status === 'published'
+                ? [
+                    {
+                      id: '01M8SNAP000000000000000002',
+                      slug: 'about-page',
+                      status: 'published',
+                      locale: 'ja',
+                      publishedAt: '2026-12-01T00:00:00.000Z',
+                      data: { title: 'About Page', content: [] },
+                    },
+                  ]
+                : [],
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ data: [] }) };
+    });
+
+    const snap = await captureWorkspaceSnapshot({
+      workspaceRoot: tempDir,
+      cache,
+      origin: 'https://example.com',
+      token: 'tok',
+      collections: ['posts', 'pages'],
+      includeMedia: false,
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    expect(categoryCalls).toBe(1);
+    expect(mediaCalls).toBe(1);
+    expect(snap.collectionsCaptured).toEqual(['posts', 'pages']);
+    expect(snap.articleCount).toBe(2);
+    expect(snap.mediaCount).toBe(1);
+
+    // Status without collection returns all captured metas
+    const statusAll = getWorkspaceSnapshotStatus(cache, undefined, tempDir);
+    expect(statusAll.collection).toBe('all');
+    expect(statusAll.metas?.map((m) => m.collection)).toEqual(['pages', 'posts']);
+
+    // Restoring each captured collection writes into content/<collection>/
+    const restoredCols = cache.listSnapshotMetas().map((m) => m.collection);
+    for (const col of restoredCols) {
+      const res = pullFromSnapshot({ workspaceRoot: tempDir, cache, collection: col });
+      expect(res.total).toBe(1);
+      expect(res.items[0]?.filePath.startsWith(`content/${col}/ja/published/`)).toBe(true);
+    }
+
+    // Missing-collection --from-snapshot throws SNAPSHOT_NOT_AVAILABLE with status guidance
+    expect(() =>
+      pullFromSnapshot({ workspaceRoot: tempDir, cache, collection: 'reviews' }),
+    ).toThrow(/No captured snapshot found for collection "reviews"/);
+
+    // Partial clear (single collection) preserves remaining collection meta & snapshot_media
+    const partialClear = clearWorkspaceSnapshot(cache, 'pages', tempDir);
+    expect(partialClear.collection).toBe('pages');
+    expect(partialClear.mediaCleared).toBe(0);
+    expect(cache.listSnapshotMetas().map((m) => m.collection)).toEqual(['posts']);
+    expect(cache.listSnapshotMedia()).toHaveLength(1);
+
+    // Clear without collection clears all remaining captured collections & snapshot_media
+    const cleared = clearWorkspaceSnapshot(cache, undefined, tempDir);
+    expect(cleared.collection).toBe('all');
+    expect(cleared.articlesCleared).toBe(1);
+    expect(cleared.mediaCleared).toBe(1);
+    expect(cache.listSnapshotMetas()).toHaveLength(0);
   });
 });

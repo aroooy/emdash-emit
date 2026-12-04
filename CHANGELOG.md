@@ -7,12 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.2] - 2026-12-04
+
+### Fixed
+
+- **Multi-Collection Snapshot Consistency (`snapshot`, `--status`, `--clear`, `--from-snapshot`)**:
+  - Updated `captureWorkspaceSnapshot()` (`src/sync/snapshot/index.ts`) to accept `collections?: string[]`, sharing a single taxonomy sync, byline sync, and media library walk (`GET /_emdash/api/media`) across all target collections instead of repeating them per collection.
+  - Updated `getWorkspaceSnapshotStatus()` and `clearWorkspaceSnapshot()` (plus CLI `emit snapshot --status` / `--clear` and MCP `sync_snapshot`) so omitting `-c` / `collection` inspects or clears **all** captured collections in `.emit/cache.db` rather than only `defaultCollection`.
+  - Updated batch `emit pull --from-snapshot` and MCP `sync_pull({ fromSnapshot: true })` so omitting `-c` / `collection` restores **all** captured snapshot collections into `content/<collection>/...`.
+
+---
+
 ## [0.3.1] - 2026-12-04
 
 ### Fixed
 
 - **Remote Collection Discovery Envelope (`GET /_emdash/api/schema/collections`)**:
-  - Updated `fetchRemoteCollections()` (`src/client/http.ts`) to parse EmDash's live `{ success: true, data: { items: [...] } }` response envelope (in addition to direct `data` / `items` arrays) and skip entries with `hidden: true`. Previously, live EmDash origins returning `data.items` triggered `Unexpected response shape` and fell back to `defaultCollection`.
+  - Updated `fetchRemoteCollections()` (`src/client/http.ts`) to parse EmDash's live `{ success: true, data: { items: [...] } }` response envelope (verified on `aroooy.net`; direct `data` / `items` arrays are also accepted defensively) and skip entries with `hidden: true`. Previously, live EmDash origins returning `data.items` triggered `Unexpected response shape` and fell back to `defaultCollection`.
   - Added regression test coverage in `tests/multi_collection.test.ts` and verified live resolution against `https://aroooy.net`.
 
 ---

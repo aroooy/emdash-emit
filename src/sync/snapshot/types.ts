@@ -29,6 +29,8 @@ export interface SnapshotCaptureOptions {
   token: string;
   refreshToken?: string;
   collection?: string;
+  /** Optional list of collections to capture in a single run (sharing 1 taxonomy + 1 media walk). */
+  collections?: string[];
   concurrency?: number;
   includeMedia?: boolean;
   mediaCacheLimit?: number;
@@ -36,8 +38,19 @@ export interface SnapshotCaptureOptions {
   fetchFn?: typeof fetch;
 }
 
+export interface SnapshotCollectionSummary {
+  collection: string;
+  articleCount: number;
+  articlesPruned: number;
+  taxonomyFetchedCount: number;
+  taxonomyReusedCount: number;
+  articleSingleGetCount: number;
+}
+
 export interface SnapshotCaptureResult {
   collection: string;
+  collectionsCaptured?: string[];
+  perCollection?: SnapshotCollectionSummary[];
   capturedAt: number;
   articleCount: number;
   articlesPruned: number;
@@ -65,6 +78,7 @@ export interface SnapshotMediaCacheStatus {
 export interface SnapshotStatusResult {
   collection: string;
   meta: SnapshotMetaRecord | null;
+  metas?: SnapshotMetaRecord[];
   mediaCache?: SnapshotMediaCacheStatus;
 }
 

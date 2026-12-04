@@ -67,6 +67,7 @@ import type {
   SnapshotCaptureOptions,
   SnapshotCaptureResult,
   SnapshotClearResult,
+  SnapshotCollectionSummary,
   SnapshotPruneCacheResult,
   SnapshotStatusResult,
 } from './types.js';
@@ -74,6 +75,7 @@ import type {
 export type {
   SnapshotCaptureOptions,
   SnapshotCaptureResult,
+  SnapshotCollectionSummary,
   SnapshotStatusResult,
   SnapshotClearResult,
   SnapshotPruneCacheResult,
@@ -110,7 +112,20 @@ export async function captureWorkspaceSnapshot(
   options: SnapshotCaptureOptions,
 ): Promise<SnapshotCaptureResult> {
   const startedAt = Date.now();
-  const collection = options.collection || 'posts';
+  const targetCollections = Array.from(
+    new Set(
+      (options.collections && options.collections.length > 0
+        ? options.collections
+        : [options.collection || 'posts']
+      )
+        .map((c) => c.trim())
+        .filter((c) => c.length > 0),
+    ),
+  );
+  if (targetCollections.length === 0) {
+    targetCollections.push('posts');
+  }
+  const collection = targetCollections[0]!;
   const fetchFn = createAuthedFetch({
     origin: options.origin,
     token: options.token,
@@ -163,235 +178,257 @@ export async function captureWorkspaceSnapshot(
     bylineIdToSlug = options.cache.getBylineMaps().idToSlug;
   }
 
-  // Stage 2: Walk all remote articles (published + draft)
-  const remoteItems = await listRemoteArticles(collection, {
-    origin: options.origin,
-    token: options.token,
-    refreshToken: options.refreshToken,
-    status: 'all',
-    all: true,
-    fetchFn,
-  });
-
-  const prevSnapshotMap = new Map<string, SnapshotArticleRecord>();
-  for (const row of options.cache.listSnapshotArticles(collection)) {
-    prevSnapshotMap.set(row.id, row);
-  }
-
-  let taxonomyFetchedCount = 0;
-  let taxonomyReusedCount = 0;
-  let articleSingleGetCount = 0;
-  const articleRecords: SnapshotArticleRecord[] = new Array(remoteItems.length);
+  // Stage 2: Walk all remote articles across all target collections (1 shared taxonomy + media walk)
   const capturedAt = Date.now();
+  const perCollection: SnapshotCollectionSummary[] = [];
+  let totalArticleCount = 0;
+  let totalArticlesPruned = 0;
+  let totalTaxonomyFetchedCount = 0;
+  let totalTaxonomyReusedCount = 0;
+  let totalArticleSingleGetCount = 0;
 
-  let cursorIndex = 0;
-  const workerCount = Math.min(concurrency, Math.max(1, remoteItems.length));
-  const workers = Array.from({ length: workerCount }, async () => {
-    for (;;) {
-      const idx = cursorIndex++;
-      if (idx >= remoteItems.length) break;
+  for (const col of targetCollections) {
+    const remoteItems = await listRemoteArticles(col, {
+      origin: options.origin,
+      token: options.token,
+      refreshToken: options.refreshToken,
+      status: 'all',
+      all: true,
+      fetchFn,
+    });
 
-      const item = remoteItems[idx]!;
-      const rawObj = item.rawItem;
-      const rawData = (rawObj.data && typeof rawObj.data === 'object' ? rawObj.data : {}) as Record<
-        string,
-        unknown
-      >;
-      const comparisonRev = extractComparisonRev(rawObj, item._rev);
-      const isDraft = item.status.toLowerCase() !== 'published';
-      const hasDraftRevision = Boolean(rawObj.draftRevisionId);
-      const needsSingleGetForBody = isDraft || hasDraftRevision;
+    const prevSnapshotMap = new Map<string, SnapshotArticleRecord>();
+    for (const row of options.cache.listSnapshotArticles(col)) {
+      prevSnapshotMap.set(row.id, row);
+    }
 
-      const syncState = options.cache.getSyncState(item.id);
-      const baseSnapshot = syncState ? options.cache.getBaseSnapshot(item.id) : null;
-      const prevSnapshot = prevSnapshotMap.get(item.id);
+    let taxonomyFetchedCount = 0;
+    let taxonomyReusedCount = 0;
+    let articleSingleGetCount = 0;
+    const articleRecords: SnapshotArticleRecord[] = new Array(remoteItems.length);
 
-      const syncStateClean =
-        Boolean(syncState) &&
-        syncState!.deletePending !== 1 &&
-        syncState!.bodyConflictPending !== 1 &&
-        syncState!.taxonomyApplyPending !== 1 &&
-        syncState!.taxonomyConflictPending !== 1 &&
-        isSameRev(syncState!.remoteRev, comparisonRev);
+    let cursorIndex = 0;
+    const workerCount = Math.min(concurrency, Math.max(1, remoteItems.length));
+    const workers = Array.from({ length: workerCount }, async () => {
+      for (;;) {
+        const idx = cursorIndex++;
+        if (idx >= remoteItems.length) break;
 
-      const baseFm = syncStateClean && baseSnapshot ? readBaselineFrontmatter(baseSnapshot) : null;
+        const item = remoteItems[idx]!;
+        const rawObj = item.rawItem;
+        const rawData = (
+          rawObj.data && typeof rawObj.data === 'object' ? rawObj.data : {}
+        ) as Record<string, unknown>;
+        const comparisonRev = extractComparisonRev(rawObj, item._rev);
+        const isDraft = item.status.toLowerCase() !== 'published';
+        const hasDraftRevision = Boolean(rawObj.draftRevisionId);
+        const needsSingleGetForBody = isDraft || hasDraftRevision;
 
-      // (a) Resolve verified bodyMarkdown, bodySource & v7 metadata columns (A-1: Draft Selective Single GET Invariant)
-      let bodyMarkdown = '';
-      let bodySource: SnapshotBodySource = 'list-live';
-      let featuredImage: string | null = extractFeaturedImageFromRaw(rawObj) ?? null;
-      let seoJson = JSON.stringify(extractSeoFromRaw(rawObj) ?? {});
-      let locale = extractLocaleFromRaw(rawObj);
-      let bylinesJson = JSON.stringify(extractBylinesFromRaw(rawObj, bylineIdToSlug));
-      const extractTg = (obj: Record<string, unknown>): string | null => {
-        const d =
-          obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>) : null;
-        const raw =
-          obj.translationGroup ??
-          obj.translation_group ??
-          obj.translationGroupId ??
-          d?.translationGroup ??
-          d?.translation_group ??
-          d?.translationGroupId;
-        return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
-      };
-      let translationGroup: string | null = extractTg(rawObj);
+        const syncState = options.cache.getSyncState(item.id);
+        const baseSnapshot = syncState ? options.cache.getBaseSnapshot(item.id) : null;
+        const prevSnapshot = prevSnapshotMap.get(item.id);
 
-      if (!needsSingleGetForBody) {
-        bodyMarkdown = extractBodyMarkdownFromRaw(rawObj);
-        bodySource = 'list-live';
-      } else if (syncStateClean && baseSnapshot) {
-        bodyMarkdown = baseSnapshot.bodyMarkdown;
-        bodySource = 'single-get';
-        if (baseFm) {
-          featuredImage = baseFm.featuredImage ?? null;
-          seoJson = JSON.stringify(baseFm.seo ?? {});
-          locale = baseFm.locale || locale;
-          bylinesJson = JSON.stringify(baseFm.bylines ?? []);
-          translationGroup = baseFm.translationGroup ?? translationGroup;
-        }
-      } else if (
-        prevSnapshot &&
-        prevSnapshot.locale !== null &&
-        prevSnapshot.locale !== undefined &&
-        isSameRev(prevSnapshot.comparisonRev, comparisonRev) &&
-        prevSnapshot.bodySource === 'single-get'
-      ) {
-        bodyMarkdown = prevSnapshot.bodyMarkdown;
-        bodySource = 'single-get';
-        featuredImage = prevSnapshot.featuredImage ?? null;
-        seoJson = prevSnapshot.seoJson ?? '{}';
-        locale = prevSnapshot.locale;
-        bylinesJson = prevSnapshot.bylinesJson ?? '[]';
-        translationGroup = prevSnapshot.translationGroup ?? translationGroup;
-      } else {
-        try {
-          articleSingleGetCount++;
-          const detailRes = await fetchFn(
-            articleContentEndpoint(options.origin, collection, item.id),
-            {
+        const syncStateClean =
+          Boolean(syncState) &&
+          syncState!.deletePending !== 1 &&
+          syncState!.bodyConflictPending !== 1 &&
+          syncState!.taxonomyApplyPending !== 1 &&
+          syncState!.taxonomyConflictPending !== 1 &&
+          isSameRev(syncState!.remoteRev, comparisonRev);
+
+        const baseFm =
+          syncStateClean && baseSnapshot ? readBaselineFrontmatter(baseSnapshot) : null;
+
+        // (a) Resolve verified bodyMarkdown, bodySource & v7 metadata columns (A-1: Draft Selective Single GET Invariant)
+        let bodyMarkdown = '';
+        let bodySource: SnapshotBodySource = 'list-live';
+        let featuredImage: string | null = extractFeaturedImageFromRaw(rawObj) ?? null;
+        let seoJson = JSON.stringify(extractSeoFromRaw(rawObj) ?? {});
+        let locale = extractLocaleFromRaw(rawObj);
+        let bylinesJson = JSON.stringify(extractBylinesFromRaw(rawObj, bylineIdToSlug));
+        const extractTg = (obj: Record<string, unknown>): string | null => {
+          const d =
+            obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>) : null;
+          const raw =
+            obj.translationGroup ??
+            obj.translation_group ??
+            obj.translationGroupId ??
+            d?.translationGroup ??
+            d?.translation_group ??
+            d?.translationGroupId;
+          return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+        };
+        let translationGroup: string | null = extractTg(rawObj);
+
+        if (!needsSingleGetForBody) {
+          bodyMarkdown = extractBodyMarkdownFromRaw(rawObj);
+          bodySource = 'list-live';
+        } else if (syncStateClean && baseSnapshot) {
+          bodyMarkdown = baseSnapshot.bodyMarkdown;
+          bodySource = 'single-get';
+          if (baseFm) {
+            featuredImage = baseFm.featuredImage ?? null;
+            seoJson = JSON.stringify(baseFm.seo ?? {});
+            locale = baseFm.locale || locale;
+            bylinesJson = JSON.stringify(baseFm.bylines ?? []);
+            translationGroup = baseFm.translationGroup ?? translationGroup;
+          }
+        } else if (
+          prevSnapshot &&
+          prevSnapshot.locale !== null &&
+          prevSnapshot.locale !== undefined &&
+          isSameRev(prevSnapshot.comparisonRev, comparisonRev) &&
+          prevSnapshot.bodySource === 'single-get'
+        ) {
+          bodyMarkdown = prevSnapshot.bodyMarkdown;
+          bodySource = 'single-get';
+          featuredImage = prevSnapshot.featuredImage ?? null;
+          seoJson = prevSnapshot.seoJson ?? '{}';
+          locale = prevSnapshot.locale;
+          bylinesJson = prevSnapshot.bylinesJson ?? '[]';
+          translationGroup = prevSnapshot.translationGroup ?? translationGroup;
+        } else {
+          try {
+            articleSingleGetCount++;
+            const detailRes = await fetchFn(articleContentEndpoint(options.origin, col, item.id), {
               method: 'GET',
               headers: {
                 Authorization: `Bearer ${options.token}`,
                 Accept: 'application/json',
               },
-            },
-          );
-          if (detailRes.ok) {
-            const detailJson = unwrapEnvelope<Record<string, unknown>>(await detailRes.json());
-            bodyMarkdown = extractBodyMarkdownFromRaw(detailJson);
-            bodySource = 'single-get';
-            featuredImage = extractFeaturedImageFromRaw(detailJson) ?? null;
-            seoJson = JSON.stringify(extractSeoFromRaw(detailJson) ?? {});
-            locale = extractLocaleFromRaw(detailJson);
-            bylinesJson = JSON.stringify(extractBylinesFromRaw(detailJson, bylineIdToSlug));
-            translationGroup = extractTg(detailJson) ?? translationGroup;
-          } else {
+            });
+            if (detailRes.ok) {
+              const detailJson = unwrapEnvelope<Record<string, unknown>>(await detailRes.json());
+              bodyMarkdown = extractBodyMarkdownFromRaw(detailJson);
+              bodySource = 'single-get';
+              featuredImage = extractFeaturedImageFromRaw(detailJson) ?? null;
+              seoJson = JSON.stringify(extractSeoFromRaw(detailJson) ?? {});
+              locale = extractLocaleFromRaw(detailJson);
+              bylinesJson = JSON.stringify(extractBylinesFromRaw(detailJson, bylineIdToSlug));
+              translationGroup = extractTg(detailJson) ?? translationGroup;
+            } else {
+              bodyMarkdown = extractBodyMarkdownFromRaw(rawObj);
+              bodySource = 'list-stale';
+            }
+          } catch {
             bodyMarkdown = extractBodyMarkdownFromRaw(rawObj);
             bodySource = 'list-stale';
           }
-        } catch {
-          bodyMarkdown = extractBodyMarkdownFromRaw(rawObj);
-          bodySource = 'list-stale';
         }
-      }
 
-      // (b) Resolve taxonomies (0-GET reuse when comparisonRev matches and verified; R-2)
-      let categories: string[] = [];
-      let tags: string[] = [];
-      let taxonomyVerified = 1;
+        // (b) Resolve taxonomies (0-GET reuse when comparisonRev matches and verified; R-2)
+        let categories: string[] = [];
+        let tags: string[] = [];
+        let taxonomyVerified = 1;
 
-      const baseHasTax =
-        baseFm?.taxonomies &&
-        typeof baseFm.taxonomies === 'object' &&
-        (Array.isArray(baseFm.taxonomies.categories) || Array.isArray(baseFm.taxonomies.tags));
+        const baseHasTax =
+          baseFm?.taxonomies &&
+          typeof baseFm.taxonomies === 'object' &&
+          (Array.isArray(baseFm.taxonomies.categories) || Array.isArray(baseFm.taxonomies.tags));
 
-      if (baseHasTax && baseFm) {
-        const canonical = canonicalizeTaxonomiesForBaseline(
-          {
-            categories: Array.isArray(baseFm.taxonomies?.categories)
-              ? baseFm.taxonomies.categories.map(String)
-              : [],
-            tags: Array.isArray(baseFm.taxonomies?.tags) ? baseFm.taxonomies.tags.map(String) : [],
-          },
-          localTaxonomyMaps,
-        );
-        categories = canonical.categories;
-        tags = canonical.tags;
-        taxonomyVerified = 1;
-        taxonomyReusedCount++;
-      } else if (
-        prevSnapshot &&
-        isSameRev(prevSnapshot.comparisonRev, comparisonRev) &&
-        prevSnapshot.taxonomyVerified === 1 &&
-        prevSnapshot.bodySource !== 'list-stale'
-      ) {
-        const parsedCats = JSON.parse(prevSnapshot.categoriesJson) as string[];
-        const parsedTags = JSON.parse(prevSnapshot.tagsJson) as string[];
-        const canonical = canonicalizeTaxonomiesForBaseline(
-          { categories: parsedCats, tags: parsedTags },
-          localTaxonomyMaps,
-        );
-        categories = canonical.categories;
-        tags = canonical.tags;
-        taxonomyVerified = 1;
-        taxonomyReusedCount++;
-      } else {
-        taxonomyFetchedCount++;
-        const fetched = await fetchAssignedTaxonomies({
-          origin: options.origin,
-          token: options.token,
-          collection,
+        if (baseHasTax && baseFm) {
+          const canonical = canonicalizeTaxonomiesForBaseline(
+            {
+              categories: Array.isArray(baseFm.taxonomies?.categories)
+                ? baseFm.taxonomies.categories.map(String)
+                : [],
+              tags: Array.isArray(baseFm.taxonomies?.tags)
+                ? baseFm.taxonomies.tags.map(String)
+                : [],
+            },
+            localTaxonomyMaps,
+          );
+          categories = canonical.categories;
+          tags = canonical.tags;
+          taxonomyVerified = 1;
+          taxonomyReusedCount++;
+        } else if (
+          prevSnapshot &&
+          isSameRev(prevSnapshot.comparisonRev, comparisonRev) &&
+          prevSnapshot.taxonomyVerified === 1 &&
+          prevSnapshot.bodySource !== 'list-stale'
+        ) {
+          const parsedCats = JSON.parse(prevSnapshot.categoriesJson) as string[];
+          const parsedTags = JSON.parse(prevSnapshot.tagsJson) as string[];
+          const canonical = canonicalizeTaxonomiesForBaseline(
+            { categories: parsedCats, tags: parsedTags },
+            localTaxonomyMaps,
+          );
+          categories = canonical.categories;
+          tags = canonical.tags;
+          taxonomyVerified = 1;
+          taxonomyReusedCount++;
+        } else {
+          taxonomyFetchedCount++;
+          const fetched = await fetchAssignedTaxonomies({
+            origin: options.origin,
+            token: options.token,
+            collection: col,
+            id: item.id,
+            fetchFn,
+          });
+          const canonical = canonicalizeTaxonomiesForBaseline(
+            {
+              categories: fetched.categories ?? [],
+              tags: fetched.tags ?? [],
+            },
+            localTaxonomyMaps,
+          );
+          categories = canonical.categories;
+          tags = canonical.tags;
+          taxonomyVerified = fetched.categories !== null && fetched.tags !== null ? 1 : 0;
+        }
+
+        const excerptVal = rawData.excerpt ?? rawObj.excerpt;
+        const excerpt = typeof excerptVal === 'string' && excerptVal.trim() ? excerptVal : null;
+
+        articleRecords[idx] = {
           id: item.id,
-          fetchFn,
-        });
-        const canonical = canonicalizeTaxonomiesForBaseline(
-          {
-            categories: fetched.categories ?? [],
-            tags: fetched.tags ?? [],
-          },
-          localTaxonomyMaps,
-        );
-        categories = canonical.categories;
-        tags = canonical.tags;
-        taxonomyVerified = fetched.categories !== null && fetched.tags !== null ? 1 : 0;
+          collection: col,
+          slug: item.slug,
+          title: item.title,
+          status: item.status,
+          createdAt: extractIsoField(rawObj, 'createdAt'),
+          updatedAt: extractIsoField(rawObj, 'updatedAt'),
+          publishedAt: extractIsoField(rawObj, 'publishedAt'),
+          comparisonRev,
+          excerpt,
+          bodyMarkdown,
+          bodySource,
+          categoriesJson: JSON.stringify(categories),
+          tagsJson: JSON.stringify(tags),
+          taxonomyVerified,
+          featuredImage,
+          seoJson,
+          locale,
+          bylinesJson,
+          translationGroup,
+          capturedAt,
+        };
       }
+    });
+    await Promise.all(workers);
 
-      const excerptVal = rawData.excerpt ?? rawObj.excerpt;
-      const excerpt = typeof excerptVal === 'string' && excerptVal.trim() ? excerptVal : null;
+    const articleWriteRes = options.cache.upsertSnapshotArticlesBatch({
+      collection: col,
+      records: articleRecords,
+      walkComplete: true,
+    });
 
-      articleRecords[idx] = {
-        id: item.id,
-        collection,
-        slug: item.slug,
-        title: item.title,
-        status: item.status,
-        createdAt: extractIsoField(rawObj, 'createdAt'),
-        updatedAt: extractIsoField(rawObj, 'updatedAt'),
-        publishedAt: extractIsoField(rawObj, 'publishedAt'),
-        comparisonRev,
-        excerpt,
-        bodyMarkdown,
-        bodySource,
-        categoriesJson: JSON.stringify(categories),
-        tagsJson: JSON.stringify(tags),
-        taxonomyVerified,
-        featuredImage,
-        seoJson,
-        locale,
-        bylinesJson,
-        translationGroup,
-        capturedAt,
-      };
-    }
-  });
-  await Promise.all(workers);
-
-  const articleWriteRes = options.cache.upsertSnapshotArticlesBatch({
-    collection,
-    records: articleRecords,
-    walkComplete: true,
-  });
+    perCollection.push({
+      collection: col,
+      articleCount: articleRecords.length,
+      articlesPruned: articleWriteRes.pruned,
+      taxonomyFetchedCount,
+      taxonomyReusedCount,
+      articleSingleGetCount,
+    });
+    totalArticleCount += articleRecords.length;
+    totalArticlesPruned += articleWriteRes.pruned;
+    totalTaxonomyFetchedCount += taxonomyFetchedCount;
+    totalTaxonomyReusedCount += taxonomyReusedCount;
+    totalArticleSingleGetCount += articleSingleGetCount;
+  }
 
   // Stage 3: Walk all remote media metadata (0 binary downloads)
   const mediaRecords: SnapshotMediaRecord[] = [];
@@ -554,25 +591,30 @@ export async function captureWorkspaceSnapshot(
     await Promise.all(dlWorkers);
   }
 
-  // Stage 4: Commit snapshot_meta timestamp after both article & media walks succeed
+  // Stage 4: Commit snapshot_meta timestamp per collection after both article & media walks succeed
   const finalCapturedAt = Date.now();
   const durationMs = Math.max(0, finalCapturedAt - startedAt);
-  options.cache.saveSnapshotMeta({
-    collection,
-    capturedAt: finalCapturedAt,
-    articleCount: articleRecords.length,
-    mediaCount: mediaRecords.length,
-    taxonomyFetchedCount,
-    taxonomyReusedCount,
-    articleSingleGetCount,
-    durationMs,
-  });
+  for (const colSummary of perCollection) {
+    options.cache.saveSnapshotMeta({
+      collection: colSummary.collection,
+      capturedAt: finalCapturedAt,
+      articleCount: colSummary.articleCount,
+      // `snapshot_media` is site-wide (collection-independent), so each meta records the shared library total.
+      mediaCount: mediaRecords.length,
+      taxonomyFetchedCount: colSummary.taxonomyFetchedCount,
+      taxonomyReusedCount: colSummary.taxonomyReusedCount,
+      articleSingleGetCount: colSummary.articleSingleGetCount,
+      durationMs,
+    });
+  }
 
   return {
     collection,
+    collectionsCaptured: targetCollections,
+    perCollection,
     capturedAt: finalCapturedAt,
-    articleCount: articleRecords.length,
-    articlesPruned: articleWriteRes.pruned,
+    articleCount: totalArticleCount,
+    articlesPruned: totalArticlesPruned,
     mediaCount: mediaRecords.length,
     mediaPruned: mediaWriteRes.pruned,
     mediaCached,
@@ -580,9 +622,9 @@ export async function captureWorkspaceSnapshot(
     mediaCacheBytes,
     mediaCacheBudgetHit,
     mediaCacheTotalCandidates,
-    taxonomyFetchedCount,
-    taxonomyReusedCount,
-    articleSingleGetCount,
+    taxonomyFetchedCount: totalTaxonomyFetchedCount,
+    taxonomyReusedCount: totalTaxonomyReusedCount,
+    articleSingleGetCount: totalArticleSingleGetCount,
     categoriesSynced,
     tagsSynced,
     taxonomyWarning,
@@ -592,15 +634,19 @@ export async function captureWorkspaceSnapshot(
 
 /**
  * Reads the current snapshot metadata status from `.emit/cache.db` (0 HTTP requests).
+ * When `collection` is omitted or `'all'`, returns all captured collection metas in `metas`.
  */
 export function getWorkspaceSnapshotStatus(
   cache: CacheDatabase,
-  collection = 'posts',
+  collection?: string,
   workspaceRoot?: string,
 ): SnapshotStatusResult {
-  const meta = cache.getSnapshotMeta(collection);
+  const isAll = !collection || collection === 'all';
+  const metas = isAll ? cache.listSnapshotMetas() : undefined;
+  const meta = isAll ? (cache.getLatestSnapshotMeta() ?? null) : cache.getSnapshotMeta(collection);
+  const effectiveCollection = isAll ? 'all' : collection;
   if (!workspaceRoot) {
-    return { collection, meta };
+    return { collection: effectiveCollection, meta, ...(metas ? { metas } : {}) };
   }
 
   let cachedCount = 0;
@@ -621,21 +667,25 @@ export function getWorkspaceSnapshotStatus(
   }
 
   return {
-    collection,
+    collection: effectiveCollection,
     meta,
+    ...(metas ? { metas } : {}),
     mediaCache: { cachedCount, totalBytes },
   };
 }
 
 /**
- * Clears all snapshot catalog records from `.emit/cache.db` (0 HTTP requests) and,
- * when the last `snapshot_meta` row is cleared, unlinks unreferenced `media/_cache/` files.
+ * Clears snapshot catalog records from `.emit/cache.db` (0 HTTP requests) and,
+ * when the last `snapshot_meta` row is cleared (or clearing all), unlinks unreferenced
+ * `media/_cache/` files.
  */
 export function clearWorkspaceSnapshot(
   cache: CacheDatabase,
-  collection = 'posts',
+  collection?: string,
   workspaceRoot?: string,
 ): SnapshotClearResult {
+  const isAll = !collection || collection === 'all';
+  const targetCollection = isAll ? undefined : collection;
   // ★C2: Collect referenced storageKeys BEFORE clearSnapshot() deletes snapshot_articles!
   const cachedRows = workspaceRoot ? cache.listCachedSnapshotMedia() : [];
   const referencedKeys = new Set<string>();
@@ -643,22 +693,29 @@ export function clearWorkspaceSnapshot(
 
   if (workspaceRoot) {
     const totalMeta = cache.countSnapshotMeta();
-    const hasTargetMeta = Boolean(cache.getSnapshotMeta(collection));
-    willClearAllMedia = totalMeta === 0 || (hasTargetMeta && totalMeta <= 1);
+    const hasTargetMeta = targetCollection
+      ? Boolean(cache.getSnapshotMeta(targetCollection))
+      : true;
+    // Partial clear (when another collection's snapshot_meta still remains) intentionally leaves
+    // `snapshot_media` and `media/_cache/` intact; full media GC runs only when clearing all
+    // snapshots or removing the last remaining `snapshot_meta` row.
+    willClearAllMedia = isAll || totalMeta === 0 || (hasTargetMeta && totalMeta <= 1);
 
     if (willClearAllMedia) {
-      for (const key of collectWorkspaceArticleStorageKeys(workspaceRoot, collection)) {
+      for (const key of collectWorkspaceArticleStorageKeys(workspaceRoot, targetCollection)) {
         referencedKeys.add(key);
       }
-      for (const art of cache.listSnapshotArticles(collection)) {
-        for (const desc of collectArticleStorageKeys(art.bodyMarkdown)) {
-          referencedKeys.add(desc.storageKey);
+      if (targetCollection) {
+        for (const art of cache.listSnapshotArticles(targetCollection)) {
+          for (const desc of collectArticleStorageKeys(art.bodyMarkdown)) {
+            referencedKeys.add(desc.storageKey);
+          }
         }
       }
     }
   }
 
-  const res = cache.clearSnapshot(collection);
+  const res = cache.clearSnapshot(targetCollection);
 
   let cacheFilesDeleted = 0;
   let cacheFilesPreserved = 0;
@@ -696,7 +753,7 @@ export function clearWorkspaceSnapshot(
   }
 
   return {
-    collection,
+    collection: isAll ? 'all' : targetCollection!,
     ...res,
     cacheFilesDeleted,
     cacheFilesPreserved,

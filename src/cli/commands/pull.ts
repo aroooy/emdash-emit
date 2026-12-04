@@ -543,46 +543,55 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
             );
           }
           const limit = resolvePostsSyncLimit(ctx.config, { postsSyncLimit: limitOverride });
-          const batchRes = pullFromSnapshot({
-            workspaceRoot: ctx.root,
-            cache: ctx.cache,
-            collection,
-            status: options.status,
-            limit,
-            force: options.force,
-            localMediaRefs,
-            restoreMedia: options.mediaRestore !== false,
-            staleThresholdDays,
-          });
+          const capturedCollections = ctx.cache.listSnapshotMetas().map((m) => m.collection);
+          const snapCollections = explicitCollection
+            ? [explicitCollection]
+            : capturedCollections.length > 0
+              ? capturedCollections
+              : [collection];
 
-          const statusBreakdown = formatPullStatusBreakdown(options.status, batchRes.items);
-          console.log(
-            `\n🎉 Snapshot restore (${collection}): ${batchRes.total} total${statusBreakdown} (${batchRes.updated} updated, ${batchRes.skipped} skipped/up-to-date)`,
-          );
-          if (batchRes.mediaRestored > 0) {
+          for (const snapCol of snapCollections) {
+            const batchRes = pullFromSnapshot({
+              workspaceRoot: ctx.root,
+              cache: ctx.cache,
+              collection: snapCol,
+              status: options.status,
+              limit,
+              force: options.force,
+              localMediaRefs,
+              restoreMedia: options.mediaRestore !== false,
+              staleThresholdDays,
+            });
+
+            const statusBreakdown = formatPullStatusBreakdown(options.status, batchRes.items);
             console.log(
-              `🖼️ Restored ${batchRes.mediaRestored} referenced media asset(s) to media/ from local cache (0 network calls).`,
+              `\n🎉 Snapshot restore (${snapCol}): ${batchRes.total} total${statusBreakdown} (${batchRes.updated} updated, ${batchRes.skipped} skipped/up-to-date)`,
             );
-          }
-          if (batchRes.preserved > 0) {
-            console.log(
-              `🛡️  ${batchRes.preserved} article(s) had unpushed local edits: Emit kept your local version.`,
+            if (batchRes.mediaRestored > 0) {
+              console.log(
+                `🖼️ Restored ${batchRes.mediaRestored} referenced media asset(s) to media/ from local cache (0 network calls).`,
+              );
+            }
+            if (batchRes.preserved > 0) {
+              console.log(
+                `🛡️  ${batchRes.preserved} article(s) had unpushed local edits: Emit kept your local version.`,
+              );
+            }
+
+            const degradedUnion = Array.from(
+              new Set(batchRes.items.flatMap((i) => i.degradedFields)),
             );
-          }
+            const notice = formatSnapshotFallbackNotice({
+              snapshotCapturedAt: batchRes.snapshotCapturedAt,
+              warnings: batchRes.warnings,
+              degradedFields: degradedUnion,
+            });
+            if (notice) console.log(`\n${notice}`);
 
-          const degradedUnion = Array.from(
-            new Set(batchRes.items.flatMap((i) => i.degradedFields)),
-          );
-          const notice = formatSnapshotFallbackNotice({
-            snapshotCapturedAt: batchRes.snapshotCapturedAt,
-            warnings: batchRes.warnings,
-            degradedFields: degradedUnion,
-          });
-          if (notice) console.log(`\n${notice}`);
-
-          for (const item of batchRes.items) {
-            const qNotice = formatQuarantineNotice(item.quarantined);
-            if (qNotice) console.log(`\n${qNotice}`);
+            for (const item of batchRes.items) {
+              const qNotice = formatQuarantineNotice(item.quarantined);
+              if (qNotice) console.log(`\n${qNotice}`);
+            }
           }
           return;
         }

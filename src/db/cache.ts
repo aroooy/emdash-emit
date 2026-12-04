@@ -800,6 +800,13 @@ export class CacheDatabase {
     return this.mapSnapshotMetaRow(row);
   }
 
+  public listSnapshotMetas(): SnapshotMetaRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM snapshot_meta ORDER BY collection ASC')
+      .all() as Array<Record<string, unknown>>;
+    return rows.map((row) => this.mapSnapshotMetaRow(row));
+  }
+
   private mapSnapshotMetaRow(row: Record<string, unknown>): SnapshotMetaRecord {
     return {
       collection: String(row.collection),

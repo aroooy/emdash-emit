@@ -219,36 +219,51 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
           }
 
           const limit = resolvePostsSyncLimit(ctx.config, { postsSyncLimit: args.limit });
-          const batchRes = pullFromSnapshot({
-            workspaceRoot: ctx.root,
-            cache: ctx.cache,
-            collection,
-            status: args.status,
-            limit,
-            force: args.force,
-            localMediaRefs,
-            restoreMedia: args.restoreMedia,
-            staleThresholdDays: args.staleThresholdDays,
-          });
-          const degradedUnion = Array.from(
-            new Set(batchRes.items.flatMap((i) => i.degradedFields)),
+          const capturedCollections = ctx.cache.listSnapshotMetas().map((m) => m.collection);
+          const snapCollections = explicitCollection
+            ? [explicitCollection]
+            : capturedCollections.length > 0
+              ? capturedCollections
+              : [collection];
+
+          const batchResults = snapCollections.map((snapCol) =>
+            pullFromSnapshot({
+              workspaceRoot: ctx.root,
+              cache: ctx.cache,
+              collection: snapCol,
+              status: args.status,
+              limit,
+              force: args.force,
+              localMediaRefs,
+              restoreMedia: args.restoreMedia,
+              staleThresholdDays: args.staleThresholdDays,
+            }),
           );
+          const allItems = batchResults.flatMap((r) => r.items);
+          const totalCount = batchResults.reduce((s, r) => s + r.total, 0);
+          const updatedCount = batchResults.reduce((s, r) => s + r.updated, 0);
+          const skippedCount = batchResults.reduce((s, r) => s + r.skipped, 0);
+          const preservedCount = batchResults.reduce((s, r) => s + r.preserved, 0);
+          const mediaRestoredCount = batchResults.reduce((s, r) => s + r.mediaRestored, 0);
+          const latestCapturedAt = Math.max(...batchResults.map((r) => r.snapshotCapturedAt));
+          const allWarnings = Array.from(new Set(batchResults.flatMap((r) => r.warnings)));
+          const degradedUnion = Array.from(new Set(allItems.flatMap((i) => i.degradedFields)));
           const notice = formatSnapshotFallbackNotice({
-            snapshotCapturedAt: batchRes.snapshotCapturedAt,
-            warnings: batchRes.warnings,
+            snapshotCapturedAt: latestCapturedAt,
+            warnings: allWarnings,
             degradedFields: degradedUnion,
           });
           const mediaLine =
-            batchRes.mediaRestored > 0
-              ? `\nMedia: 🖼️ Restored ${batchRes.mediaRestored} referenced media asset(s) to media/ from local cache (0 network calls).`
+            mediaRestoredCount > 0
+              ? `\nMedia: 🖼️ Restored ${mediaRestoredCount} referenced media asset(s) to media/ from local cache (0 network calls).`
               : '';
-          const sampleLines = batchRes.items
+          const sampleLines = allItems
             .slice(0, 10)
             .map((i) => `  - [${i.status}] ${i.filePath}${i.title ? ` (${i.title})` : ''}`);
           const detailBlock =
             sampleLines.length > 0 ? `\n\nRestored Articles:\n${sampleLines.join('\n')}` : '';
           return formatToolTextWithMeta(
-            `✅ Restored ${batchRes.total} article(s) from snapshot (${batchRes.updated} updated, ${batchRes.skipped} skipped/up-to-date, ${batchRes.preserved} preserved).${mediaLine}\n\n${notice}${detailBlock}`,
+            `✅ Restored ${totalCount} article(s) from snapshot (${snapCollections.join(', ')}; ${updatedCount} updated, ${skippedCount} skipped/up-to-date, ${preservedCount} preserved).${mediaLine}\n\n${notice}${detailBlock}`,
             ctx.meta,
             'Offline snapshot restore complete. Run sync_pull when back online before pushing.',
           );
