@@ -26,6 +26,7 @@ import yaml from 'js-yaml';
 import type { CacheDatabase } from '../db/cache.js';
 import { readBaselineFrontmatter } from '../db/baseline.js';
 import type { EmitConfig } from '../utils/config.js';
+import { CONTENT_DIR } from '../utils/workspace.js';
 import { getPackageVersion } from '../utils/version.js';
 import { parseMarkdown, parseMarkdownLenient } from '../utils/frontmatter.js';
 import { storageKeyToMarkdownRef } from '../utils/naming.js';
@@ -626,27 +627,51 @@ function runContentIntegrityChecks(
     });
   }
 
-  // Legacy flat layout check (<collection>/{draft,published}/*.md from v0.1.x)
+  // Legacy layout check (v0.1.x flat <collection>/{draft,published} or v0.2.x root <collection>/ + stale cache paths)
   let legacyFlatCount = 0;
-  for (const sub of ['draft', 'published']) {
-    const legacyDir = path.join(options.workspaceRoot, collection, sub);
-    if (!fs.existsSync(legacyDir)) continue;
-    try {
-      legacyFlatCount += fs.readdirSync(legacyDir).filter((f) => f.endsWith('.md')).length;
-    } catch {
-      // ignore
-    }
+  const legacyRootDir = path.join(options.workspaceRoot, collection);
+  if (fs.existsSync(legacyRootDir)) {
+    const walkLegacy = (dir: string): void => {
+      try {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            walkLegacy(full);
+          } else if (entry.isFile() && entry.name.endsWith('.md')) {
+            legacyFlatCount++;
+          }
+        }
+      } catch {
+        // ignore
+      }
+    };
+    walkLegacy(legacyRootDir);
   }
-  if (legacyFlatCount > 0) {
+  const staleCachePathCount = options.cache.getAllSyncStates().filter((s) => {
+    const norm = s.localFilePath.replace(/\\/g, '/');
+    return !norm.startsWith(`${CONTENT_DIR}/`);
+  }).length;
+
+  if (legacyFlatCount > 0 || staleCachePathCount > 0) {
+    const parts: string[] = [];
+    if (legacyFlatCount > 0) {
+      parts.push(`${legacyFlatCount} article(s) in legacy root directory (${collection}/)`);
+    }
+    if (staleCachePathCount > 0) {
+      parts.push(
+        `${staleCachePathCount} stale sync_state row(s) in .emit/cache.db lacking "${CONTENT_DIR}/" prefix`,
+      );
+    }
     checks.push({
       id: 'legacy_flat_layout',
-      name: 'Legacy Flat Layout',
+      name: 'Legacy Layout',
       status: 'warning',
-      message: `Found ${legacyFlatCount} article(s) in legacy flat directories (${collection}/draft/ or ${collection}/published/). v0.2.0 stores articles under ${collection}/<locale>/{draft,published}/.`,
+      message: `Detected v0.2.x or older workspace artifacts: ${parts.join(' and ')}. v0.3.0 stores articles under ${CONTENT_DIR}/<collection>/<locale>/{draft,published}/.`,
       details: {
         count: legacyFlatCount,
+        staleCachePathCount,
         suggestion:
-          'Verify there are no unpushed edits, remove or archive the legacy flat directories, and run "emit pull" (plus "emit pull <id>" for out-of-window articles) to re-sync into <collection>/<locale>/{draft,published}/.',
+          'Push any pending edits first, then wipe the legacy directory and .emit/cache.db (or create a fresh workspace) and run "emit init" followed by "emit pull".',
       },
     });
   }

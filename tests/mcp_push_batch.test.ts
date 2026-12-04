@@ -71,7 +71,7 @@ describe('sync_push batch mode (v0.2.6 R7)', () => {
       taxonomies: {},
       bylines: [],
     };
-    const relPath = `posts/ja/draft/${todayPrefix}${id}-${title.replace(/ /g, '-')}.md`;
+    const relPath = `content/posts/ja/draft/${todayPrefix}${id}-${title.replace(/ /g, '-')}.md`;
     fs.mkdirSync(path.dirname(path.join(tempDir, relPath)), { recursive: true });
     fs.writeFileSync(
       path.join(tempDir, relPath),
@@ -137,7 +137,7 @@ describe('sync_push batch mode (v0.2.6 R7)', () => {
 
   it('rejects pushPending combined with filePath or termsOnly', async () => {
     const syncPush = handlers().sync_push;
-    const withPath = await syncPush({ pushPending: true, filePath: 'posts/ja/draft/x.md' });
+    const withPath = await syncPush({ pushPending: true, filePath: 'content/posts/ja/draft/x.md' });
     expect(withPath.isError).toBe(true);
     expect(withPath.content[0].text).toContain('Cannot specify both filePath and pushPending');
 

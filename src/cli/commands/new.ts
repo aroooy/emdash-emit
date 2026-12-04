@@ -58,7 +58,7 @@ export function registerNewCommand(program: Command, resolveContext: CliContextR
     .option('-d, --description <desc>', 'Article excerpt or SEO description')
     .option(
       '-f, --featured-image <pathOrId>',
-      'Featured image (local draft path like "../../../media/drafts/cover.jpg" or 26-char media ULID)',
+      'Featured image (local draft path like "../../../../media/drafts/cover.jpg" or 26-char media ULID)',
     )
     .option('--no-term-hints', 'Skip the available categories/tags hint block after scaffolding')
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')

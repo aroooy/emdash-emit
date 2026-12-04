@@ -37,7 +37,7 @@ describe('Orchestrator Batch Pull Taxonomy Synchronization (v0.1.32 TS-1 - TS-3)
     cache = new CacheDatabase(path.join(tempDir, '.emit', 'cache.db'));
     fs.mkdirSync(path.join(tempDir, 'categories'), { recursive: true });
     fs.mkdirSync(path.join(tempDir, 'tags'), { recursive: true });
-    fs.mkdirSync(path.join(tempDir, 'posts', 'ja', 'draft'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'content', 'posts', 'ja', 'draft'), { recursive: true });
   });
 
   afterEach(() => {

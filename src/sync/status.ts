@@ -29,6 +29,7 @@ import {
   parseMarkdownLenient,
 } from '../utils/frontmatter.js';
 import { calculateHash, CONFLICTS_SUBDIR, iterWorkspaceArticles } from './workspace/index.js';
+import { CONTENT_DIR } from '../utils/workspace.js';
 import { hasUncommittedDraftRevision } from '../utils/draft-revision.js';
 import { isLocalFileUnmodified } from './baseline-reconstruction.js';
 import { loadLocalTaxonomyTerms } from './taxonomies.js';
@@ -137,20 +138,25 @@ export function filterStatusItems(
 }
 
 /**
- * Counts preserved divergent local copies in `<collection>/conflicts/`.
+ * Counts preserved divergent local copies in `content/<collection>/conflicts/`.
  * These files are informational rescue copies: they are never tracked, pushed, or pruned.
  */
 export function countQuarantinedCopies(
   workspaceRoot: string,
-  collection: string = 'posts',
+  collection: string | readonly string[] = 'posts',
 ): number {
-  const conflictsDir = path.join(workspaceRoot, collection, CONFLICTS_SUBDIR);
-  if (!fs.existsSync(conflictsDir)) return 0;
-  try {
-    return fs.readdirSync(conflictsDir).filter((f) => f.endsWith('.md')).length;
-  } catch {
-    return 0;
+  const collections = Array.isArray(collection) ? collection : [collection];
+  let total = 0;
+  for (const col of collections) {
+    const conflictsDir = path.join(workspaceRoot, CONTENT_DIR, col, CONFLICTS_SUBDIR);
+    if (!fs.existsSync(conflictsDir)) continue;
+    try {
+      total += fs.readdirSync(conflictsDir).filter((f) => f.endsWith('.md')).length;
+    } catch {
+      // ignore
+    }
   }
+  return total;
 }
 
 /**
@@ -159,111 +165,100 @@ export function countQuarantinedCopies(
 export function getWorkspaceStatus(
   workspaceRoot: string,
   cache: CacheDatabase,
-  collection: string = 'posts',
+  collection: string | readonly string[] = 'posts',
 ): WorkspaceStatusResult {
-  const collectionDir = path.join(workspaceRoot, collection);
+  const collections = Array.isArray(collection) ? collection : [collection];
+  const existingCollections = collections.filter((col) =>
+    fs.existsSync(path.join(workspaceRoot, CONTENT_DIR, col)),
+  );
   const items: ArticleStatusItem[] = [];
 
-  if (!fs.existsSync(collectionDir)) {
-    return {
-      items: [],
-      summary: {
-        total: 0,
-        synced: 0,
-        modified: 0,
-        untracked: 0,
-        invalid: 0,
-        healableInvalid: 0,
-        conflicts: 0,
-      },
-    };
-  }
+  // Scan content/<collection>/<locale>/{draft,published}/ subdirectories via canonical workspace iterator
+  for (const targetCollection of existingCollections)
+    for (const {
+      relPath,
+      fullPath,
+      fileName: file,
+      status: sub,
+      locale: entryLocale,
+    } of iterWorkspaceArticles(workspaceRoot, targetCollection, {
+      excludeDeletedBackups: false,
+    })) {
+      const content = fs.readFileSync(fullPath, 'utf8');
 
-  // Scan <collection>/<locale>/{draft,published}/ subdirectories via canonical workspace iterator
-  for (const {
-    relPath,
-    fullPath,
-    fileName: file,
-    status: sub,
-    locale: entryLocale,
-  } of iterWorkspaceArticles(workspaceRoot, collection, {
-    excludeDeletedBackups: false,
-  })) {
-    const content = fs.readFileSync(fullPath, 'utf8');
+      try {
+        const parsed = parseMarkdown(content);
+        const currentHash = calculateHash(content);
+        const syncState = cache.getSyncState(parsed.frontmatter.id);
 
-    try {
-      const parsed = parseMarkdown(content);
-      const currentHash = calculateHash(content);
-      const syncState = cache.getSyncState(parsed.frontmatter.id);
+        let syncStatus: 'synced' | 'modified' | 'untracked' = 'untracked';
+        const conflictPending = syncState?.conflictPending === 1;
+        const deletePending = syncState?.deletePending === 1;
+        const taxonomyApplyPending = syncState?.taxonomyApplyPending === 1;
+        const hasUnpublishedDraft = hasUncommittedDraftRevision(syncState);
 
-      let syncStatus: 'synced' | 'modified' | 'untracked' = 'untracked';
-      const conflictPending = syncState?.conflictPending === 1;
-      const deletePending = syncState?.deletePending === 1;
-      const taxonomyApplyPending = syncState?.taxonomyApplyPending === 1;
-      const hasUnpublishedDraft = hasUncommittedDraftRevision(syncState);
-
-      if (syncState) {
-        const unmodified = isLocalFileUnmodified({
-          workspaceRoot,
-          cache,
-          id: parsed.frontmatter.id,
-          relPath,
-          localContent: content,
-          currentHash,
-          syncState,
-        });
-        if (unmodified && !conflictPending && !taxonomyApplyPending) {
-          syncStatus = 'synced';
-        } else {
-          syncStatus = 'modified';
+        if (syncState) {
+          const unmodified = isLocalFileUnmodified({
+            workspaceRoot,
+            cache,
+            id: parsed.frontmatter.id,
+            relPath,
+            localContent: content,
+            currentHash,
+            syncState,
+          });
+          if (unmodified && !conflictPending && !taxonomyApplyPending) {
+            syncStatus = 'synced';
+          } else {
+            syncStatus = 'modified';
+          }
         }
+
+        items.push({
+          id: parsed.frontmatter.id,
+          slug: parsed.frontmatter.slug,
+          title: parsed.frontmatter.title,
+          status: parsed.frontmatter.status,
+          syncStatus,
+          filePath: relPath,
+          locale: parsed.frontmatter.locale || entryLocale || 'ja',
+          ...(parsed.frontmatter.translationGroup
+            ? { translationGroup: parsed.frontmatter.translationGroup }
+            : {}),
+          rev: formatRevForDisplay(syncState?.remoteRev),
+          hasUnpublishedDraft: hasUnpublishedDraft || undefined,
+          conflictPending: conflictPending || undefined,
+          deletePending: deletePending || undefined,
+          taxonomyApplyPending: taxonomyApplyPending || undefined,
+        });
+      } catch (err: unknown) {
+        const fallbackId = extractUlidFromFilename(file) || 'unknown';
+        const baseWithoutDate = stripDatePrefix(file).replace(/\.md$/i, '');
+        const fallbackTitle =
+          fallbackId !== 'unknown' && baseWithoutDate.startsWith(`${fallbackId}-`)
+            ? baseWithoutDate.slice(fallbackId.length + 1)
+            : baseWithoutDate;
+        const syncState = fallbackId !== 'unknown' ? cache.getSyncState(fallbackId) : null;
+        const errorMsg = formatFrontmatterParseError(err);
+        // Match `emit doctor`: distinguish files that a syntax-only lenient repair can recover from
+        // files with unrecoverable frontmatter, so status and doctor never disagree.
+        const healable = parseMarkdownLenient(content) !== null;
+
+        items.push({
+          id: fallbackId,
+          slug: syncState?.slug || 'invalid-frontmatter',
+          title: fallbackTitle,
+          status: sub === 'conflicts' ? 'draft' : sub,
+          syncStatus: 'invalid',
+          filePath: relPath,
+          ...(entryLocale ? { locale: entryLocale } : {}),
+          rev: formatRevForDisplay(syncState?.remoteRev),
+          cached: Boolean(syncState),
+          healable: healable || undefined,
+          error: errorMsg,
+        });
       }
-
-      items.push({
-        id: parsed.frontmatter.id,
-        slug: parsed.frontmatter.slug,
-        title: parsed.frontmatter.title,
-        status: parsed.frontmatter.status,
-        syncStatus,
-        filePath: relPath,
-        locale: parsed.frontmatter.locale || entryLocale || 'ja',
-        ...(parsed.frontmatter.translationGroup
-          ? { translationGroup: parsed.frontmatter.translationGroup }
-          : {}),
-        rev: formatRevForDisplay(syncState?.remoteRev),
-        hasUnpublishedDraft: hasUnpublishedDraft || undefined,
-        conflictPending: conflictPending || undefined,
-        deletePending: deletePending || undefined,
-        taxonomyApplyPending: taxonomyApplyPending || undefined,
-      });
-    } catch (err: unknown) {
-      const fallbackId = extractUlidFromFilename(file) || 'unknown';
-      const baseWithoutDate = stripDatePrefix(file).replace(/\.md$/i, '');
-      const fallbackTitle =
-        fallbackId !== 'unknown' && baseWithoutDate.startsWith(`${fallbackId}-`)
-          ? baseWithoutDate.slice(fallbackId.length + 1)
-          : baseWithoutDate;
-      const syncState = fallbackId !== 'unknown' ? cache.getSyncState(fallbackId) : null;
-      const errorMsg = formatFrontmatterParseError(err);
-      // Match `emit doctor`: distinguish files that a syntax-only lenient repair can recover from
-      // files with unrecoverable frontmatter, so status and doctor never disagree.
-      const healable = parseMarkdownLenient(content) !== null;
-
-      items.push({
-        id: fallbackId,
-        slug: syncState?.slug || 'invalid-frontmatter',
-        title: fallbackTitle,
-        status: sub === 'conflicts' ? 'draft' : sub,
-        syncStatus: 'invalid',
-        filePath: relPath,
-        ...(entryLocale ? { locale: entryLocale } : {}),
-        rev: formatRevForDisplay(syncState?.remoteRev),
-        cached: Boolean(syncState),
-        healable: healable || undefined,
-        error: errorMsg,
-      });
     }
-  }
 
   // Sort items descending by filename (YYYYMMDD_ prefix / ULID) so newest articles appear first
   items.sort((a, b) => compareArticleFilenameDesc(a.filePath, b.filePath));

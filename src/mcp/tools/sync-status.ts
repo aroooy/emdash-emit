@@ -34,6 +34,7 @@ import { formatToolError, formatToolSuccess, withResolvedContext } from '../tool
 import { applyJsonOffload, type OffloadMode } from '../../presentation/mcp_offload.js';
 import { resolvePostsSyncLimit } from '../../utils/sync-limit-precedence.js';
 import { isSnapshotStale, snapshotAgeDays } from '../../utils/snapshot-freshness.js';
+import { discoverLocalCollections } from '../../utils/workspace.js';
 
 const MAX_ACTION_REQUIRED = 30;
 const MAX_RECENT_SYNCED = 5;
@@ -46,7 +47,7 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
       collection: z
         .string()
         .optional()
-        .describe('Collection name to inspect (defaults to "posts")'),
+        .describe('Collection name to inspect (omit to scan all discovered collections)'),
       search: z
         .string()
         .optional()
@@ -84,10 +85,17 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
     },
     async (args) =>
       withResolvedContext(resolveContext, args, (ctx) => {
-        const collection = args.collection || ctx.config.defaultCollection;
+        const targetCollections = args.collection
+          ? [args.collection]
+          : discoverLocalCollections(ctx.root, ctx.config);
+        const collection = targetCollections[0] || ctx.config.defaultCollection;
         let status: WorkspaceStatusResult;
         try {
-          status = getWorkspaceStatus(ctx.root, ctx.cache, collection);
+          status = getWorkspaceStatus(
+            ctx.root,
+            ctx.cache,
+            args.collection ? collection : targetCollections,
+          );
         } catch (error) {
           return formatToolError(error);
         }
@@ -187,7 +195,7 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
             : {}),
           ...(status.summary.conflicts > 0
             ? {
-                conflictsNote: `${status.summary.conflicts} preserved local copy(ies) exist in ${collection}/conflicts/ (sync conflicts and deletion rescue backups are both preserved here). Review each copy, merge valuable content manually, or use sync_conflicts (action: 'list' | 'diff' | 'resolve'). Preserved copies are never pushed or pruned automatically, and sync_push refuses a posts/conflicts/ path with QUARANTINED_COPY_NOT_PUSHABLE.`,
+                conflictsNote: `${status.summary.conflicts} preserved local copy(ies) exist in content/<collection>/conflicts/ (sync conflicts and deletion rescue backups are both preserved here). Review each copy, merge valuable content manually, or use sync_conflicts (action: 'list' | 'diff' | 'resolve'). Preserved copies are never pushed or pruned automatically, and sync_push refuses a content/<collection>/conflicts/ path with QUARANTINED_COPY_NOT_PUSHABLE.`,
               }
             : {}),
           window: {

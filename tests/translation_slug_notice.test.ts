@@ -130,7 +130,7 @@ describe('sync_new / sync_push slug mismatch surfaces (v0.2.6 R9)', () => {
       taxonomies: {},
       bylines: [],
     };
-    const relPath = `posts/${locale}/draft/${todayPrefix}${id}-Linked-${locale}.md`;
+    const relPath = `content/posts/${locale}/draft/${todayPrefix}${id}-Linked-${locale}.md`;
     const fullPath = path.join(tempDir, relPath);
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
     fs.writeFileSync(fullPath, serializeMarkdown(fm, 'Body.'), 'utf8');
@@ -149,7 +149,7 @@ describe('sync_new / sync_push slug mismatch surfaces (v0.2.6 R9)', () => {
       taxonomies: {},
       bylines: [],
     };
-    const relPath = `posts/ja/draft/${todayPrefix}${jaSrcId}-Hero-Post.md`;
+    const relPath = `content/posts/ja/draft/${todayPrefix}${jaSrcId}-Hero-Post.md`;
     const fullPath = path.join(tempDir, relPath);
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
     fs.writeFileSync(fullPath, serializeMarkdown(fm, 'Body.'), 'utf8');

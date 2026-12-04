@@ -25,8 +25,8 @@ function makeTempWorkspace(): string {
   fs.mkdirSync(path.join(dir, 'categories', 'en'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tags', 'ja'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tags', 'en'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'posts', 'ja', 'draft'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'posts', 'en', 'draft'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'content', 'posts', 'ja', 'draft'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'content', 'posts', 'en', 'draft'), { recursive: true });
   fs.mkdirSync(path.join(dir, '.emit'), { recursive: true });
   return dir;
 }
@@ -167,12 +167,12 @@ describe('locale-scoped taxonomyMaps (v0.2.3)', () => {
     const jaPostId = '01ARZ3NDEKTSV4RRFFQ69G5FD1';
     const enPostId = '01ARZ3NDEKTSV4RRFFQ69G5FD2';
     fs.writeFileSync(
-      path.join(root, 'posts', 'ja', 'draft', `${jaPostId}-ja.md`),
+      path.join(root, 'content', 'posts', 'ja', 'draft', `${jaPostId}-ja.md`),
       `---\nid: "${jaPostId}"\ncollection: "posts"\nlocale: "ja"\ntitle: "JA Post"\nslug: "ja-post"\nstatus: "draft"\ntaxonomies:\n  tags:\n    - ai\n---\nJA body\n`,
       'utf8',
     );
     fs.writeFileSync(
-      path.join(root, 'posts', 'en', 'draft', `${enPostId}-en.md`),
+      path.join(root, 'content', 'posts', 'en', 'draft', `${enPostId}-en.md`),
       `---\nid: "${enPostId}"\ncollection: "posts"\nlocale: "en"\ntitle: "EN Post"\nslug: "en-post"\nstatus: "draft"\ntaxonomies:\n  tags:\n    - ai\n---\nEN body\n`,
       'utf8',
     );
@@ -267,7 +267,7 @@ describe('locale-scoped taxonomyMaps (v0.2.3)', () => {
       `id: "${jaOnlyId}"\nname: "JaOnly"\nslug: "ja-only"\ntaxonomy: "tag"\nparentId: null\ncount: 1\nlocale: "ja"\n`,
       'utf8',
     );
-    const enPostPath = path.join(root, 'posts', 'en', 'draft', `${enPostId}-en.md`);
+    const enPostPath = path.join(root, 'content', 'posts', 'en', 'draft', `${enPostId}-en.md`);
     fs.writeFileSync(
       enPostPath,
       `---\nid: "${enPostId}"\ncollection: "posts"\nlocale: "en"\ntitle: "EN Post"\nslug: "en-fallback"\nstatus: "draft"\ntaxonomies:\n  tags:\n    - ja-only\n---\nBody\n`,

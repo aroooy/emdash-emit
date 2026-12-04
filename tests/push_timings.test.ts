@@ -27,8 +27,8 @@ describe('v0.2.10 S3: push timingsMs & timeout recovery guidance', () => {
 
   it('populates timingsMs on PushResult and surfaces timing line + timeout guidance in sync_push', async () => {
     const id = '01M8R61VTJHWQHJKPFRPRT1EWF';
-    const relPath = `posts/en/draft/20261124_${id}-timings.md`;
-    fs.mkdirSync(path.join(tempDir, 'posts', 'en', 'draft'), { recursive: true });
+    const relPath = `content/posts/en/draft/20261124_${id}-timings.md`;
+    fs.mkdirSync(path.join(tempDir, 'content', 'posts', 'en', 'draft'), { recursive: true });
     fs.writeFileSync(
       path.join(tempDir, relPath),
       `---\nid: ${id}\nslug: timings\ntitle: "Timings"\ncollection: posts\nstatus: draft\nlocale: en\n---\nNew body\n`,

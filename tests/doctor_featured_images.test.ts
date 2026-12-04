@@ -23,7 +23,7 @@ describe('doctor --check-featured-images (v0.2.9 S4)', () => {
   });
 
   function writePost(id: string, slug: string, featuredImage: string): void {
-    const rel = `posts/ja/draft/20261203_${id}-${slug}.md`;
+    const rel = `content/posts/ja/draft/20261203_${id}-${slug}.md`;
     const full = path.join(tempDir, rel);
     fs.mkdirSync(path.dirname(full), { recursive: true });
     const fm: Frontmatter = {

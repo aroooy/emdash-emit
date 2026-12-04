@@ -56,14 +56,21 @@ import { formatToolError, formatToolTextWithMeta, withResolvedContext } from '..
 import { toStorageKey } from '../../utils/media-id.js';
 import { resolveMediaSyncLimit, resolvePostsSyncLimit } from '../../utils/sync-limit-precedence.js';
 import { resolveLocalMediaRefsOption } from '../../utils/media-ref-precedence.js';
+import { resolveRemoteTargetCollections } from '../../client/http.js';
+import { CONTENT_DIR } from '../../utils/workspace.js';
 
 export function registerSyncPullTools(server: McpServer, resolveContext: ContextResolver): void {
   // sync_pull: Pull remote article(s) and taxonomies
   server.tool(
     'sync_pull',
-    'Pull remote articles and taxonomies from EmDash into local Markdown and YAML definitions (Remote, or 0-HTTP with fromSnapshot=true). Batch mode syncs the sliding window + categories/tags and mirrors referenced media on demand; use id/filePath for out-of-window articles. Protects unpushed local edits (quarantines divergent copies to posts/conflicts/). Keep structural keys intact on <!--ec:block ... --> fences; see sync_guide for authoring rules.',
+    'Pull remote articles and taxonomies from EmDash into local content/<collection>/ Markdown and YAML definitions (Remote, or 0-HTTP with fromSnapshot=true). Batch mode resolves collections via config.collections -> GET /_emdash/api/schema/collections -> defaultCollection, syncs the per-collection sliding window + taxonomies once, and mirrors referenced media on demand. Protects unpushed local edits (quarantines divergent copies to content/<collection>/conflicts/). Keep <!--ec:block ... --> keys intact; see sync_guide.',
     {
-      collection: z.string().optional().describe('Collection name to pull (defaults to "posts")'),
+      collection: z
+        .string()
+        .optional()
+        .describe(
+          'Single collection slug to pull (omit in batch mode to pull config.collections or auto-discovered collections)',
+        ),
       id: z.string().optional().describe('Specific article ID to pull'),
       filePath: z
         .string()
@@ -81,7 +88,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
         .boolean()
         .optional()
         .describe(
-          'Write mirrored body images as article-relative "../../../media/<storageKey>" references so Markdown preview resolves them locally. Defaults to the workspace setting in .emit/config.json.',
+          'Write mirrored body images as article-relative "../../../../media/<storageKey>" references so Markdown preview resolves them locally. Defaults to the workspace setting in .emit/config.json.',
         ),
       noPrune: z
         .boolean()
@@ -151,7 +158,20 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
     },
     async (args) =>
       withResolvedContext(resolveContext, args, async (ctx) => {
-        const collection = args.collection || ctx.config.defaultCollection;
+        const explicitCollection = args.collection?.trim() || undefined;
+        let collection = explicitCollection || ctx.config.defaultCollection;
+        if (!explicitCollection) {
+          if (args.filePath) {
+            const norm = args.filePath.replace(/\\/g, '/');
+            const m = norm.match(new RegExp(`^${CONTENT_DIR}/([^/]+)/`));
+            if (m?.[1]) collection = m[1];
+          } else if (args.id) {
+            const cachedCol =
+              ctx.cache.getEntry(args.id)?.collection ??
+              ctx.cache.getSnapshotArticle(args.id)?.collection;
+            if (cachedCol) collection = cachedCol;
+          }
+        }
         const origin = ctx.origin;
         // An explicit MCP argument wins over the remembered workspace setting, matching the CLI flag precedence.
         const localMediaRefs = resolveLocalMediaRefsOption(args.localMediaRefs, ctx.config);
@@ -334,7 +354,17 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
           );
         }
 
-        // Batch sync mode: taxonomies + articles (+ media if includeMedia)
+        // Batch sync mode: resolve collections (config-first -> remote discovery -> fallback)
+        const targetResolution = await resolveRemoteTargetCollections({
+          explicitCollection,
+          configCollections: ctx.config.collections,
+          defaultCollection: ctx.config.defaultCollection,
+          origin,
+          token: ctx.auth.token,
+          refreshToken: ctx.auth.refreshToken,
+        });
+        const targetCollections = targetResolution.collections;
+
         const limit = resolvePostsSyncLimit(ctx.config, { postsSyncLimit: args.limit });
         const shouldPrune =
           args.prune !== undefined ? args.prune : args.noPrune ? false : undefined;
@@ -343,7 +373,8 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
 
         // Pull articles and taxonomies via orchestrator facade
         const batchResult = await pullBatch({
-          collection,
+          collection: targetCollections[0] || collection,
+          collections: targetCollections,
           workspaceRoot: ctx.root,
           cache: ctx.cache,
           origin,
@@ -360,6 +391,9 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
           mediaSync: !postsOnly,
           mediaSyncLimit: resolveMediaSyncLimit(ctx.config),
         });
+        const discoveryWarnLine = targetResolution.warning
+          ? `\n⚠️ ${targetResolution.warning}`
+          : '';
 
         let taxonomiesMsg = '';
         if (batchResult.taxonomies) {
@@ -441,7 +475,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
 
         const warnLine = ctx.originWarning ? `\n\n${ctx.originWarning}` : '';
         return formatToolTextWithMeta(
-          `✅ Synced ${batchResult.total} articles (${batchResult.updated} updated, ${batchResult.skipped} up-to-date/skipped${deletedMsg}).${taxonomiesMsg}${mediaMsg}${preservedMsg}${pruneSkippedMsg}${quarantineMsg}${detailBlock}${warnLine}`,
+          `✅ Synced ${batchResult.total} articles (${targetCollections.join(', ')}; ${batchResult.updated} updated, ${batchResult.skipped} up-to-date/skipped${deletedMsg}).${discoveryWarnLine}${taxonomiesMsg}${mediaMsg}${preservedMsg}${pruneSkippedMsg}${quarantineMsg}${detailBlock}${warnLine}`,
           ctx.meta,
           'You can now read or edit these local Markdown files directly.',
         );
@@ -635,7 +669,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
       collection: z
         .string()
         .optional()
-        .describe('Collection name to scan for article references (defaults to "posts")'),
+        .describe('Collection name to scan for article references (reference scan covers all)'),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>

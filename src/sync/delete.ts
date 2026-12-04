@@ -25,6 +25,7 @@ import path from 'node:path';
 import type { CacheDatabase } from '../db/cache.js';
 import { parseMarkdown, parseMarkdownLenient } from '../utils/frontmatter.js';
 import { calculateHash, CONFLICTS_SUBDIR } from './workspace/index.js';
+import { CONTENT_DIR } from '../utils/workspace.js';
 import { isLocalFileUnmodified } from './baseline-reconstruction.js';
 import { resolveArticleTarget } from './diff.js';
 import { ApiError } from '../client/error.js';
@@ -293,11 +294,16 @@ export async function deleteArticle(options: DeleteArticleOptions): Promise<Dele
     }
   }
 
-  // Rescue Backup: save copy to <collection>/conflicts/<name>.deleted.md only after remote is confirmed
-  const conflictsDir = path.join(options.workspaceRoot, collection, CONFLICTS_SUBDIR);
+  // Rescue Backup: save copy to content/<collection>/conflicts/<name>.deleted.md only after remote is confirmed
+  const conflictsDir = path.join(options.workspaceRoot, CONTENT_DIR, collection, CONFLICTS_SUBDIR);
   fs.mkdirSync(conflictsDir, { recursive: true });
   const filenameBase = path.basename(targetFile, '.md');
-  const rescueRelPath = path.join(collection, CONFLICTS_SUBDIR, `${filenameBase}.deleted.md`);
+  const rescueRelPath = path.posix.join(
+    CONTENT_DIR,
+    collection,
+    CONFLICTS_SUBDIR,
+    `${filenameBase}.deleted.md`,
+  );
   const rescueFullPath = path.join(options.workspaceRoot, rescueRelPath);
   fs.writeFileSync(rescueFullPath, rawContent, 'utf8');
 

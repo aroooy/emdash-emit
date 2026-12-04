@@ -119,6 +119,10 @@ export function openApiEndpoint(origin: string): string {
   return new URL('/_emdash/api/openapi.json', origin).toString();
 }
 
+export function schemaCollectionsEndpoint(origin: string): string {
+  return new URL('/_emdash/api/schema/collections', origin).toString();
+}
+
 export function searchEndpoint(origin: string): string {
   return new URL('/_emdash/api/search', origin).toString();
 }

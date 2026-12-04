@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { CacheDatabase } from '../db/cache.js';
 import { parseMarkdown, parseMarkdownLenient } from '../utils/frontmatter.js';
+import { CONTENT_DIR, discoverLocalCollections } from '../utils/workspace.js';
 import { isLocalFileUnmodified } from './baseline-reconstruction.js';
 import { computeContextDiff } from './diff.js';
 import { iterWorkspaceArticles } from './workspace/index.js';
@@ -33,6 +34,7 @@ export type ConflictFileType = 'conflict' | 'dropped' | 'deleted' | 'unknown';
 export interface ConflictItem {
   filePath: string;
   fileName: string;
+  collection: string;
   type: ConflictFileType;
   id?: string;
   slug?: string;
@@ -91,12 +93,12 @@ export class QuarantinedPathRequiredError extends Error {
 
   constructor(details: { filePath: string; collection: string }) {
     super(
-      `Target file must be located inside ${details.collection}/conflicts/: ${details.filePath}`,
+      `Target file must be located inside ${CONTENT_DIR}/${details.collection}/conflicts/: ${details.filePath}`,
     );
     this.name = 'QuarantinedPathRequiredError';
     this.filePath = details.filePath;
     this.collection = details.collection;
-    this.suggestion = `Specify a quarantined conflict file path located inside ${details.collection}/conflicts/. Run "emit conflicts list" (or MCP sync_conflicts action: "list") to inspect valid targets.`;
+    this.suggestion = `Specify a quarantined conflict file path located inside ${CONTENT_DIR}/${details.collection}/conflicts/. Run "emit conflicts list" (or MCP sync_conflicts action: "list") to inspect valid targets.`;
   }
 }
 
@@ -146,79 +148,83 @@ export function findCanonicalArticlePath(
 }
 
 /**
- * Lists all quarantined conflict files and deleted rescue copies in posts/conflicts/.
+ * Lists all quarantined conflict files and deleted rescue copies in `content/<collection>/conflicts/`.
  */
-export function listConflicts(workspaceRoot: string, collection = 'posts'): ConflictItem[] {
-  const conflictsDir = path.join(workspaceRoot, collection, 'conflicts');
-  if (!fs.existsSync(conflictsDir)) {
-    return [];
-  }
-
-  const entries = fs.readdirSync(conflictsDir, { withFileTypes: true });
+export function listConflicts(workspaceRoot: string, collection?: string): ConflictItem[] {
+  const targetCollections = collection ? [collection] : discoverLocalCollections(workspaceRoot);
   const items: ConflictItem[] = [];
 
-  for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith('.md')) {
+  for (const col of targetCollections) {
+    const conflictsDir = path.join(workspaceRoot, CONTENT_DIR, col, 'conflicts');
+    if (!fs.existsSync(conflictsDir)) {
       continue;
     }
 
-    const fileName = entry.name;
-    const relPath = path.join(collection, 'conflicts', fileName);
-    const fullPath = path.join(conflictsDir, fileName);
-
-    let type: ConflictFileType = 'unknown';
-    if (/\.deleted(-\d+)?\.md$/i.test(fileName)) {
-      type = 'deleted';
-    } else if (/\.local-dropped(-\d+)?\.md$/i.test(fileName)) {
-      type = 'dropped';
-    } else if (/\.conflict(-\d+)?\.md$/i.test(fileName)) {
-      type = 'conflict';
-    }
-
-    let id: string | undefined;
-    let slug: string | undefined;
-    let title: string | undefined;
-    let status: string | undefined;
-
-    let sizeBytes = 0;
-    let createdAt = new Date().toISOString();
-
-    try {
-      const stats = fs.statSync(fullPath);
-      sizeBytes = stats.size;
-      createdAt = stats.mtime.toISOString();
-    } catch {
-      // Ignore stat error
-    }
-
-    try {
-      const content = fs.readFileSync(fullPath, 'utf8');
-      const parsed = parseMarkdownLenient(content, fullPath);
-      if (parsed) {
-        id = parsed.frontmatter.id;
-        slug = parsed.frontmatter.slug;
-        title = parsed.frontmatter.title;
-        status = parsed.frontmatter.status;
+    const entries = fs.readdirSync(conflictsDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith('.md')) {
+        continue;
       }
-    } catch {
-      // Unparseable or unreadable file
+
+      const fileName = entry.name;
+      const relPath = path.posix.join(CONTENT_DIR, col, 'conflicts', fileName);
+      const fullPath = path.join(conflictsDir, fileName);
+
+      let type: ConflictFileType = 'unknown';
+      if (/\.deleted(-\d+)?\.md$/i.test(fileName)) {
+        type = 'deleted';
+      } else if (/\.local-dropped(-\d+)?\.md$/i.test(fileName)) {
+        type = 'dropped';
+      } else if (/\.conflict(-\d+)?\.md$/i.test(fileName)) {
+        type = 'conflict';
+      }
+
+      let id: string | undefined;
+      let slug: string | undefined;
+      let title: string | undefined;
+      let status: string | undefined;
+
+      let sizeBytes = 0;
+      let createdAt = new Date().toISOString();
+
+      try {
+        const stats = fs.statSync(fullPath);
+        sizeBytes = stats.size;
+        createdAt = stats.mtime.toISOString();
+      } catch {
+        // Ignore stat error
+      }
+
+      try {
+        const content = fs.readFileSync(fullPath, 'utf8');
+        const parsed = parseMarkdownLenient(content, fullPath);
+        if (parsed) {
+          id = parsed.frontmatter.id;
+          slug = parsed.frontmatter.slug;
+          title = parsed.frontmatter.title;
+          status = parsed.frontmatter.status;
+        }
+      } catch {
+        // Unparseable or unreadable file
+      }
+
+      const baseName = extractBaseArticleName(fileName);
+      const canonicalPath = findCanonicalArticlePath(workspaceRoot, baseName, id, col);
+
+      items.push({
+        filePath: relPath,
+        fileName,
+        collection: col,
+        type,
+        id,
+        slug,
+        title,
+        status,
+        canonicalPath,
+        sizeBytes,
+        createdAt,
+      });
     }
-
-    const baseName = extractBaseArticleName(fileName);
-    const canonicalPath = findCanonicalArticlePath(workspaceRoot, baseName, id, collection);
-
-    items.push({
-      filePath: relPath,
-      fileName,
-      type,
-      id,
-      slug,
-      title,
-      status,
-      canonicalPath,
-      sizeBytes,
-      createdAt,
-    });
   }
 
   // Sort newest first
@@ -232,33 +238,66 @@ export function listConflicts(workspaceRoot: string, collection = 'posts'): Conf
 function resolveConflictFile(
   workspaceRoot: string,
   filePathOrName: string,
-  collection = 'posts',
-): { relPath: string; fullPath: string; fileName: string } {
+  collection?: string,
+): { relPath: string; fullPath: string; fileName: string; collection: string } {
   const norm = filePathOrName.trim();
-  const conflictsDir = path.resolve(workspaceRoot, collection, 'conflicts');
+  const collections = collection ? [collection] : discoverLocalCollections(workspaceRoot);
 
-  const checkInside = (p: string) => {
+  const checkInside = (conflictsDir: string, p: string) => {
     const rel = path.relative(conflictsDir, p);
     return !rel.startsWith('..') && !path.isAbsolute(rel);
   };
 
   const directFull = path.isAbsolute(norm) ? norm : path.resolve(workspaceRoot, norm);
   if (fs.existsSync(directFull) && fs.statSync(directFull).isFile()) {
-    if (!checkInside(directFull)) {
-      throw new QuarantinedPathRequiredError({
-        filePath: filePathOrName,
-        collection,
-      });
+    for (const col of collections) {
+      const conflictsDir = path.resolve(workspaceRoot, CONTENT_DIR, col, 'conflicts');
+      if (checkInside(conflictsDir, directFull)) {
+        const relPath = path.relative(workspaceRoot, directFull).split(path.sep).join('/');
+        return {
+          relPath,
+          fullPath: directFull,
+          fileName: path.basename(directFull),
+          collection: col,
+        };
+      }
     }
-    const relPath = path.relative(workspaceRoot, directFull);
-    return { relPath, fullPath: directFull, fileName: path.basename(directFull) };
+    throw new QuarantinedPathRequiredError({
+      filePath: filePathOrName,
+      collection: collection || collections[0] || 'posts',
+    });
   }
 
-  // Check inside collection/conflicts
-  const insideFull = path.join(conflictsDir, path.basename(norm));
-  if (fs.existsSync(insideFull) && fs.statSync(insideFull).isFile()) {
-    const relPath = path.relative(workspaceRoot, insideFull);
-    return { relPath, fullPath: insideFull, fileName: path.basename(insideFull) };
+  // Check inside content/<collection>/conflicts across candidate collections
+  const matches: Array<{
+    relPath: string;
+    fullPath: string;
+    fileName: string;
+    collection: string;
+  }> = [];
+  for (const col of collections) {
+    const conflictsDir = path.resolve(workspaceRoot, CONTENT_DIR, col, 'conflicts');
+    const insideFull = path.join(conflictsDir, path.basename(norm));
+    if (fs.existsSync(insideFull) && fs.statSync(insideFull).isFile()) {
+      const relPath = path.relative(workspaceRoot, insideFull).split(path.sep).join('/');
+      matches.push({
+        relPath,
+        fullPath: insideFull,
+        fileName: path.basename(insideFull),
+        collection: col,
+      });
+    }
+  }
+  if (matches.length === 1) {
+    return matches[0]!;
+  }
+  if (matches.length > 1) {
+    const candidateList = matches
+      .map((m) => `  - ${m.relPath} (collection: ${m.collection})`)
+      .join('\n');
+    throw new Error(
+      `Ambiguous conflict file "${filePathOrName}" matched multiple collections:\n${candidateList}\nSpecify the full relative path (e.g. "${matches[0]!.relPath}") or pass --collection.`,
+    );
   }
 
   throw new Error(`Conflict file not found: ${filePathOrName}`);
@@ -272,12 +311,13 @@ export function diffConflict(options: {
   filePath: string;
   collection?: string;
 }): ConflictDiffResult {
-  const collection = options.collection || 'posts';
-  const { relPath, fullPath, fileName } = resolveConflictFile(
-    options.workspaceRoot,
-    options.filePath,
-    collection,
-  );
+  const {
+    relPath,
+    fullPath,
+    fileName,
+    collection: resolvedCollection,
+  } = resolveConflictFile(options.workspaceRoot, options.filePath, options.collection);
+  const collection = resolvedCollection;
 
   const conflictContent = fs.readFileSync(fullPath, 'utf8');
   let type: ConflictFileType = 'unknown';
@@ -350,12 +390,13 @@ export function resolveConflict(options: {
   force?: boolean;
   collection?: string;
 }): ConflictResolutionResult {
-  const collection = options.collection || 'posts';
-  const { relPath, fullPath, fileName } = resolveConflictFile(
-    options.workspaceRoot,
-    options.filePath,
-    collection,
-  );
+  const {
+    relPath,
+    fullPath,
+    fileName,
+    collection: resolvedCollection,
+  } = resolveConflictFile(options.workspaceRoot, options.filePath, options.collection);
+  const collection = resolvedCollection;
 
   if (options.strategy === 'accept-canonical') {
     // Try to extract article ID to clear conflict flags in cache
@@ -460,9 +501,9 @@ export function resolveConflict(options: {
       }
     }
   } else {
-    // Recreate target file in <collection>/<locale>/<status>/<baseName>.md
+    // Recreate target file in content/<collection>/<locale>/<status>/<baseName>.md
     const targetLocale = (parsedConflict?.frontmatter.locale || 'ja').trim().toLowerCase() || 'ja';
-    canonicalRel = path.join(collection, targetLocale, status, `${baseName}.md`);
+    canonicalRel = path.posix.join(CONTENT_DIR, collection, targetLocale, status, `${baseName}.md`);
   }
 
   const canonicalFull = path.join(options.workspaceRoot, canonicalRel);

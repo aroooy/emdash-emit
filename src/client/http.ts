@@ -22,7 +22,11 @@
 
 import { refreshAccessToken, type ResolvedAuth } from './auth.js';
 import { ApiError } from './error.js';
-import { articlePreviewUrlEndpoint, stripPreviewTokenFromUrl } from './endpoints.js';
+import {
+  articlePreviewUrlEndpoint,
+  schemaCollectionsEndpoint,
+  stripPreviewTokenFromUrl,
+} from './endpoints.js';
 import { assertNetworkAllowedAndCount } from '../utils/network-policy.js';
 
 export interface AuthenticatedFetchOptions extends RequestInit {
@@ -340,4 +344,170 @@ export async function verifyLivePageAndOgImage(
       error: isTimeout ? 'timeout' : msg,
     };
   }
+}
+
+export interface RemoteCollectionsResult {
+  collections: string[] | null;
+  warning?: string;
+}
+
+export interface TargetCollectionsResolution {
+  collections: string[];
+  source: 'explicit' | 'config' | 'remote' | 'fallback';
+  warning?: string;
+}
+
+/**
+ * Queries `GET /_emdash/api/schema/collections` to discover remote EmDash collection slugs.
+ * EmDash returns `{ data: [{ slug, ... }] }` on success (requires `schema:read`) and
+ * `{ error: { code, message } }` on failure.
+ *
+ * Epistemic behavior:
+ * - On `401` / `403`, returns `{ collections: null, warning }` explaining `schema:read` permission
+ *   and how to configure `"collections"` in `.emit/config.json`.
+ * - On `404` or `200` with an unrecognized payload shape, returns `{ collections: null, warning }`
+ *   so callers fall back safely without guessing.
+ * - `OfflineModeError` is always re-thrown (fail-closed).
+ */
+export async function fetchRemoteCollections(options: {
+  origin: string;
+  token: string;
+  refreshToken?: string;
+  defaultCollection?: string;
+  fetchFn?: typeof fetch;
+}): Promise<RemoteCollectionsResult> {
+  const fallback = options.defaultCollection || 'posts';
+  const authedFetch = createAuthedFetch({
+    origin: options.origin,
+    token: options.token,
+    refreshToken: options.refreshToken,
+    fetchFn: options.fetchFn,
+  });
+
+  const url = schemaCollectionsEndpoint(options.origin);
+  try {
+    const res = await authedFetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      return {
+        collections: null,
+        warning: `[COLLECTION_DISCOVERY] schema:read not available for this token (${res.status}) — defaulting to "${fallback}". Set "collections" in .emit/config.json to sync more collections without this permission.`,
+      };
+    }
+
+    if (!res.ok) {
+      return {
+        collections: null,
+        warning: `[COLLECTION_DISCOVERY] GET /_emdash/api/schema/collections returned HTTP ${res.status} — defaulting to "${fallback}". Set "collections" in .emit/config.json to configure target collections explicitly.`,
+      };
+    }
+
+    const body = (await res.json().catch(() => null)) as unknown;
+    const rawList =
+      body && typeof body === 'object' && Array.isArray((body as { data?: unknown }).data)
+        ? ((body as { data: unknown[] }).data as unknown[])
+        : null;
+
+    if (!rawList) {
+      return {
+        collections: null,
+        warning: `[COLLECTION_DISCOVERY] Unexpected response shape from GET /_emdash/api/schema/collections — defaulting to "${fallback}". Set "collections" in .emit/config.json to configure target collections explicitly.`,
+      };
+    }
+
+    const slugs: string[] = [];
+    const seen = new Set<string>();
+    for (const item of rawList) {
+      if (
+        item &&
+        typeof item === 'object' &&
+        typeof (item as { slug?: unknown }).slug === 'string'
+      ) {
+        const slug = (item as { slug: string }).slug.trim();
+        if (slug && !seen.has(slug)) {
+          seen.add(slug);
+          slugs.push(slug);
+        }
+      }
+    }
+
+    if (slugs.length === 0) {
+      return {
+        collections: null,
+        warning: `[COLLECTION_DISCOVERY] GET /_emdash/api/schema/collections returned no valid collection slugs — defaulting to "${fallback}".`,
+      };
+    }
+
+    return { collections: slugs };
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'OFFLINE_MODE_NETWORK_FORBIDDEN') {
+      throw err;
+    }
+    return {
+      collections: null,
+      warning: `[COLLECTION_DISCOVERY] Failed to query /_emdash/api/schema/collections (${err instanceof Error ? err.message : String(err)}) — defaulting to "${fallback}".`,
+    };
+  }
+}
+
+/**
+ * Config-first collection resolution for batch remote commands (`pull`, `snapshot`):
+ * 1. Explicit `-c` / `collection` argument -> `[explicit]` (0 extra HTTP).
+ * 2. Explicit `config.collections` array -> `config.collections` (0 extra HTTP).
+ * 3. Remote `GET /_emdash/api/schema/collections` discovery -> returned slugs.
+ * 4. Fallback -> `[config.defaultCollection]` with epistemic warning.
+ */
+export async function resolveRemoteTargetCollections(options: {
+  explicitCollection?: string;
+  configCollections?: readonly string[];
+  defaultCollection?: string;
+  origin: string;
+  token: string;
+  refreshToken?: string;
+  fetchFn?: typeof fetch;
+}): Promise<TargetCollectionsResolution> {
+  const defaultCollection = options.defaultCollection?.trim() || 'posts';
+
+  if (options.explicitCollection && options.explicitCollection.trim()) {
+    return {
+      collections: [options.explicitCollection.trim()],
+      source: 'explicit',
+    };
+  }
+
+  if (Array.isArray(options.configCollections) && options.configCollections.length > 0) {
+    const deduped = Array.from(
+      new Set(options.configCollections.map((c) => c.trim()).filter((c) => c.length > 0)),
+    );
+    if (deduped.length > 0) {
+      return {
+        collections: deduped,
+        source: 'config',
+      };
+    }
+  }
+
+  const remote = await fetchRemoteCollections({
+    origin: options.origin,
+    token: options.token,
+    refreshToken: options.refreshToken,
+    defaultCollection,
+    fetchFn: options.fetchFn,
+  });
+
+  if (remote.collections && remote.collections.length > 0) {
+    return {
+      collections: remote.collections,
+      source: 'remote',
+    };
+  }
+
+  return {
+    collections: [defaultCollection],
+    source: 'fallback',
+    warning: remote.warning,
+  };
 }

@@ -45,6 +45,10 @@ export function registerArticleSearchCommand(
       'Search articles across the local workspace + .emit/cache.db snapshot (0-HTTP, exhaustive), or use --live for keyword-only remote FTS',
     )
     .option('--id <ulid>', 'Filter by exact 26-char article ULID (0-HTTP local + snapshot)')
+    .option(
+      '--collection <collection>',
+      'Filter by collection slug (default: all local/snapshot collections)',
+    )
     .option('-t, --tag <slug>', 'Filter by tag slug')
     .option('-c, --category <slug>', 'Filter by category slug')
     .option('--status <status>', 'Filter by article status: "draft" or "published"')
@@ -92,7 +96,7 @@ export function registerArticleSearchCommand(
     .option('-l, --limit <number>', 'Max hits to return (default 20, max 50)')
     .option(
       '--include-conflicts',
-      'Include quarantined rescue copies from posts/conflicts/ in search results',
+      'Include quarantined rescue copies from content/<collection>/conflicts/ in search results',
     )
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
     .action(async (query: string | undefined, options) => {
@@ -105,6 +109,7 @@ export function registerArticleSearchCommand(
 
         const result = await searchRemoteArticles({
           id: options.id,
+          collection: options.collection,
           query,
           tag: options.tag,
           category: options.category,
@@ -169,7 +174,7 @@ export function registerArticleSearchCommand(
         }
 
         if (options.out) {
-          const outPath = assertSafeCliOutPath(ctx.root, options.out, ctx.config.defaultCollection);
+          const outPath = assertSafeCliOutPath(ctx.root, options.out);
           fs.mkdirSync(path.dirname(outPath), { recursive: true });
           fs.writeFileSync(outPath, JSON.stringify(result, null, 2), 'utf8');
           console.log(`\n💾 Full results written to ${options.out}`);

@@ -55,7 +55,15 @@ describe('Workspace Utils', () => {
     const emitDir = path.join(tempDir, '.emit');
     fs.mkdirSync(emitDir);
 
-    const deepSubdir = path.join(tempDir, 'posts', 'ja', 'draft', 'sub-topic', 'archive');
+    const deepSubdir = path.join(
+      tempDir,
+      'content',
+      'posts',
+      'ja',
+      'draft',
+      'sub-topic',
+      'archive',
+    );
     fs.mkdirSync(deepSubdir, { recursive: true });
 
     const root = findWorkspaceRoot(deepSubdir);
@@ -78,7 +86,7 @@ describe('Workspace Utils', () => {
     expect(paths.emitDir).toBe(path.join(tempDir, '.emit'));
     expect(paths.configPath).toBe(path.join(tempDir, '.emit', 'config.json'));
     expect(paths.dbPath).toBe(path.join(tempDir, '.emit', 'cache.db'));
-    expect(paths.postsDir).toBe(path.join(tempDir, 'posts'));
+    expect(paths.contentDir).toBe(path.join(tempDir, 'content'));
   });
 
   it('initWorkspace writes .emit/config.json with defaults and respects custom limits (L1)', () => {
@@ -131,19 +139,28 @@ describe('Workspace Utils', () => {
     function seedWorkspaceFiles(root: string): void {
       initWorkspace(root);
       for (const dir of ['draft', 'published', 'conflicts']) {
-        fs.mkdirSync(path.join(root, 'posts', dir), { recursive: true });
+        fs.mkdirSync(path.join(root, 'content', 'posts', dir), { recursive: true });
       }
-      fs.writeFileSync(path.join(root, 'posts', 'ja', 'draft', 'a-draft.md'), 'draft');
-      fs.writeFileSync(path.join(root, 'posts', 'ja', 'draft', 'b-draft.deleted.md'), 'deleted');
-      fs.writeFileSync(path.join(root, 'posts', 'ja', 'published', 'c-pub.md'), 'pub');
-      fs.writeFileSync(path.join(root, 'posts', 'conflicts', 'd-conf.md'), 'conf');
-      fs.writeFileSync(path.join(root, 'posts', 'conflicts', 'e-conf.deleted.md'), 'conf-del');
+      fs.writeFileSync(path.join(root, 'content', 'posts', 'ja', 'draft', 'a-draft.md'), 'draft');
+      fs.writeFileSync(
+        path.join(root, 'content', 'posts', 'ja', 'draft', 'b-draft.deleted.md'),
+        'deleted',
+      );
+      fs.writeFileSync(path.join(root, 'content', 'posts', 'ja', 'published', 'c-pub.md'), 'pub');
+      fs.writeFileSync(path.join(root, 'content', 'posts', 'conflicts', 'd-conf.md'), 'conf');
+      fs.writeFileSync(
+        path.join(root, 'content', 'posts', 'conflicts', 'e-conf.deleted.md'),
+        'conf-del',
+      );
     }
 
     it('defaults to draft and published while excluding conflicts and .deleted.md backups', () => {
       seedWorkspaceFiles(tempDir);
       const relPaths = Array.from(iterWorkspaceArticles(tempDir, 'posts'), (e) => e.relPath).sort();
-      expect(relPaths).toEqual(['posts/ja/draft/a-draft.md', 'posts/ja/published/c-pub.md']);
+      expect(relPaths).toEqual([
+        'content/posts/ja/draft/a-draft.md',
+        'content/posts/ja/published/c-pub.md',
+      ]);
     });
 
     it('includes conflicts when includeConflicts: true and keeps .deleted.md excluded by default', () => {
@@ -153,9 +170,9 @@ describe('Workspace Utils', () => {
         (e) => e.relPath,
       ).sort();
       expect(relPaths).toEqual([
-        'posts/conflicts/d-conf.md',
-        'posts/ja/draft/a-draft.md',
-        'posts/ja/published/c-pub.md',
+        'content/posts/conflicts/d-conf.md',
+        'content/posts/ja/draft/a-draft.md',
+        'content/posts/ja/published/c-pub.md',
       ]);
     });
 
@@ -169,9 +186,9 @@ describe('Workspace Utils', () => {
         (e) => e.relPath,
       );
       expect(relPaths).toEqual([
-        'posts/ja/published/c-pub.md',
-        'posts/ja/draft/a-draft.md',
-        'posts/ja/draft/b-draft.deleted.md',
+        'content/posts/ja/published/c-pub.md',
+        'content/posts/ja/draft/a-draft.md',
+        'content/posts/ja/draft/b-draft.deleted.md',
       ]);
     });
   });

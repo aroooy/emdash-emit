@@ -35,6 +35,7 @@ import { reportActionFailure } from '../report-failure.js';
 import type { ResolveProfileResult, WorkspaceLinkDrift } from '../../utils/profile.js';
 import { resolvePostsSyncLimit } from '../../utils/sync-limit-precedence.js';
 import { isSnapshotStale } from '../../utils/snapshot-freshness.js';
+import { discoverLocalCollections } from '../../utils/workspace.js';
 import { getEmitGuide, type EmitGuideTopic } from '../../presentation/guide.js';
 
 export interface InitPlanResult {
@@ -110,7 +111,10 @@ export function registerStatusInitCommands(
   program
     .command('status')
     .description('Show sync status of articles in local workspace')
-    .option('-c, --collection <collection>', 'Collection to check (default: posts)')
+    .option(
+      '-c, --collection <collection>',
+      'Collection to check (omit to scan all discovered collections under content/)',
+    )
     .option('-s, --search <term>', 'Filter articles by search term (title, slug, ID, filePath)')
     .option('--slug <slug>', 'Filter articles by slug')
     .option('--status <status>', 'Filter by publication status (draft or published)')
@@ -125,8 +129,16 @@ export function registerStatusInitCommands(
     .action((options) => {
       try {
         const ctx = resolveContext(options.profile);
-        const collection = options.collection || ctx.config.defaultCollection;
-        const status = getWorkspaceStatus(ctx.root, ctx.cache, collection);
+        const targetCollections = options.collection
+          ? [options.collection]
+          : discoverLocalCollections(ctx.root, ctx.config);
+        const collection = targetCollections[0] || ctx.config.defaultCollection;
+        const collectionLabel = targetCollections.join(', ');
+        const status = getWorkspaceStatus(
+          ctx.root,
+          ctx.cache,
+          options.collection ? collection : targetCollections,
+        );
 
         const isFiltered = Boolean(
           options.search ||
@@ -145,7 +157,7 @@ export function registerStatusInitCommands(
             })
           : status.items;
 
-        console.log(`\n--- Workspace Status (${collection} | origin: ${ctx.origin}) ---`);
+        console.log(`\n--- Workspace Status (${collectionLabel} | origin: ${ctx.origin}) ---`);
         if (isFiltered) {
           console.log(
             `   (Filtered: showing ${displayItems.length} of ${status.items.length} articles)\n`,

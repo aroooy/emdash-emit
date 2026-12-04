@@ -85,7 +85,7 @@ describe('MCP Tool Error Formatting', () => {
       new PushValidationError('Refusing to push a preserved rescue copy.', [
         {
           code: 'QUARANTINED_COPY_NOT_PUSHABLE',
-          message: 'posts/conflicts/x.conflict.md is a preserved rescue copy.',
+          message: 'content/posts/conflicts/x.conflict.md is a preserved rescue copy.',
           suggestion: 'Merge the valuable lines into the canonical article file.',
         },
       ]),
@@ -102,7 +102,13 @@ describe('MCP Tool Error Formatting', () => {
     const prune = formatToolError(
       new SyncPruneConflictError(
         'Pull aborted: 1 article has unpushed local modifications.',
-        [{ id: '01M6ABCDEF1234567890123456', slug: 'post', filePath: 'posts/ja/draft/x.md' }],
+        [
+          {
+            id: '01M6ABCDEF1234567890123456',
+            slug: 'post',
+            filePath: 'content/posts/ja/draft/x.md',
+          },
+        ],
         100,
       ),
     );
@@ -116,8 +122,8 @@ describe('MCP Tool Error Formatting', () => {
 
     const unpushedConflict = formatToolError(
       new CanonicalHasUnpushedEditsError({
-        canonicalFilePath: 'posts/ja/draft/post.md',
-        conflictFilePath: 'posts/conflicts/post.conflict.md',
+        canonicalFilePath: 'content/posts/ja/draft/post.md',
+        conflictFilePath: 'content/posts/conflicts/post.conflict.md',
         id: '01M6ABCDEF1234567890123456',
       }),
     );
@@ -128,14 +134,14 @@ describe('MCP Tool Error Formatting', () => {
 
     const boundaryError = formatToolError(
       new QuarantinedPathRequiredError({
-        filePath: 'posts/ja/draft/post.md',
+        filePath: 'content/posts/ja/draft/post.md',
         collection: 'posts',
       }),
     );
     expect(boundaryError.isError).toBe(true);
     const boundaryPayload = JSON.parse(textOf(boundaryError));
     expect(boundaryPayload.error).toBe('QUARANTINED_PATH_REQUIRED');
-    expect(boundaryPayload.suggestion).toContain('posts/conflicts/');
+    expect(boundaryPayload.suggestion).toContain('content/posts/conflicts/');
   });
 
   it('falls back to a readable message for plain errors and non-Error throws', () => {
@@ -147,7 +153,8 @@ describe('MCP Tool Error Formatting', () => {
   it('surfaces a structured preflight error through the real sync_push tool handler', async () => {
     // A rescue copy placed exactly where quarantine writes it: the push must be refused before a
     // single network request, so no fetch stub is needed for this assertion.
-    const conflictRel = 'posts/conflicts/20190405_01M67N0TNFS6F3PJX4T96NKPKT-Old.conflict.md';
+    const conflictRel =
+      'content/posts/conflicts/20190405_01M67N0TNFS6F3PJX4T96NKPKT-Old.conflict.md';
     const conflictFull = path.join(tempDir, conflictRel);
     fs.mkdirSync(path.dirname(conflictFull), { recursive: true });
     fs.writeFileSync(
@@ -251,7 +258,10 @@ describe('MCP Tool Error Formatting', () => {
         ['sync_pull', {}],
         ['sync_pull_taxonomies', {}],
         ['sync_pull_media', {}],
-        ['sync_push', { filePath: 'posts/ja/draft/20261108_01M6ABCDEF1234567890123456-post.md' }],
+        [
+          'sync_push',
+          { filePath: 'content/posts/ja/draft/20261108_01M6ABCDEF1234567890123456-post.md' },
+        ],
         ['sync_diff', { id: '01M6ABCDEF1234567890123456' }],
         ['sync_new', { slug: 'ambiguity-probe' }],
         ['sync_delete', { id: '01M6ABCDEF1234567890123456' }],
@@ -276,7 +286,7 @@ describe('MCP Tool Error Formatting', () => {
       }
 
       // Failed calls must not leave partial artifacts behind.
-      expect(fs.existsSync(path.join(tempDir, 'posts'))).toBe(false);
+      expect(fs.existsSync(path.join(tempDir, 'content', 'posts'))).toBe(false);
     } finally {
       for (const [key, value] of Object.entries(savedEnv)) {
         if (value) process.env[key] = value;
@@ -368,7 +378,7 @@ describe('MCP Tool Error Formatting', () => {
   });
 
   it('surfaces FrontmatterParseError as a structured MCP tool error on sync_push with invalid frontmatter', async () => {
-    const invalidRel = 'posts/ja/draft/20261108_01M6TESTPARSEERR000000000-Invalid.md';
+    const invalidRel = 'content/posts/ja/draft/20261108_01M6TESTPARSEERR000000000-Invalid.md';
     const invalidFull = path.join(tempDir, invalidRel);
     fs.mkdirSync(path.dirname(invalidFull), { recursive: true });
     fs.writeFileSync(

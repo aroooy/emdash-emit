@@ -55,20 +55,27 @@ describe('v0.2.10 S1: translationGroup first-class filter & Schema v10', () => {
     const groupA = '01M86A0V031V5WT25GJJ12JFMK';
     const groupB = '01M8RS9NEZ4R588PZGNMFT95NY';
 
-    fs.mkdirSync(path.join(tempDir, 'posts', 'en', 'published'), { recursive: true });
-    fs.mkdirSync(path.join(tempDir, 'posts', 'th', 'draft'), { recursive: true });
-    fs.mkdirSync(path.join(tempDir, 'posts', 'ja', 'draft'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'content', 'posts', 'en', 'published'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'content', 'posts', 'th', 'draft'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'content', 'posts', 'ja', 'draft'), { recursive: true });
 
     fs.writeFileSync(
-      path.join(tempDir, 'posts', 'en', 'published', `20261124_${groupA}-english.md`),
+      path.join(tempDir, 'content', 'posts', 'en', 'published', `20261124_${groupA}-english.md`),
       `---\nid: ${groupA}\nslug: english\ntitle: "English"\ncollection: posts\nstatus: published\nlocale: en\ntranslationGroup: ${groupA}\n---\nBody\n`,
     );
     fs.writeFileSync(
-      path.join(tempDir, 'posts', 'th', 'draft', '20261124_01M8R61VTJHWQHJKPFRPRT1EWF-thai.md'),
+      path.join(
+        tempDir,
+        'content',
+        'posts',
+        'th',
+        'draft',
+        '20261124_01M8R61VTJHWQHJKPFRPRT1EWF-thai.md',
+      ),
       `---\nid: 01M8R61VTJHWQHJKPFRPRT1EWF\nslug: thai\ntitle: "Thai"\ncollection: posts\nstatus: draft\nlocale: th\ntranslationGroup: ${groupA}\n---\nBody\n`,
     );
     fs.writeFileSync(
-      path.join(tempDir, 'posts', 'ja', 'draft', `20261201_${groupB}-other.md`),
+      path.join(tempDir, 'content', 'posts', 'ja', 'draft', `20261201_${groupB}-other.md`),
       `---\nid: ${groupB}\nslug: other\ntitle: "Other"\ncollection: posts\nstatus: draft\nlocale: ja\ntranslationGroup: ${groupB}\n---\nBody\n`,
     );
 
@@ -118,9 +125,16 @@ describe('v0.2.10 S1: translationGroup first-class filter & Schema v10', () => {
 
   it('searchLocalArticles({ translationGroup }) matches local and snapshot_articles rows, surfaces locale, and live:true rejects it', async () => {
     const groupA = '01M86A0V031V5WT25GJJ12JFMK';
-    fs.mkdirSync(path.join(tempDir, 'posts', 'th', 'draft'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'content', 'posts', 'th', 'draft'), { recursive: true });
     fs.writeFileSync(
-      path.join(tempDir, 'posts', 'th', 'draft', '20261124_01M8R61VTJHWQHJKPFRPRT1EWF-thai.md'),
+      path.join(
+        tempDir,
+        'content',
+        'posts',
+        'th',
+        'draft',
+        '20261124_01M8R61VTJHWQHJKPFRPRT1EWF-thai.md',
+      ),
       `---\nid: 01M8R61VTJHWQHJKPFRPRT1EWF\nslug: thai\ntitle: "Thai"\ncollection: posts\nstatus: draft\nlocale: th\ntranslationGroup: ${groupA}\n---\nBody\n`,
     );
 

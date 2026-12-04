@@ -135,15 +135,15 @@ Both CLI and MCP resolve the target instance `origin` through `resolveOriginPrio
 
 `emit init` creates `.emit/config.json` and `.emit/.gitignore` (`ensureEmitGitignore` in `src/utils/config.ts`):
 
-| Key                 | Default                 | Description                                                                                                     |
-| ------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `origin`            | `"https://example.com"` | Base URL of the target EmDash instance as persisted on disk.                                                    |
-| `defaultCollection` | `"posts"`               | Default content collection when `--collection` is omitted.                                                      |
-| `defaultLocale`     | `"ja"`                  | Default locale used when scaffolding new drafts via `emit new` / `sync_new`.                                    |
-| `postsSyncLimit`    | `30`                    | Sliding window size per status for batch article pulls (legacy `syncLimit` is also accepted).                   |
-| `mediaSyncLimit`    | `100`                   | Default maximum items fetched by `emit pull-media` and bounded on-demand media resolution walks.                |
-| `localMediaRefs`    | `true`                  | Default-ON. Rewrites mirrored body image links on disk to article-relative `../../../media/<storageKey>` paths. |
-| `concurrency`       | `8`                     | Parallel HTTP fetch concurrency during batch pulls.                                                             |
+| Key                 | Default                 | Description                                                                                                        |
+| ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `origin`            | `"https://example.com"` | Base URL of the target EmDash instance as persisted on disk.                                                       |
+| `defaultCollection` | `"posts"`               | Default content collection when `--collection` is omitted.                                                         |
+| `defaultLocale`     | `"ja"`                  | Default locale used when scaffolding new drafts via `emit new` / `sync_new`.                                       |
+| `postsSyncLimit`    | `30`                    | Sliding window size per status for batch article pulls (legacy `syncLimit` is also accepted).                      |
+| `mediaSyncLimit`    | `100`                   | Default maximum items fetched by `emit pull-media` and bounded on-demand media resolution walks.                   |
+| `localMediaRefs`    | `true`                  | Default-ON. Rewrites mirrored body image links on disk to article-relative `../../../../media/<storageKey>` paths. |
+| `concurrency`       | `8`                     | Parallel HTTP fetch concurrency during batch pulls.                                                                |
 
 - **`.emit/.gitignore` Hygiene**: `initWorkspace()` creates `.emit/.gitignore` covering `cache.db`, `cache.db-wal`, `cache.db-shm`, `cache.db.bak-*`, and `mcp_state.json`. Existing `.emit/.gitignore` files are never overwritten, and Emit never modifies the repository root `.gitignore` (tracking `media/` in Git is the user's decision, per README §6).
 

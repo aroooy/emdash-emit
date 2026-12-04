@@ -23,7 +23,7 @@ describe('translation scaffold publishedAt inheritance (v0.2.7 D2)', () => {
 
   function writeSource(publishedAt: string | null): string {
     const id = '01HZZZZZZZZZZZZZZZZZZZZZ10';
-    const rel = `posts/ja/published/20260501_${id}-guide.md`;
+    const rel = `content/posts/ja/published/20260501_${id}-guide.md`;
     const full = path.join(tempDir, rel);
     fs.mkdirSync(path.dirname(full), { recursive: true });
     const fm: Frontmatter = {
@@ -118,6 +118,6 @@ describe('translation scaffold publishedAt inheritance (v0.2.7 D2)', () => {
       fetchFn: fetchFn as unknown as typeof fetch,
     });
     expect(pushed.success).toBe(true);
-    expect(pushed.filePath).toMatch(/^posts\/en\/draft\/20260501_/);
+    expect(pushed.filePath).toMatch(/^content\/posts\/en\/draft\/20260501_/);
   });
 });

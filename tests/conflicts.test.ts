@@ -72,6 +72,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
     const body = 'Canonical Line 1\nCanonical Line 2\n';
     const canonicalContent = serializeMarkdown(frontmatter, body);
     const relCanonical = path.join(
+      'content',
       'posts',
       'ja',
       'draft',
@@ -108,7 +109,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
 
   it('lists both .conflict.md and .deleted.md files with metadata and canonical detection', () => {
     const { relCanonical } = setupArticleFixture();
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
 
     // 1. Create a .conflict.md file
@@ -181,7 +182,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
 
   it('computes line-by-line diff against canonical article', () => {
     setupArticleFixture();
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
 
     const conflictFm: Frontmatter = {
@@ -211,7 +212,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
 
   it('resolves conflict using accept-canonical by discarding quarantined file', () => {
     const { fullCanonical } = setupArticleFixture();
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
 
     const conflictFileName = `20261108_${articleId}-sample-conflict-article.conflict.md`;
@@ -233,7 +234,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
 
   it('resolves conflict using accept-local by overwriting canonical file and updating cache', () => {
     const { fullCanonical } = setupArticleFixture();
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
 
     const conflictFm: Frontmatter = {
@@ -271,7 +272,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
   });
 
   it('resolves .deleted.md rescue copy by restoring to draft/published directory', () => {
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
 
     const rescueId = '01M67RESTORE00000000000001';
@@ -302,6 +303,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
 
     const expectedRestored = path.join(
       tempDir,
+      'content',
       'posts',
       'ja',
       'draft',
@@ -316,7 +318,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
     // Simulate unpushed local edit on canonical article
     fs.appendFileSync(fullCanonical, '\nNew unpushed paragraph on canonical\n', 'utf8');
 
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
     const conflictFileName = `20261108_${articleId}-sample-conflict-article.conflict.md`;
     fs.writeFileSync(path.join(conflictsDir, conflictFileName), 'Quarantined Content\n', 'utf8');
@@ -335,7 +337,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
     const { fullCanonical } = setupArticleFixture();
     fs.appendFileSync(fullCanonical, '\nNew unpushed paragraph on canonical\n', 'utf8');
 
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
     const conflictFileName = `20261108_${articleId}-sample-conflict-article.conflict.md`;
     const conflictContent = 'Forced Quarantined Content\n';
@@ -353,7 +355,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
     expect(fs.readFileSync(fullCanonical, 'utf8')).toBe(conflictContent);
   });
 
-  it('rejects resolving files outside posts/conflicts/ (Minor A)', () => {
+  it('rejects resolving files outside content/posts/conflicts/ (Minor A)', () => {
     const { relCanonical } = setupArticleFixture();
 
     expect(() =>
@@ -367,7 +369,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
   });
 
   it('attaches warning when restoring .deleted.md copy without valid ULID (Minor B)', () => {
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
 
     const corruptedDeletedFile = '20261108_corrupted-article.deleted.md';
@@ -390,7 +392,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
   });
 
   it('pruneConflicts cleans up eligible files while guarding canonical edits and orphan rescues (acceptance condition 7)', () => {
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
 
     // 1. Conflict copy with canonical article that has unpushed edits
@@ -399,7 +401,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
     const conflictFileName = `20261108_${articleId}-sample-conflict-article.conflict.md`;
     const fullConflict = path.join(conflictsDir, conflictFileName);
     fs.writeFileSync(fullConflict, 'Quarantined Content\n', 'utf8');
-    const relConflict = `posts/conflicts/${conflictFileName}`;
+    const relConflict = `content/posts/conflicts/${conflictFileName}`;
 
     // 2. Orphan rescue copy (.deleted.md) without canonical article
     const orphanFile = '20261108_01M67ORPHANRESCUE000000001-deleted.deleted.md';
@@ -408,7 +410,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
 
     // 3. Normal conflict copy whose canonical article has NO unpushed edits
     const cleanId = '01M67CLEANARTICLE0000000001';
-    const cleanCanonicalRel = `posts/ja/draft/20261109_${cleanId}-clean.md`;
+    const cleanCanonicalRel = `content/posts/ja/draft/20261109_${cleanId}-clean.md`;
     const cleanCanonicalFull = path.join(tempDir, cleanCanonicalRel);
     const cleanContent = `---\nid: ${cleanId}\nslug: clean\ntitle: Clean\nstatus: draft\nlocale: ja\n---\nClean body\n`;
     fs.writeFileSync(cleanCanonicalFull, cleanContent);
@@ -433,7 +435,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
     });
 
     // Clean conflict copy should be pruned
-    expect(res1.pruned).toContain(`posts/conflicts/${cleanConflictFile}`);
+    expect(res1.pruned).toContain(`content/posts/conflicts/${cleanConflictFile}`);
     expect(fs.existsSync(cleanConflictFull)).toBe(false);
 
     // Conflict with unpushed canonical edits must be skipped
@@ -441,7 +443,9 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
     expect(fs.existsSync(fullConflict)).toBe(true);
 
     // Orphan rescue without allowOrphanRescues must be skipped
-    expect(res1.skipped.some((s) => s.filePath === `posts/conflicts/${orphanFile}`)).toBe(true);
+    expect(res1.skipped.some((s) => s.filePath === `content/posts/conflicts/${orphanFile}`)).toBe(
+      true,
+    );
     expect(fs.existsSync(orphanFull)).toBe(true);
 
     // Second prune with allowOrphanRescues
@@ -450,18 +454,18 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
       cache,
       allowOrphanRescues: true,
     });
-    expect(res2.pruned).toContain(`posts/conflicts/${orphanFile}`);
+    expect(res2.pruned).toContain(`content/posts/conflicts/${orphanFile}`);
     expect(fs.existsSync(orphanFull)).toBe(false);
   });
 
   it('T4-2: resolveConflict accept-canonical clears cache conflict pending flag and metadata', () => {
     setupArticleFixture();
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
 
     const conflictFileName = `20261108_${articleId}-sample-conflict-article.conflict.md`;
     const fullConflict = path.join(conflictsDir, conflictFileName);
-    const relConflict = `posts/conflicts/${conflictFileName}`;
+    const relConflict = `content/posts/conflicts/${conflictFileName}`;
     fs.writeFileSync(
       fullConflict,
       `---\nid: ${articleId}\nslug: sample-conflict-article\n---\nQuarantined\n`,
@@ -495,13 +499,13 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
 
   it('T4-2b: resolveConflict accept-canonical extracts ULID from filename fallback when frontmatter is missing in quarantined file and clears cache', () => {
     setupArticleFixture();
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
 
     // Quarantined file has NO frontmatter at all (corrupted or body-only)
     const conflictFileName = `20261108_${articleId}-sample-conflict-article.conflict.md`;
     const fullConflict = path.join(conflictsDir, conflictFileName);
-    const relConflict = `posts/conflicts/${conflictFileName}`;
+    const relConflict = `content/posts/conflicts/${conflictFileName}`;
     fs.writeFileSync(fullConflict, 'Just raw corrupted body without any frontmatter\n', 'utf8');
 
     // Set conflict pending in cache
@@ -531,12 +535,12 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
 
   it('T4-3: resolveConflict accept-local explicitly clears all conflict flags and copy columns', () => {
     setupArticleFixture();
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
 
     const conflictFileName = `20261108_${articleId}-sample-conflict-article.conflict.md`;
     const fullConflict = path.join(conflictsDir, conflictFileName);
-    const relConflict = `posts/conflicts/${conflictFileName}`;
+    const relConflict = `content/posts/conflicts/${conflictFileName}`;
     const restoredContent = `---\nid: ${articleId}\nslug: sample-conflict-article\ntitle: Sample Canonical Title\nstatus: draft\nlocale: ja\ntaxonomies:\n  categories: [tech]\nbylines: []\n---\nRestored from local\n`;
     fs.writeFileSync(fullConflict, restoredContent, 'utf8');
 
@@ -563,12 +567,12 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
 
   it('T3-6: observing accept-canonical effect on local conflict state and confirming escape behavior', () => {
     setupArticleFixture();
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     fs.mkdirSync(conflictsDir, { recursive: true });
 
     const conflictFileName = `20261108_${articleId}-sample-conflict-article.conflict.md`;
     const fullConflict = path.join(conflictsDir, conflictFileName);
-    const relConflict = `posts/conflicts/${conflictFileName}`;
+    const relConflict = `content/posts/conflicts/${conflictFileName}`;
     fs.writeFileSync(
       fullConflict,
       `---\nid: ${articleId}\nslug: sample-conflict-article\n---\nQuarantined\n`,
@@ -699,7 +703,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
 
   it('localizes media refs in conflicted disk file and aligns localHash during 409 body conflict', async () => {
     const articleId = '01M77VFT15HSH2M1XW8MJPTCPQ';
-    const relCanonical = `posts/ja/published/20261113_${articleId}-conflict-media.md`;
+    const relCanonical = `content/posts/ja/published/20261113_${articleId}-conflict-media.md`;
     const fullCanonical = path.join(tempDir, relCanonical);
     fs.mkdirSync(path.dirname(fullCanonical), { recursive: true });
 
@@ -710,7 +714,7 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
     fs.mkdirSync(path.dirname(mediaFullPath), { recursive: true });
     fs.writeFileSync(mediaFullPath, 'fake-media-bytes', 'utf8');
 
-    const localMediaRef = `../../../media/${mediaStorageKey}`;
+    const localMediaRef = `../../../../media/${mediaStorageKey}`;
     const remoteMediaRef = `/_emdash/api/media/file/${mediaStorageKey}`;
 
     const mediaId = toMediaRecordId('01M6TESTMED1A0000000000000')!;
@@ -835,11 +839,11 @@ describe('Conflict Management & Resolution (emit conflicts / sync_conflicts)', (
     const { CanonicalHasUnpushedEditsError } = await import('../src/sync/conflicts.js');
 
     const articleId = '01M6RESOLVEMODIFIED0000001';
-    const relCanonical = `posts/ja/draft/20261115_${articleId}-Resolve-Modified.md`;
+    const relCanonical = `content/posts/ja/draft/20261115_${articleId}-Resolve-Modified.md`;
     const fullCanonical = path.join(tempDir, relCanonical);
-    const conflictRel = `posts/conflicts/20261115_${articleId}-Resolve-Modified.20261115100000.conflict.md`;
+    const conflictRel = `content/posts/conflicts/20261115_${articleId}-Resolve-Modified.20261115100000.conflict.md`;
     const conflictFull = path.join(tempDir, conflictRel);
-    const conflictRel2 = `posts/conflicts/20261115_${articleId}-Resolve-Modified.20261115100100.conflict.md`;
+    const conflictRel2 = `content/posts/conflicts/20261115_${articleId}-Resolve-Modified.20261115100100.conflict.md`;
     const conflictFull2 = path.join(tempDir, conflictRel2);
 
     const fm = {

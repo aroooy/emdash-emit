@@ -170,7 +170,7 @@ describe('v0.2.13: liveUrl, verifyLive, and MCP return completeness', () => {
 
   it('sync_preview returns both previewUrl and liveUrl in 1 HTTP call', async () => {
     const id = '01M8L1VE000000000000000001';
-    const rel = `posts/ja/draft/20261203_${id}-preview-check.md`;
+    const rel = `content/posts/ja/draft/20261203_${id}-preview-check.md`;
     fs.mkdirSync(path.dirname(path.join(tempDir, rel)), { recursive: true });
     const content = `---\nid: ${id}\nslug: preview-check\ntitle: "Preview"\ncollection: posts\nstatus: draft\nlocale: ja\n---\nBody\n`;
     fs.writeFileSync(path.join(tempDir, rel), content);
@@ -208,9 +208,9 @@ describe('v0.2.13: liveUrl, verifyLive, and MCP return completeness', () => {
 
   it('publishArticle & sync_publish return liveUrl, non-blocking verifyLive, alreadyPublished liveUrl, and snapshot-guarded groupStatus', async () => {
     const id = '01M8L1VE000000000000000002';
-    const rel = `posts/ja/draft/20261203_${id}-pub-test.md`;
+    const rel = `content/posts/ja/draft/20261203_${id}-pub-test.md`;
     const enId = '01M8L1VE000000000000000003';
-    const enRel = `posts/en/published/20261203_${enId}-pub-test.md`;
+    const enRel = `content/posts/en/published/20261203_${enId}-pub-test.md`;
     fs.mkdirSync(path.dirname(path.join(tempDir, rel)), { recursive: true });
     fs.mkdirSync(path.dirname(path.join(tempDir, enRel)), { recursive: true });
 
@@ -373,7 +373,7 @@ describe('v0.2.13: liveUrl, verifyLive, and MCP return completeness', () => {
 
   it('sync_push returns liveUrl, groupStatus, and batch publishedUrls', async () => {
     const id = '01M8L1VE000000000000000004';
-    const rel = `posts/ja/draft/20261203_${id}-push-live.md`;
+    const rel = `content/posts/ja/draft/20261203_${id}-push-live.md`;
     fs.mkdirSync(path.dirname(path.join(tempDir, rel)), { recursive: true });
     const grpId = '01M8GRP0000000000000000002';
     const content = `---\nid: ${id}\nslug: push-live\ntitle: "Push Live"\ncollection: posts\nstatus: published\nlocale: ja\ntranslationGroup: ${grpId}\n---\nHello push\n`;
@@ -497,7 +497,7 @@ describe('v0.2.13: liveUrl, verifyLive, and MCP return completeness', () => {
     });
 
     // Edit again and run single-file sync_push -> check 🌐 Live and stale snapshot status
-    const movedPath = `posts/ja/published/20261203_${id}-Push-Live.md`;
+    const movedPath = `content/posts/ja/published/20261203_${id}-Push-Live.md`;
     const updated = fs.readFileSync(path.join(tempDir, movedPath), 'utf8') + '\nMore\n';
     fs.writeFileSync(path.join(tempDir, movedPath), updated);
 
@@ -514,7 +514,7 @@ describe('v0.2.13: liveUrl, verifyLive, and MCP return completeness', () => {
   it('sync_new returns locale, status, translationGroup, publishedAt, and featuredImage in JSON metadata', async () => {
     const enId = '01M8L1VE000000000000000099';
     const grpId = '01M8GRP0000000000000000003';
-    const enRel = `posts/en/published/20261203_${enId}-new-meta-test.md`;
+    const enRel = `content/posts/en/published/20261203_${enId}-new-meta-test.md`;
     fs.mkdirSync(path.dirname(path.join(tempDir, enRel)), { recursive: true });
     fs.writeFileSync(
       path.join(tempDir, enRel),

@@ -24,21 +24,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { extractUlidFromFilename } from '../../utils/naming.js';
 import { computeArticleRelativePath } from '../../utils/frontmatter.js';
+import { CONTENT_DIR } from '../../utils/workspace.js';
 import { calculateHash } from './hash.js';
-import { iterWorkspaceArticles, type WorkspaceArticleEntry } from './articles.js';
+import {
+  iterAllWorkspaceArticles,
+  iterWorkspaceArticles,
+  type WorkspaceArticleEntry,
+} from './articles.js';
 
-export { calculateHash, iterWorkspaceArticles, type WorkspaceArticleEntry };
+export {
+  calculateHash,
+  iterAllWorkspaceArticles,
+  iterWorkspaceArticles,
+  type WorkspaceArticleEntry,
+};
 
 /** Subdirectory (under a collection) reserved for preserved divergent local copies. */
 export const CONFLICTS_SUBDIR = 'conflicts';
 
 /**
- * Detects a workspace-relative rescue-copy path (`<collection>/conflicts/<file>.md`).
+ * Detects a workspace-relative rescue-copy path (`content/<collection>/conflicts/<file>.md`).
  *
- * Canonical articles always live at `<collection>/draft|published/<file>.md`, so matching the
- * second path segment is sufficient and avoids false positives from a slug that merely contains
- * the word "conflicts". Used by the push guard (QUARANTINED_COPY_NOT_PUSHABLE) so a rescue copy
- * can never silently overwrite the canonical article it was preserved from.
+ * Canonical articles always live at `content/<collection>/<locale>/draft|published/<file>.md`,
+ * so matching `segments[0] === CONTENT_DIR && segments[2] === CONFLICTS_SUBDIR` avoids false
+ * positives from a slug or locale that merely contains the word "conflicts". Used by the push
+ * guard (QUARANTINED_COPY_NOT_PUSHABLE) so a rescue copy can never silently overwrite the
+ * canonical article it was preserved from.
  */
 export function isQuarantinedRelativePath(relPath: string): boolean {
   const segments = relPath
@@ -46,7 +57,7 @@ export function isQuarantinedRelativePath(relPath: string): boolean {
     .join('/')
     .split('/')
     .filter((seg) => seg.length > 0);
-  return segments.length >= 3 && segments[1] === CONFLICTS_SUBDIR;
+  return segments.length >= 4 && segments[0] === CONTENT_DIR && segments[2] === CONFLICTS_SUBDIR;
 }
 
 /**
@@ -108,10 +119,15 @@ export function quarantineLocalCopy(
     existingCopyHash?: string | null;
   },
 ): string | null {
-  const conflictsDir = path.join(workspaceRoot, collection, CONFLICTS_SUBDIR);
+  const conflictsDir = path.join(workspaceRoot, CONTENT_DIR, collection, CONFLICTS_SUBDIR);
   const baseName = path.basename(sourceRelPath).replace(/\.md$/i, '');
   const suffixExt = options?.isForce ? '.local-dropped.md' : '.conflict.md';
-  let quarantineRel = path.join(collection, CONFLICTS_SUBDIR, `${baseName}${suffixExt}`);
+  let quarantineRel = path.posix.join(
+    CONTENT_DIR,
+    collection,
+    CONFLICTS_SUBDIR,
+    `${baseName}${suffixExt}`,
+  );
   const quarantineFull = path.join(workspaceRoot, quarantineRel);
 
   try {
@@ -131,7 +147,8 @@ export function quarantineLocalCopy(
 
     let suffix = 2;
     while (fs.existsSync(path.join(workspaceRoot, quarantineRel))) {
-      quarantineRel = path.join(
+      quarantineRel = path.posix.join(
+        CONTENT_DIR,
         collection,
         CONFLICTS_SUBDIR,
         options?.isForce

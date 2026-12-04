@@ -127,7 +127,7 @@ export function registerMediaSearchCommand(
           );
         }
         if (options.out) {
-          const outPath = assertSafeCliOutPath(ctx.root, options.out, ctx.config.defaultCollection);
+          const outPath = assertSafeCliOutPath(ctx.root, options.out);
           fs.mkdirSync(path.dirname(outPath), { recursive: true });
           fs.writeFileSync(outPath, JSON.stringify(result, null, 2), 'utf8');
           console.log(`\n💾 Full results written to ${options.out}`);
@@ -235,7 +235,7 @@ export function registerDeleteMediaCommand(
     )
     .option(
       '-c, --collection <collection>',
-      'Target collection to scan for references (defaults to "posts")',
+      'Reference protection always scans every collection under content/; this only seeds discovery',
     )
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
     .action(
@@ -283,7 +283,10 @@ export function registerPruneMediaCommand(
     .description(
       'Reset local media/ by quarantining attributable mirrors not referenced by any workspace article into media/_trash/ (0-HTTP, requires clean article tree)',
     )
-    .option('-c, --collection <collection>', 'Collection name (defaults to "posts")')
+    .option(
+      '-c, --collection <collection>',
+      'Reference scan always covers every collection under content/; this only seeds discovery',
+    )
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
     .action(async (options: { collection?: string; profile?: string }) => {
       try {

@@ -61,16 +61,22 @@ describe('v0.2.11: prune-media / forcePruneUnreferencedMirrors', () => {
     trackArticle(
       cache,
       tempDir,
-      'posts/ja/published/20261201_01M8POST000000000000000001-pub.md',
+      'content/posts/ja/published/20261201_01M8POST000000000000000001-pub.md',
       '01M8POST000000000000000001',
       'pub',
-      `---\nid: 01M8POST000000000000000001\nslug: pub\ntitle: "Pub"\ncollection: posts\nstatus: published\nlocale: ja\n---\n![A](../../../media/${stemA}.png)\n`,
+      `---\nid: 01M8POST000000000000000001\nslug: pub\ntitle: "Pub"\ncollection: posts\nstatus: published\nlocale: ja\n---\n![A](../../../../media/${stemA}.png)\n`,
     );
 
     // Rescue copy in conflicts/ references stemB
-    fs.mkdirSync(path.join(tempDir, 'posts', 'conflicts'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'content', 'posts', 'conflicts'), { recursive: true });
     fs.writeFileSync(
-      path.join(tempDir, 'posts', 'conflicts', '20261201_01M8POST000000000000000002.conflict.md'),
+      path.join(
+        tempDir,
+        'content',
+        'posts',
+        'conflicts',
+        '20261201_01M8POST000000000000000002.conflict.md',
+      ),
       `---\nid: 01M8POST000000000000000002\nslug: conflict\ntitle: "Conflict"\ncollection: posts\nstatus: draft\nlocale: ja\n---\n![B](../../media/${stemB}.jpg)\n`,
     );
 
@@ -164,6 +170,7 @@ describe('v0.2.11: prune-media / forcePruneUnreferencedMirrors', () => {
     // Untracked article
     const draftPath = path.join(
       tempDir,
+      'content',
       'posts',
       'ja',
       'draft',
@@ -188,7 +195,7 @@ describe('v0.2.11: prune-media / forcePruneUnreferencedMirrors', () => {
     trackArticle(
       cache,
       tempDir,
-      'posts/ja/published/20261201_01M8POST000000000000000005-hero.md',
+      'content/posts/ja/published/20261201_01M8POST000000000000000005-hero.md',
       '01M8POST000000000000000005',
       'hero',
       `---\nid: 01M8POST000000000000000005\nslug: hero\ntitle: "Hero"\ncollection: posts\nstatus: published\nlocale: ja\nfeaturedImage: "${mediaId}"\n---\nBody\n`,

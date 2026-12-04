@@ -62,7 +62,7 @@ describe('featuredImage staging notices (v0.2.6 R6/R12)', () => {
   // Filename stem must equal sanitizeTitleForFilename(title): on case-insensitive filesystems
   // a stem differing only in case resolves to the same inode as the rename target and the
   // post-move unlink would remove the freshly written file.
-  const articleRelPath = () => `posts/ja/draft/${todayPrefix}${articleId}-Staged-Hero.md`;
+  const articleRelPath = () => `content/posts/ja/draft/${todayPrefix}${articleId}-Staged-Hero.md`;
 
   function writeArticle(featuredImage: string): string {
     const fm: Frontmatter = {

@@ -76,24 +76,24 @@ export const EMIT_MCP_INSTRUCTIONS = `
 Emit manages articles, taxonomies, and media as plain files on your local filesystem, backed by a local SQLite cache.
 
 ## Local Directory Structure
-- posts/<locale>/published/YYYYMMDD_<ulid>-<title>.md : Published articles in Markdown (e.g. posts/ja/published/...)
-- posts/<locale>/draft/YYYYMMDD_<ulid>-<title>.md : Draft articles in Markdown (e.g. posts/en/draft/...)
-- posts/conflicts/<name>.conflict.md : Preserved divergent local copies (read-only rescue content; never an article)
+- content/<collection>/<locale>/published/YYYYMMDD_<ulid>-<title>.md : Published articles in Markdown (e.g. content/posts/ja/published/...)
+- content/<collection>/<locale>/draft/YYYYMMDD_<ulid>-<title>.md : Draft articles in Markdown (e.g. content/posts/en/draft/...)
+- content/<collection>/conflicts/<name>.conflict.md : Preserved divergent local copies (read-only rescue content; never an article)
 - categories/<locale>/<id>-<name>.yaml : Category definitions
 - tags/<locale>/<id>-<name>.yaml : Tag definitions
 - media/<markdownRef>.<ext> & .yaml : Media assets & companion metadata (markdownRef derived from the storageKey)
 - media/drafts/<filename> : Staging folder for offline draft images (auto-uploaded on sync_push)
 
-## Rescue Copy Rule (posts/conflicts/)
-- sync_pull moves a local file whose content diverged from the remote into posts/conflicts/ before overwriting it, so unpushed writing is never discarded.
+## Rescue Copy Rule (content/<collection>/conflicts/)
+- sync_pull moves a local file whose content diverged from the remote into content/<collection>/conflicts/ before overwriting it, so unpushed writing is never discarded.
 - Read rescue copies and merge any valuable content into the canonical article, then delete the copy.
-- Never pass a posts/conflicts/ path to sync_push: it is refused with QUARANTINED_COPY_NOT_PUSHABLE because it would overwrite the canonical article with stale content.
+- Never pass a content/<collection>/conflicts/ path to sync_push: it is refused with QUARANTINED_COPY_NOT_PUSHABLE because it would overwrite the canonical article with stale content.
 
 ## Media & Image Rules (Two Distinct ID Spaces)
 - Every EmDash asset has two unrelated ULIDs: the D1 media record id (used by GET /_emdash/api/media/{id}) and the R2 storageKey (served by /_emdash/api/media/file/{storageKey}). They never match for the same asset, so a local mirror named media/<yyyyMMdd>_<record-id>-<name> is never addressable by its own body URL. Full specification: docs/media-id-spaces.md in this repository.
 - Frontmatter featuredImage uses the 26-character media record id (e.g. "01M67P0MBMJQQXH2K95HHCYRYB") or null.
 - Markdown body images use the storageKey-based URL: ![alt](/_emdash/api/media/file/<storageKey>). Never put a media record id in /_emdash/api/media/file/.
-- For new local images, place the file in media/drafts/<filename> and reference it on a standalone line: ![alt](../../../media/drafts/<filename>). sync_push will automatically upload it, rewrite the Markdown URL, and promote the file into media/ (the file is moved from media/drafts/ to media/, keeping media/drafts/ clean).
+- For new local images, place the file in media/drafts/<filename> and reference it on a standalone line: ![alt](../../../../media/drafts/<filename>). sync_push will automatically upload it, rewrite the Markdown URL, and promote the file into media/ (the file is moved from media/drafts/ to media/, keeping media/drafts/ clean).
 - Never treat an unresolved body storageKey as proof that a media record is missing, and never create or register media records from Emit. GET /_emdash/api/media/{id} searches the record id, so querying it with a storageKey returns 401 without a bearer token and 404 for a record that does exist. The list operation GET /_emdash/api/media is the only endpoint that reports each record's own storageKey and exposes no key filter. Use sync_doctor with checkMediaLibrary:true to compare remote and local counts before investigating server-side.
 
 ## AI Workflow (The Golden Path)
@@ -101,9 +101,9 @@ Emit manages articles, taxonomies, and media as plain files on your local filesy
 2. [PULL]: Use sync_pull to sync articles AND taxonomies (categories/tags) from EmDash remote. Batch mode automatically pulls both and returns available taxonomy hints (also returned with postsOnly:true). Use postsOnly:true to skip taxonomies. Set termHints:false to drop the hint block entirely (batch translation sessions). Use includeMedia:true to also pull media assets.
 3. [READ & EDIT]: Read and edit the local Markdown files directly using your standard filesystem tools. Full article content and metadata (title, slug, status, bylines, taxonomies) are stored in the Markdown files.
 4. [PUSH]: Use sync_push with filePath to sync your changes to the remote EmDash CMS. If transitioning status from draft to published, pass allowPublish: true. To push ALL locally modified/untracked articles at once, call sync_push with pushPending: true and no filePath — same candidate discovery as "emit push --all", summary-first response (counts + top actionable items).
-5. [NEW]: Use sync_new to scaffold a new draft file in posts/<locale>/draft/ (it returns available categories/tags hints). Rejects duplicates if slug already exists locally or in cache.
-6. [DELETE]: Use sync_delete to permanently delete an article from both local workspace and remote CMS. Strictly refuses deletion if unpushed local modifications exist. Requires allowDeletePublished: true for published articles. Automatically saves a rescue copy in posts/conflicts/<file>.deleted.md and preserves referenced media files in media/.
-7. [CONFLICTS]: Use sync_conflicts to inspect quarantined sync conflict copies (.conflict.md) and deletion rescue backups (.deleted.md) in posts/conflicts/ (action: 'list' | 'diff' | 'resolve', strategy: 'accept-local' | 'accept-canonical'). Overwriting canonical files with unpushed edits requires force: true (G13).
+5. [NEW]: Use sync_new to scaffold a new draft file in content/<collection>/<locale>/draft/ (it returns available categories/tags hints). Rejects duplicates if slug already exists locally or in cache.
+6. [DELETE]: Use sync_delete to permanently delete an article from both local workspace and remote CMS. Strictly refuses deletion if unpushed local modifications exist. Requires allowDeletePublished: true for published articles. Automatically saves a rescue copy in content/<collection>/conflicts/<file>.deleted.md and preserves referenced media files in media/.
+7. [CONFLICTS]: Use sync_conflicts to inspect quarantined sync conflict copies (.conflict.md) and deletion rescue backups (.deleted.md) in content/<collection>/conflicts/ (action: 'list' | 'diff' | 'resolve', strategy: 'accept-local' | 'accept-canonical'). Overwriting canonical files with unpushed edits requires force: true (G13).
 8. [DOCTOR]: Use sync_doctor to diagnose workspace health (version compatibility, origin consistency, frontmatter integrity, conflicts/quarantine, and media references). For a revoked or mis-scoped token, pass checkAuth: true — it makes exactly one authenticated request and reports whether the origin accepts your credentials (remediation: emit profile set-token).
 9. [MEDIA]: Referenced media in articles is mirrored on-demand automatically by sync_pull. To upload standalone local images before writing an article or to update alt/caption metadata on existing media records (via flags or after editing media/<stem>.yaml), use sync_push_media (Note: createdAt is server-assigned at upload time; Emit never parses EXIF or sorts uploads). To delete an unreferenced media asset from remote and local media/ (with Guard G20 local reference protection and automatic rescue backup to media/_trash/), use sync_delete_media. If targeted media pull is needed for an article, use sync_pull_media with article: <ULID>. Do NOT use sync_pull_media with all: true in routine workflows (it downloads all binary files from remote and can overwhelm disk and bandwidth). If diagnosing unresolved media references, check sync_doctor with checkMediaLibrary: true first, and read docs/media-id-spaces.md before chasing a missing image.
 10. [ARTICLE SEARCH]: Use sync_article_search to search remote articles by keyword, date range (since/until), status, slug, category, or tag. Returns matching articles with ULID and local mirror state. Use this to find and target past articles outside the default sync window before pulling with sync_pull(id: "..."). Set offline: true to search local Markdown files only.

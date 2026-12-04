@@ -201,7 +201,7 @@ describe('deleteArticle & sync_delete (§4)', () => {
       expect(cache.getSyncState(articleId)).not.toBeNull();
     });
 
-    it('creates automatic rescue copy in posts/conflicts/<filename>.deleted.md upon actual deletion', async () => {
+    it('creates automatic rescue copy in content/posts/conflicts/<filename>.deleted.md upon actual deletion', async () => {
       const { fullPath, serialized } = setupArticle({
         status: 'draft',
         body: 'Valuable draft content\n',
@@ -284,7 +284,7 @@ describe('deleteArticle & sync_delete (§4)', () => {
       expect(cache.getSyncState(articleId)).not.toBeNull();
 
       // No orphan rescue file must be created (Minor 2)
-      const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+      const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
       if (fs.existsSync(conflictsDir)) {
         const files = fs.readdirSync(conflictsDir).filter((f) => f.endsWith('.deleted.md'));
         expect(files).toHaveLength(0);
@@ -318,7 +318,7 @@ describe('deleteArticle & sync_delete (§4)', () => {
 
       // Local file preserved and no rescue copy created
       expect(fs.existsSync(fullPath)).toBe(true);
-      const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+      const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
       if (fs.existsSync(conflictsDir)) {
         const files = fs.readdirSync(conflictsDir).filter((f) => f.endsWith('.deleted.md'));
         expect(files).toHaveLength(0);

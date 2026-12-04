@@ -66,7 +66,7 @@ describe('v0.2.8 P1–P4: push outcome, ULID target, disk normalization notice, 
 
   it('P2: resolveArticleTarget resolves bare Crockford ULIDs (tracked and untracked) while preserving non-Crockford paths', () => {
     const untrackedId = '01HZZZZZZZZZZZZZZZZZZZZZ11';
-    const rel = `posts/th/draft/20261202_${untrackedId}-タイ語記事（長文）.md`;
+    const rel = `content/posts/th/draft/20261202_${untrackedId}-タイ語記事（長文）.md`;
     const full = path.join(tempDir, rel);
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, '---\nid: 01HZZZZZZZZZZZZZZZZZZZZZ11\n---\n', 'utf8');
@@ -90,7 +90,7 @@ describe('v0.2.8 P1–P4: push outcome, ULID target, disk normalization notice, 
 
   it('P3: commitPostPush emits a disk-normalization notice only on same-path updates that rewrite bytes', async () => {
     const id = '01HZZZZZZZZZZZZZZZZZZZZZ22';
-    const rel = `posts/ja/draft/20261202_${id}-norm-test.md`;
+    const rel = `content/posts/ja/draft/20261202_${id}-norm-test.md`;
     const full = path.join(tempDir, rel);
     fs.mkdirSync(path.dirname(full), { recursive: true });
 
@@ -180,7 +180,7 @@ describe('v0.2.8 P1–P4: push outcome, ULID target, disk normalization notice, 
 
   it('P4 & P1: sync_push supports filePaths (path + ULID), 5-way exclusion, fail-fast before side effects, and outcome line', async () => {
     const mk = (id: string, slug: string) => {
-      const rel = `posts/ja/draft/20261202_${id}-${slug}.md`;
+      const rel = `content/posts/ja/draft/20261202_${id}-${slug}.md`;
       const full = path.join(tempDir, rel);
       fs.mkdirSync(path.dirname(full), { recursive: true });
       fs.writeFileSync(

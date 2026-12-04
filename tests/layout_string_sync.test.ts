@@ -26,6 +26,36 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
+/**
+ * Matches a workspace-relative article path that starts with `posts/` and carries a concrete locale segment
+ * (e.g. `posts/ja/draft/...`) — the v0.2.x layout shape. The leading negative lookbehind keeps the correct
+ * v0.3.0 form (`content/posts/ja/...`) out of scope, and requiring `[a-z]{2}` never matches a literal
+ * `<locale>` placeholder or the bare collection directory.
+ */
+const LEGACY_POSTS_LOCALE_PATH = /(?<![A-Za-z0-9_/-])posts\/[a-z]{2}(?:-[a-z]{2})?\//;
+
+/** Reads `filePath` and returns stale-pattern violations, skipping pure comment lines when asked. */
+function collectStaleViolations(
+  filePath: string,
+  patterns: Array<{ name: string; regex: RegExp }>,
+  skipComments: boolean,
+): string[] {
+  const violations: string[] = [];
+  const rel = path.relative(ROOT, filePath).replace(/\\/g, '/');
+  const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx];
+    const trimmed = line.trim();
+    if (skipComments && (trimmed.startsWith('//') || trimmed.startsWith('*'))) continue;
+    for (const { name, regex } of patterns) {
+      if (regex.test(line)) {
+        violations.push(`${rel}:${idx + 1} [${name}] -> ${trimmed}`);
+      }
+    }
+  }
+  return violations;
+}
+
 function listTsFiles(dir: string): string[] {
   const results: string[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -39,22 +69,32 @@ function listTsFiles(dir: string): string[] {
   return results;
 }
 
-describe('v0.2.x Layout String Sync Gate (no stale 2-tier paths in CLI/MCP/guards)', () => {
+describe('v0.3.0 Layout String Sync Gate (no stale v0.1/v0.2 paths in CLI/MCP/guards/docs)', () => {
   const targetFiles = [
     ...listTsFiles(path.join(ROOT, 'src/cli/commands')),
     ...listTsFiles(path.join(ROOT, 'src/mcp')),
+    path.join(ROOT, 'src/presentation/guide.ts'),
     path.join(ROOT, 'src/sync/push/guards.ts'),
+    path.join(ROOT, 'src/sync/push/transport.ts'),
+    path.join(ROOT, 'src/sync/pull/quarantine.ts'),
     path.join(ROOT, 'src/sync/preflight.ts'),
+    path.join(ROOT, 'src/sync/diff.ts'),
+    path.join(ROOT, 'src/sync/guards.ts'),
     path.join(ROOT, 'src/sync/new.ts'),
     path.join(ROOT, 'src/sync/taxonomies.ts'),
     path.join(ROOT, 'src/client/portable-text.ts'),
   ];
 
-  // Matches legacy 2-tier paths, depth-2 media refs (excluding ../../../media/), or flat taxonomy YAML paths
+  // Matches legacy 2-tier/v0.2 root posts/ paths, depth-2/3 media refs (excluding ../../../../media/), or flat taxonomy YAML paths
   const stalePatterns: Array<{ name: string; regex: RegExp }> = [
-    { name: 'legacy posts/draft/', regex: /\bposts\/draft\// },
-    { name: 'legacy posts/published/', regex: /\bposts\/published\// },
-    { name: 'legacy depth-2 ../../media/', regex: /(?<!\.\.\/)\.\.\/\.\.\/media\// },
+    { name: 'legacy posts/draft/', regex: /(?<![A-Za-z0-9_/-])posts\/draft\// },
+    { name: 'legacy posts/published/', regex: /(?<![A-Za-z0-9_/-])posts\/published\// },
+    { name: 'legacy posts/conflicts/', regex: /(?<![A-Za-z0-9_/-])posts\/conflicts\// },
+    { name: 'legacy posts/<locale>/', regex: /(?<![A-Za-z0-9_/-])posts\/<locale>\// },
+    {
+      name: 'legacy depth-2/3 ../../media/ or ../../../media/',
+      regex: /(?<!\.\.\/)\.\.\/\.\.\/(?:\.\.\/)?media\//,
+    },
     { name: 'legacy flat categories/*.yaml', regex: /\bcategories\/\*\.yaml/ },
     { name: 'legacy flat tags/*.yaml', regex: /\btags\/\*\.yaml/ },
     { name: 'legacy flat categories/<id>-', regex: /\bcategories\/<id>-/ },
@@ -86,8 +126,37 @@ describe('v0.2.x Layout String Sync Gate (no stale 2-tier paths in CLI/MCP/guard
     expect(violations).toEqual([]);
   });
 
-  it('contains zero stale 2-tier layout strings or outdated guard counts in README.md and AGENTS.md', () => {
-    const docTargets = [path.join(ROOT, 'README.md'), path.join(ROOT, 'AGENTS.md')];
+  it('contains zero legacy `posts/<concrete-locale>/...` example paths in CLI/MCP modules (comments included)', () => {
+    const targets = [
+      ...listTsFiles(path.join(ROOT, 'src/cli')),
+      ...listTsFiles(path.join(ROOT, 'src/mcp')),
+    ];
+    const violations: string[] = [];
+    for (const filePath of targets) {
+      violations.push(
+        ...collectStaleViolations(
+          filePath,
+          [{ name: 'legacy posts/<locale>/', regex: LEGACY_POSTS_LOCALE_PATH }],
+          true,
+        ),
+      );
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it('contains zero stale v0.1/v0.2 layout strings or outdated guard counts in README.md, AGENTS.md, and docs/', () => {
+    const docTargets = [
+      path.join(ROOT, 'README.md'),
+      path.join(ROOT, 'AGENTS.md'),
+      path.join(ROOT, 'docs/README.md'),
+      path.join(ROOT, 'docs/architecture-and-layers.md'),
+      path.join(ROOT, 'docs/cli-and-mcp-reference.md'),
+      path.join(ROOT, 'docs/markdown-and-ast.md'),
+      path.join(ROOT, 'docs/media-id-spaces.md'),
+      path.join(ROOT, 'docs/media-pipeline.md'),
+      path.join(ROOT, 'docs/sync-engine-and-revisions.md'),
+      path.join(ROOT, 'docs/taxonomies-and-bylines.md'),
+    ];
     const docPatterns: Array<{ name: string; regex: RegExp }> = [
       ...stalePatterns,
       { name: 'outdated guard range G1–G20..G23', regex: /G1–G2[0-3]\b/ },

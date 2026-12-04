@@ -30,7 +30,7 @@ import { calculateHash } from './hash.js';
 export interface ArticleCommitInput {
   /** 26-character canonical ULID of the article */
   id: string;
-  /** Final canonical relative file path (e.g. 'posts/published/20261113_...md') */
+  /** Final canonical relative file path (e.g. 'content/posts/ja/published/20261113_...md') */
   relPath: string;
   /** Actual string content to write to disk in disk spelling */
   diskContent: string;

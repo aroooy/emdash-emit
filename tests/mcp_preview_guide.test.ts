@@ -28,7 +28,7 @@ describe('v0.2.12 S1/S2: sync_preview & sync_guide MCP tools', () => {
 
   it('sync_preview resolves explicit target and auto-selects single draft/published* candidate', async () => {
     const id1 = '01M8P0ST000000000000000001';
-    const rel1 = `posts/ja/draft/20261201_${id1}-draft1.md`;
+    const rel1 = `content/posts/ja/draft/20261201_${id1}-draft1.md`;
     fs.mkdirSync(path.dirname(path.join(tempDir, rel1)), { recursive: true });
     const content1 = `---\nid: ${id1}\nslug: draft1\ntitle: "Draft 1"\ncollection: posts\nstatus: draft\nlocale: ja\n---\nBody\n`;
     fs.writeFileSync(path.join(tempDir, rel1), content1);
@@ -88,7 +88,7 @@ describe('v0.2.12 S1/S2: sync_preview & sync_guide MCP tools', () => {
 
     // Explicit target also works when multiple drafts exist
     const id2 = '01M8P0ST000000000000000002';
-    const rel2 = `posts/en/draft/20261201_${id2}-draft2.md`;
+    const rel2 = `content/posts/en/draft/20261201_${id2}-draft2.md`;
     fs.mkdirSync(path.dirname(path.join(tempDir, rel2)), { recursive: true });
     fs.writeFileSync(
       path.join(tempDir, rel2),

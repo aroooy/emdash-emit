@@ -22,13 +22,19 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { getWorkspacePaths, requireWorkspaceRoot } from './workspace.js';
+import { collectionDir, getWorkspacePaths, requireWorkspaceRoot } from './workspace.js';
 import { getPackageVersion } from './version.js';
 
 export interface EmitConfig {
   /** Origin written in `.emit/config.json`, or DEFAULT_ORIGIN when unset. Never mixed with env. */
   origin: string;
   defaultCollection: string;
+  /**
+   * Optional explicit list of collections to sync when `-c` / `collection` is omitted
+   * (e.g. `["posts", "pages", "reviews"]`). When set, takes precedence over remote
+   * `GET /_emdash/api/schema/collections` discovery (0 extra HTTP).
+   */
+  collections?: string[];
   defaultLocale: string;
   syncLimit?: number; // legacy fallback for posts
   postsSyncLimit?: number;
@@ -132,6 +138,11 @@ export function initWorkspace(
     }
   }
 
+  const defaultCollection = (
+    initialConfig?.defaultCollection ??
+    existing.defaultCollection ??
+    DEFAULT_CONFIG.defaultCollection
+  ).trim();
   const defaultLocale = (
     initialConfig?.defaultLocale ??
     existing.defaultLocale ??
@@ -139,8 +150,9 @@ export function initWorkspace(
   )
     .trim()
     .toLowerCase();
-  const postsDraftDir = path.join(paths.postsDir, defaultLocale, 'draft');
-  const postsPublishedDir = path.join(paths.postsDir, defaultLocale, 'published');
+  const defaultCollectionRoot = collectionDir(workspaceRoot, defaultCollection || 'posts');
+  const postsDraftDir = path.join(defaultCollectionRoot, defaultLocale, 'draft');
+  const postsPublishedDir = path.join(defaultCollectionRoot, defaultLocale, 'published');
   fs.mkdirSync(postsDraftDir, { recursive: true });
   fs.mkdirSync(postsPublishedDir, { recursive: true });
 
@@ -276,15 +288,23 @@ export function loadConfig(workspaceRoot?: string): EmitConfig {
   try {
     const raw = fs.readFileSync(paths.configPath, 'utf8');
     const parsed = JSON.parse(raw) as Partial<EmitConfig>;
+    const normalizedCollections = Array.isArray(parsed.collections)
+      ? parsed.collections
+          .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+          .map((c) => c.trim())
+      : undefined;
     return {
       origin: parsed.origin || DEFAULT_CONFIG.origin,
       defaultCollection: parsed.defaultCollection || DEFAULT_CONFIG.defaultCollection,
+      ...(normalizedCollections && normalizedCollections.length > 0
+        ? { collections: normalizedCollections }
+        : {}),
       defaultLocale: parsed.defaultLocale || DEFAULT_CONFIG.defaultLocale,
       postsSyncLimit: parsed.postsSyncLimit || DEFAULT_CONFIG.postsSyncLimit,
       mediaSyncLimit: parsed.mediaSyncLimit || DEFAULT_CONFIG.mediaSyncLimit,
       concurrency: parsed.concurrency || DEFAULT_CONFIG.concurrency,
       // Local-first media refs are default-ON: a mirrored body image is spelled as an article-relative
-      // `../../media/<storageKey>` reference so preview resolves offline. Only an explicit `false` opts back out;
+      // `../../../../media/<storageKey>` reference so preview resolves offline. Only an explicit `false` opts back out;
       // an absent key (a workspace predating the setting) now defaults to local refs rather than canonical URLs.
       localMediaRefs: parsed.localMediaRefs ?? DEFAULT_CONFIG.localMediaRefs,
       snapshotMedia: parsed.snapshotMedia ?? DEFAULT_CONFIG.snapshotMedia,
@@ -293,6 +313,7 @@ export function loadConfig(workspaceRoot?: string): EmitConfig {
       ...(typeof parsed.noTaxonomyAudit === 'boolean'
         ? { noTaxonomyAudit: parsed.noTaxonomyAudit }
         : {}),
+      ...(typeof parsed.offlineMode === 'boolean' ? { offlineMode: parsed.offlineMode } : {}),
       createdWithVersion: parsed.createdWithVersion,
       lastSyncedVersion: parsed.lastSyncedVersion,
       envOrigin,

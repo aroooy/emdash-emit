@@ -52,7 +52,9 @@ export function registerSyncDeleteMediaTool(
       collection: z
         .string()
         .optional()
-        .describe('Collection name to scan for local references (defaults to "posts")'),
+        .describe(
+          'Reference protection always scans every collection under content/; this only seeds discovery',
+        ),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>

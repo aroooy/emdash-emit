@@ -159,13 +159,13 @@ function buildPushBatchSummary(
 export function registerSyncPushTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
     'sync_push',
-    'Push local Markdown article edits or new drafts to remote EmDash (Remote). Supports single-article push (filePath/id), explicit filePaths, or batch pushPending=true; auto-uploads media/drafts/* images and 3-way merges remote edits. Requires allowPublish=true to publish live; refuses posts/conflicts/ (G12) and structural edits on <!--ec:block ... --> (G9). On client timeout, call sync_status({ search: "<ULID or slug>" }) before retrying; see sync_guide for full rules.',
+    'Push local Markdown article edits or new drafts to remote EmDash (Remote). Supports single-article push (filePath/id), explicit filePaths, or batch pushPending=true; auto-uploads media/drafts/* images and 3-way merges remote edits. Requires allowPublish=true to publish live; refuses content/<collection>/conflicts/ (G12) and structural edits on <!--ec:block ... --> (G9). On client timeout, call sync_status({ search: "<ULID or slug>" }) before retrying; see sync_guide for full rules.',
     {
       filePath: z
         .string()
         .optional()
         .describe(
-          'Target markdown file path relative to workspace root (e.g. "posts/ja/draft/20261103_01...-my-article.md") or a 26-char article ULID. Required unless id, filePaths, termsOnly=true, or pushPending=true.',
+          'Target markdown file path relative to workspace root (e.g. "content/posts/ja/draft/20261103_01...-my-article.md") or a 26-char article ULID. Required unless id, filePaths, termsOnly=true, or pushPending=true.',
         ),
       id: z
         .string()
@@ -233,7 +233,7 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
         .boolean()
         .optional()
         .describe(
-          'Keep mirrored body images as article-relative "../../../media/<storageKey>" references on disk while pushing the canonical URL. Defaults to the workspace setting in .emit/config.json.',
+          'Keep mirrored body images as article-relative "../../../../media/<storageKey>" references on disk while pushing the canonical URL. Defaults to the workspace setting in .emit/config.json.',
         ),
       verifyLive: z
         .boolean()

@@ -19,7 +19,7 @@ function makeItem(overrides: Partial<ArticleStatusItem>): ArticleStatusItem {
     title: 'Article',
     status: 'draft',
     syncStatus: 'synced',
-    filePath: 'posts/ja/draft/20261201_01ART0000000000000000000001-Article.md',
+    filePath: 'content/posts/ja/draft/20261201_01ART0000000000000000000001-Article.md',
     locale: 'ja',
     ...overrides,
   };

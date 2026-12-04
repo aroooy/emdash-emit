@@ -32,7 +32,7 @@
 - **🛡️ Zero-Cost AI Iteration (Defend Cloudflare D1 Limits)**:
   When AI agents (like Google Antigravity, Cursor, or Claude Code) interact directly with a remote CMS, their rapid, iterative read/search/edit loops can quickly exhaust API quotas (such as Cloudflare D1 daily read/write limits). Emit trades a **one-time upfront sync cost** (an initial `emit pull` or full-library `emit snapshot` performs a batch read to populate `.emit/cache.db` via `node:sqlite`) for **zero network requests during iteration and minimal delta on sync**—agents can search (`snapshot`-first), diff, validate guards, and iterate thousands of times locally, syncing only the final reviewed delta via a distributed lock and 3-way merge.
 - **✈️ True Offline Authoring & Media Staging**:
-  Web editors struggle on flights or unstable Wi-Fi, especially with image uploads. With Emit, place new images in `media/drafts/`, write Markdown in VS Code or Obsidian with relative image preview (`../../../media/...`), and push when back online—Emit handles the upload → confirm → promote R2 pipeline and URL rewrite automatically. You can even cache existing remote media binaries (`emit snapshot --include-media`) for full offline restoration via `emit pull --from-snapshot`.
+  Web editors struggle on flights or unstable Wi-Fi, especially with image uploads. With Emit, place new images in `media/drafts/`, write Markdown in VS Code or Obsidian with relative image preview (`../../../../media/...`), and push when back online—Emit handles the upload → confirm → promote R2 pipeline and URL rewrite automatically. You can even cache existing remote media binaries (`emit snapshot --include-media`) for full offline restoration via `emit pull --from-snapshot`.
 - **🛡️ Deterministic Preflight Validation, Not Prompt Rules (G1–G25)**:
   Asking an AI agent _"don't do X"_ in a prompt adds cognitive load and eventually fails over long sessions. Emit's 24 guardrails are not a list of prohibitions for the AI to memorize—they are **code-level validation gates** that inspect payload integrity at the system boundary before any network request runs. Agents can edit Markdown freely without worrying about rules, while Emit deterministically rejects malformed data or unintended state changes: blocking unapproved live publishing without `--allow-publish` / `allowPublish: true` (**G3**), non-existent taxonomy terms (**G4**), broken file paths from manual `mv` (**G2**), and deletion of referenced media (**G20**).
 
@@ -79,9 +79,9 @@ EmDash is a modern serverless headless CMS built on Cloudflare Workers, D1, and 
 
 - **What Emit IS (Core Goal)**:
   - An **active authoring and editing workbench (Staging Desk)** where human authors and AI agents collaborate safely.
-  - A Local-First workflow with **automatic offline draft image upload** (`media/drafts/`), **article-relative image preview** (`../../../media/<storageKey>`), **distributed mutex locks**, **Hybrid 3-Way Merge**, and **25 preflight safety guards (G1–G25)**.
+  - A Local-First workflow with **automatic offline draft image upload** (`media/drafts/`), **article-relative image preview** (`../../../../media/<storageKey>`), **distributed mutex locks**, **Hybrid 3-Way Merge**, and **25 preflight safety guards (G1–G25)**.
 - **What Emit is NOT (Deliberate Non-Goals)**:
-  - **Not a full-site database dumper**: Emit maintains a bounded sliding window of recent articles on disk (default: **latest 30 published + 30 drafts**, configurable via `postsSyncLimit` in `.emit/config.json`), pruning older clean files to keep local searches and AI context windows fast.
+  - **Not a full-site database dumper**: Emit maintains a bounded sliding window of recent articles on disk (default: **latest 30 published + 30 drafts per collection**, configurable via `postsSyncLimit` in `.emit/config.json`), pruning older clean files to keep local searches and AI context windows fast.
   - **Every historical article remains 100% reachable on demand**: Use `emit article-search` to find any past post by keyword, tag, category, or date range, then pull it on demand via `emit pull <ULID>`. If an out-of-window article has unpushed local edits, Emit's **Unpushed Edits Safeguard** keeps those files untouched and reports them as a warning while the rest of the sync completes.
 
 ### Division of Labor with the Official EmDash MCP
@@ -106,7 +106,7 @@ Most headless CMS tools only support one-way Markdown import or strip custom sty
 ```text
   Remote EmDash Portable Text AST (JSON Blocks)
   ├── Tier 1 & 2: Headings, Lists, Marks, GFM Tables, Thematic Breaks (---)
-  │     + Plain Images ──► Track A: ![alt](../../../media/<storageKey>)  [🖼️ Offline Editor Preview]
+  │     + Plain Images ──► Track A: ![alt](../../../../media/<storageKey>)  [🖼️ Offline Editor Preview]
   └── Tier 3: Styled Images (alignment, displayWidth, caption) & Custom Blocks (core:gallery)
         ──► Track B: <!--ec:block {"_type":"image","alignment":"left",...} --> [🔒 Protected by Guard G9]
 ```
@@ -116,14 +116,14 @@ Most headless CMS tools only support one-way Markdown import or strip custom sty
 
 ### 2. True Local-First Offline Authoring & Multi-Language Support
 
-- **Offline Image Preview with Zero Phantom Diffs (`localMediaRefs: true`)**: On disk, mirrored body images are written as article-relative paths (`../../../media/<storageKey>`, resolving to local mirror `media/<markdownRef>.<ext>`), so Markdown preview works 100% offline. In `.emit/cache.db` (`base_snapshots`) and remote payloads, Emit preserves the canonical `/_emdash/api/media/file/<storageKey>` URL—meaning `emit diff` and `emit status` never report false diffs.
-- **Automated Offline Draft Image Pipeline (`media/drafts/`)**: Drop new images into `media/drafts/<filename>`, reference them on a standalone line (`![alt](../../../media/drafts/<filename>)` or in `featuredImage`), and run `emit push`. Emit automatically executes EmDash's 4-stage upload (`upload-url` → `PUT` → `confirm`), rewrites the link, and moves the file to `media/<markdownRef>.<ext>` (+ `.yaml` companion), reusing already-promoted assets across articles without re-uploading.
-- **Multi-Language First Workspace & Offline Taxonomy Staging**: Articles and taxonomies are cleanly organized by locale (`posts/<locale>/{draft,published}/`, `categories/<locale>/`, `tags/<locale>/`). Create localized translations via `emit new --translation-of` (with automatic `translationGroup` taxonomy mapping), inspect missing translation pairs offline via `emit status --i18n`, and stage new categories/tags completely offline via `emit new-term` (`categories/drafts/<locale>/`, auto-created & promoted on `emit push`).
+- **Offline Image Preview with Zero Phantom Diffs (`localMediaRefs: true`)**: On disk, mirrored body images are written as article-relative paths (`../../../../media/<storageKey>`, resolving to local mirror `media/<markdownRef>.<ext>`), so Markdown preview works 100% offline. In `.emit/cache.db` (`base_snapshots`) and remote payloads, Emit preserves the canonical `/_emdash/api/media/file/<storageKey>` URL—meaning `emit diff` and `emit status` never report false diffs.
+- **Automated Offline Draft Image Pipeline (`media/drafts/`)**: Drop new images into `media/drafts/<filename>`, reference them on a standalone line (`![alt](../../../../media/drafts/<filename>)` or in `featuredImage`), and run `emit push`. Emit automatically executes EmDash's 4-stage upload (`upload-url` → `PUT` → `confirm`), rewrites the link, and moves the file to `media/<markdownRef>.<ext>` (+ `.yaml` companion), reusing already-promoted assets across articles without re-uploading.
+- **Multi-Collection & Multi-Language First Workspace (`v0.3.0`)**: Articles across `posts`, `pages`, and custom EmDash collections are cleanly organized under `content/<collection>/<locale>/{draft,published}/` (with `content/<collection>/conflicts/` for rescue copies), alongside `categories/<locale>/` and `tags/<locale>/`. Configure `"collections": ["posts", "pages", ...]` in `.emit/config.json` (or let `emit pull` auto-discover via `GET /_emdash/api/schema/collections`). **Upgrading from `v0.2.x`?** Push pending edits, delete the old workspace including `.emit/cache.db` (reusing old `cache.db` or manually moving files leaves stale `sync_state` paths and old 3-level relative media links), then run `emit init` + `emit pull`.
 
 ### 3. CMS-Grade Concurrency, Two-Track Revisions & Structure-Aware 3-Way Merge
 
-- **Uncommitted Draft Revisions on Published Articles (`published*`)**: When a live published article is edited and saved as an unpublished draft in the EmDash Web Admin, Emit detects it via **Two-Track Revisions** (separating raw transport `_rev` from composite comparison keys `${version}@draft:${draftRevisionId}`). The file stays in `posts/<locale>/published/` with `status: published # draft revision` (`published* [has unpublished draft]` in `emit status`): a normal `emit push` updates the remote draft, while `--allow-publish` publishes it live.
-- **Structure-Aware Hybrid 3-Way Merge & Distributed Locks**: Acquires a 7-minute mutual exclusion lease (`POST /lock`) before writing. If concurrent edits occur, Emit performs a 3-way merge across three distinct structural dimensions—**(1) YAML Frontmatter key-by-key**, **(2) Taxonomy categories/tags as mathematical sets** (with pre-PUT remote taxonomy auditing), and **(3) Markdown body line-by-line via `node-diff3`**—while rescuing divergent local files to `posts/conflicts/`.
+- **Uncommitted Draft Revisions on Published Articles (`published*`)**: When a live published article is edited and saved as an unpublished draft in the EmDash Web Admin, Emit detects it via **Two-Track Revisions** (separating raw transport `_rev` from composite comparison keys `${version}@draft:${draftRevisionId}`). The file stays in `content/<collection>/<locale>/published/` with `status: published # draft revision` (`published* [has unpublished draft]` in `emit status`): a normal `emit push` updates the remote draft, while `--allow-publish` publishes it live.
+- **Structure-Aware Hybrid 3-Way Merge & Distributed Locks**: Acquires a 7-minute mutual exclusion lease (`POST /lock`) before writing. If concurrent edits occur, Emit performs a 3-way merge across three distinct structural dimensions—**(1) YAML Frontmatter key-by-key**, **(2) Taxonomy categories/tags as mathematical sets** (with pre-PUT remote taxonomy auditing), and **(3) Markdown body line-by-line via `node-diff3`**—while rescuing divergent local files to `content/<collection>/conflicts/`.
 
 ### 4. Deterministic Data Validation & Epistemic Search (24 Preflight Checks)
 
@@ -218,19 +218,25 @@ tmp/
 
 ```text
 your-blog/
-├── .emit/                          # Workspace config (config.json) & SQLite baseline cache (cache.db, Schema v9)
-├── categories/                     # Locale-scoped category YAML definitions (<locale>/<id>-<label>.yaml)
-│   └── drafts/                     # Offline staged categories (<locale>/<provisionalId>-<label>.yaml; auto-promoted on push)
-├── tags/                           # Locale-scoped tag YAML definitions (<locale>/<id>-<label>.yaml)
-│   └── drafts/                     # Offline staged tags (<locale>/<provisionalId>-<label>.yaml; auto-promoted on push)
-├── media/                          # Mirrored media (<markdownRef>.<ext> + .yaml; named after storageKey)
-│   ├── drafts/                     # Staging folder for offline draft images (auto-uploaded & moved on push)
-│   └── _cache/                     # Opt-in offline media cache (via snapshot --include-media; gitignored)
-└── posts/                          # Local Markdown Articles (<locale>/{draft,published}/<yyyyMMdd>_<ulid>-<title>.md)
-    ├── <locale>/
-    │   ├── draft/                  # Draft articles for <locale> (e.g. ja, en)
-    │   └── published/              # Live published articles (includes published* with "# draft revision")
-    └── conflicts/                  # Read-only rescue copies (.conflict.md, .deleted.md) — never pushed
+├── .emit/                              # Workspace config (config.json) & SQLite baseline cache (cache.db, Schema v10)
+├── categories/
+│   ├── <locale>/                       # Synced category YAML (<id>-<label>.yaml, e.g. ja/, en/)
+│   ├── drafts/<locale>/                # Offline staged categories (<provisionalId>-<label>.yaml; auto-promoted on push)
+│   └── _trash/                         # Rescued YAML backups from delete-term
+├── tags/
+│   ├── <locale>/                       # Synced tag YAML (<id>-<label>.yaml, e.g. ja/, en/)
+│   ├── drafts/<locale>/                # Offline staged tags (<provisionalId>-<label>.yaml; auto-promoted on push)
+│   └── _trash/                         # Rescued YAML backups from delete-term
+├── media/                              # Mirrored media (<markdownRef>.<ext> + .yaml; named after storageKey)
+│   ├── drafts/                         # Staging folder for offline draft images (auto-uploaded & moved on push)
+│   ├── _cache/                         # Opt-in offline media cache (via snapshot --include-media; gitignored)
+│   └── _trash/                         # Rescued mirror backups from prune-media / delete-media
+└── content/
+    └── <collection>/                   # Collection root (e.g. posts/, pages/, reviews/)
+        ├── <locale>/
+        │   ├── draft/                  # Draft articles for <locale> (e.g. ja, en)
+        │   └── published/              # Live published articles (includes published* with "# draft revision")
+        └── conflicts/                  # Read-only rescue copies (.conflict.md, .deleted.md) — never pushed
 ```
 
 > [!IMPORTANT]
@@ -251,22 +257,22 @@ your-blog/
 Emit supports two primary entry flows—**Workflow A (One-Shot New Draft)** and **Workflow B (Discovering & Revising Existing/Historical Posts)**—both converging into offline Markdown authoring and a **2-Stage Push** (Draft Staging → Live Publish):
 
 ```text
-  [0. SYNC WORKSPACE]  emit pull  (Syncs latest 30+30 posts, categories/tags & referenced media)
+  [0. SYNC WORKSPACE]  emit pull  (Syncs latest 30+30 posts per collection, categories/tags & referenced media)
            │
            ├─────────────────────────────────────────────┐
            ▼ (Workflow A: Create New Post)               ▼ (Workflow B: Revise Existing / Past Post)
   [1A. ONE-SHOT SCAFFOLD]                       [1B. DISCOVER & TARGET]
    emit new <slug> -t "Title" \                  • Recent (in window): inspect "emit status"
      -C tech -T ai -d "SEO desc" \               • Older (outside 30-post window):
-     -f "../../../media/drafts/cover.jpg"               emit article-search "keyword" --tag ai
+     -f "../../../../media/drafts/cover.jpg"               emit article-search "keyword" --tag ai
    (Generates schema-valid YAML in 1 step;           ──► emit pull <26-char-ULID>
     no manual frontmatter YAML editing!)         (Pulls post + mirrors its images on demand)
            │                                             │
            └─────────────────────┬───────────────────────┘
                                  ▼
   [2. OFFLINE AUTHORING & MEDIA STAGING]
-   • Edit Markdown body in VS Code / Obsidian / Cursor (images preview offline via ../../../media/)
-   • New local images: drop in media/drafts/<file> & reference as ![alt](../../../media/drafts/<file>)
+   • Edit Markdown body in VS Code / Obsidian / Cursor (images preview offline via ../../../../media/)
+   • New local images: drop in media/drafts/<file> & reference as ![alt](../../../../media/drafts/<file>)
    • Existing remote images: find via "emit media-search [--since today | --offline]"
    • Preserved blocks: keep <!--ec:block {...} --> lines intact (layout/styling protected by G9)
                                  │
@@ -300,7 +306,7 @@ collection: posts
 status: draft # "draft" or "published"
 publishedAt: null
 locale: ja
-featuredImage: '01M67P0MBMJQQXH2K95HHCYRYB' # 26-char media record ULID, "../../../media/drafts/cover.jpg", or null
+featuredImage: '01M67P0MBMJQQXH2K95HHCYRYB' # 26-char media record ULID, "../../../../media/drafts/cover.jpg", or null
 taxonomies: # Always nest categories and tags under taxonomies:
   categories:
     - 未分類
@@ -318,14 +324,14 @@ bylines:
 ---
 Write your Markdown body here (do not repeat `# Building AI-Powered CMS Tools` at the top)...
 
-![Offline Draft Image](../../../media/drafts/diagram.png)
+![Offline Draft Image](../../../../media/drafts/diagram.png)
 ```
 
 ### Key Content & Safety Rules
 
 1. **Always nest `categories` and `tags` under `taxonomies:`** (top-level keys are stripped by schema validation).
 2. **Never rename or move files with `mv`** (Guard **G2**): Update `title`, `slug`, or `status` in frontmatter and run `emit push`; Emit relocates the file automatically.
-3. **Offline Draft Images (`media/drafts/`)**: Place new images in `media/drafts/<file>` and reference them on a standalone line (`![alt](../../../media/drafts/<file>)`). On `emit push`, Emit uploads the image, rewrites the link, and moves the file to `media/<markdownRef>.<ext>`.
+3. **Offline Draft Images (`media/drafts/`)**: Place new images in `media/drafts/<file>` and reference them on a standalone line (`![alt](../../../../media/drafts/<file>)`). On `emit push`, Emit uploads the image, rewrites the link, and moves the file to `media/<markdownRef>.<ext>`.
 4. **Dual-Track Images & Preserved Blocks (`<!--ec:block ... -->`)**: Plain images render as standard Markdown (`Track A`), while styled images (`alignment`, `displayWidth`) and custom blocks are wrapped in `<!--ec:block ... -->` comment fences (`Track B`) protected by Guard **G9**. Do not tamper with opaque comment fences.
 5. **Publishing Live (Guard G3)**: Promoting to `status: published` (or publishing a draft revision on a `published*` article) requires `--allow-publish`.
 
@@ -333,7 +339,7 @@ Write your Markdown body here (do not repeat `# Building AI-Powered CMS Tools` a
 
 Articles migrated from older CMSes can carry pre-existing corruption — e.g. replacement characters (`U+FFFD`) where a byte/UTF-8-unaware pipeline once cut and re-joined text. Recommended recovery flow:
 
-1. **Locate it**: `grep -c $'\uFFFD' posts/...` on the local file, then confirm with `content_get` that the corruption also exists remotely (Emit mirrors bodies verbatim; it never introduces `U+FFFD`).
+1. **Locate it**: `grep -c $'\uFFFD' content/...` on the local file, then confirm with `content_get` that the corruption also exists remotely (Emit mirrors bodies verbatim; it never introduces `U+FFFD`).
 2. **Hunt for a pristine copy** — revision history, old cache exports, backups, web archives. If none exists, analyze the damage: cut-and-rejoin corruption is often _recoverable from adjacent intact text_ (lost characters may be zero).
 3. **Repair locally and stage as a draft**: edit the Markdown, then `emit push` — on a live article this stages an unpublished draft revision (`published*`), so the live site stays untouched while you verify.
 4. **Preview before publishing**: `emit preview <ULID>` issues a short-lived tokenized URL that renders the draft revision; only then publish with `emit publish` (or `--allow-publish`).
@@ -357,14 +363,14 @@ Emit provides **25 top-level CLI commands** (plus **9 subcommands** under `profi
 | `emit new-term <tax> <slug>`   | Stage a new category or tag term offline in `<tax>/drafts/<locale>/` (auto-created & promoted on `emit push`)                      | `emit new-term tag typescript --name "TypeScript" -l ja`                                                   |
 | `emit update-term <tax> <tgt>` | Update an existing category or tag term (`--name`, `--slug`, `--parent`, `--clear-parent`, `--description`) and refresh local YAML | `emit update-term category news --name "お知らせ" -l ja`                                                   |
 | `emit pull [target]`           | Pull sliding window (articles + taxonomies + referenced media) or a single article by ULID/path                                    | `emit pull` / `emit pull 01M6ABCDEF...`                                                                    |
-| `emit push [file]`             | Validate (G1–G25), promote `drafts/` terms & images, acquire lock, 3-way merge, and push to EmDash                                 | `emit push` / `emit push posts/ja/draft/20261104_01M6...md`                                                |
+| `emit push [file]`             | Validate (G1–G25), promote `drafts/` terms & images, acquire lock, 3-way merge, and push to EmDash                                 | `emit push` / `emit push content/posts/ja/draft/20261104_01M6...md`                                        |
 | `emit status`                  | Inspect workspace sync status (`synced`, `published*`, `modified`, `untracked`, `invalid`) & `--i18n` coverage matrix              | `emit status --i18n` / `emit status --search "AI"`                                                         |
-| `emit diff [file]`             | Show unified diff between local working file(s) and reconstructed baseline snapshot (omit `[file]` to diff all modified articles)  | `emit diff` / `emit diff posts/ja/draft/20261104_01M6...md`                                                |
+| `emit diff [file]`             | Show unified diff between local working file(s) and reconstructed baseline snapshot (omit `[file]` to diff all modified articles)  | `emit diff` / `emit diff content/posts/ja/draft/20261104_01M6...md`                                        |
 | `emit preview [target]`        | Display (and optionally open) the EmDash preview/admin URL for an article                                                          | `emit preview 01M6ABCDEF... --no-open`                                                                     |
 | `emit publish <target>`        | Promote a staged remote draft (`published*`) or `draft` article to live `published` status                                         | `emit publish 01M6ABCDEF...`                                                                               |
 | `emit discard-draft <target>`  | Discard a staged remote draft on a `published` article and re-pull the live version (G21)                                          | `emit discard-draft 01M6ABCDEF...`                                                                         |
-| `emit delete <target>`         | Delete article locally & remotely after creating a `.deleted.md` backup in `posts/conflicts/`                                      | `emit delete <file> --allow-delete-published`                                                              |
-| `emit conflicts`               | Inspect and resolve rescue copies in `posts/conflicts/` (`list`, `diff`, `resolve`, `prune`)                                       | `emit conflicts list` / `emit conflicts resolve <path> --accept-local`                                     |
+| `emit delete <target>`         | Delete article locally & remotely after creating a `.deleted.md` backup in `content/<collection>/conflicts/`                       | `emit delete <file> --allow-delete-published`                                                              |
+| `emit conflicts`               | Inspect and resolve rescue copies in `content/<collection>/conflicts/` (`list`, `diff`, `resolve`, `prune`)                        | `emit conflicts list` / `emit conflicts resolve <path> --accept-local`                                     |
 | `emit doctor`                  | Run offline workspace health checks + opt-in probes (`--check-auth`, `--check-media-library`, `--check-media-urls`)                | `emit doctor` / `emit doctor --check-auth`                                                                 |
 | `emit article-search [q]`      | Exhaustive 0-HTTP search across local Markdown and `snapshot_articles` (or keyword-only remote FTS via `--live`)                   | `emit article-search "Cloudflare" --tag ai --since 2026-01-01` / `emit article-search "Cloudflare" --live` |
 | `emit media-search [q]`        | Exhaustive 0-HTTP search across local mirrors and `snapshot_media` by keyword and date range                                       | `emit media-search "header" --mirrored-only`                                                               |
@@ -414,7 +420,7 @@ Every tool attaches structured `_meta` (`profile`, `workspace`, `origin`, `resol
 | `sync_publish`         | Promote a staged remote draft (`published*`) or `draft` article to live `published` status (enforces Guard G22)                                                                                                      |
 | `sync_discard_draft`   | Discard a staged remote draft on a `published` article and re-pull the live version (enforces Guard G21)                                                                                                             |
 | `sync_delete`          | Safely delete an article locally and remotely with `.deleted.md` rescue backup                                                                                                                                       |
-| `sync_conflicts`       | `list`, `diff`, `resolve`, or `prune` quarantined rescue copies in `posts/conflicts/`                                                                                                                                |
+| `sync_conflicts`       | `list`, `diff`, `resolve`, or `prune` quarantined rescue copies in `content/<collection>/conflicts/`                                                                                                                 |
 | `sync_doctor`          | Run workspace diagnostics (offline by default; opt-in `checkAuth`, `checkMediaLibrary`, `checkMediaUrls`)                                                                                                            |
 | `sync_article_search`  | Exhaustive 0-HTTP search across local Markdown and `snapshot_articles` (`snapshotStatus` framing), or keyword-only remote FTS with `live: true`                                                                      |
 | `sync_media_search`    | Exhaustive 0-HTTP search across local mirrors and `snapshot_media` (`snapshotStatus` framing) by keyword and date range                                                                                              |
@@ -436,7 +442,7 @@ Every tool attaches structured `_meta` (`profile`, `workspace`, `origin`, `resol
 Detailed specifications, subsystem designs, and troubleshooting guides are organized by domain boundary under **[docs/](docs/README.md)**:
 
 1. **[Architecture, Layering & Infrastructure (`docs/architecture-and-layers.md`)](docs/architecture-and-layers.md)** — 4-tier layering rules (Axes 0–9), Workspace Contracts, Profile/Auth/Origin resolution precedence, SQLite `cache.db` schema (v9), and CLI/MCP presentation symmetry.
-2. **[Sync Engine, Revisions & 3-Way Merge (`docs/sync-engine-and-revisions.md`)](docs/sync-engine-and-revisions.md)** — Modular Pull (6 stages) & Push (10 modules), Two-Track Revision model (`revForTransport` vs `revForComparison`), `published*` draft revisions, distributed locks, Hybrid 3-Way Merge, and `posts/conflicts/` quarantine lifecycle.
+2. **[Sync Engine, Revisions & 3-Way Merge (`docs/sync-engine-and-revisions.md`)](docs/sync-engine-and-revisions.md)** — Modular Pull (6 stages) & Push (10 modules), Two-Track Revision model (`revForTransport` vs `revForComparison`), `published*` draft revisions, distributed locks, Hybrid 3-Way Merge, and `content/<collection>/conflicts/` quarantine lifecycle.
 3. **[Markdown, Frontmatter & Portable Text AST (`docs/markdown-and-ast.md`)](docs/markdown-and-ast.md)** — `FrontmatterSchema`, `parseMarkdownLenient` self-healing, YAML scalar quoting, baseline reconstruction, Portable Text conversion, and Dual-Track Image Model (Tier 1 vs Tier 3 `<!--ec:block ... -->`).
 4. **[Local-First Media Pipeline (`docs/media-pipeline.md`)](docs/media-pipeline.md)** — `media/drafts/` auto-upload & promotion, `localMediaRefs` relative path localization, `storageKeyToMarkdownRef` mirror naming, and remote-authoritative media pruning.
 5. **[Two Media ID Spaces: `id` vs `storageKey` (`docs/media-id-spaces.md`)](docs/media-id-spaces.md)** — Authoritative specification of D1 record `id` vs R2 `storageKey`, endpoint lookup matrices, and migrated-corpus behavior.

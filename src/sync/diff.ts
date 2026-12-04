@@ -150,7 +150,7 @@ export function inspectArticleDiff(options: {
       filePath: targetFile,
       formattedOutput:
         `❌ Could not resolve an article ULID from "${targetFile}".\n` +
-        '   Expected filename form: posts/<status>/<yyyyMMdd>_<26-char ULID>-<title>.md\n' +
+        '   Expected filename form: content/<collection>/<locale>/<status>/<yyyyMMdd>_<26-char ULID>-<title>.md\n' +
         '   Or inspect by ID instead: emit diff --id <ULID> (MCP: { "id": "<ULID>" })',
     };
   }

@@ -60,7 +60,9 @@ describe('v0.2.0 Multi-Language First Workspace & DX', () => {
         '2026-11-27T00:00:00Z',
         'en',
       );
-      expect(rel).toBe('posts/en/published/20261127_01ARZ3NDEKTSV4RRFFQ69G5FAV-hello-world.md');
+      expect(rel).toBe(
+        'content/posts/en/published/20261127_01ARZ3NDEKTSV4RRFFQ69G5FAV-hello-world.md',
+      );
 
       expect(() =>
         computeArticleRelativePath(
@@ -86,7 +88,7 @@ describe('v0.2.0 Multi-Language First Workspace & DX', () => {
       ).toThrow(/locale/i);
     });
 
-    it('emits legacy_flat_layout warning in emit doctor when 2-tier files exist', async () => {
+    it('emits legacy_flat_layout warning in emit doctor when legacy root posts/ files exist', async () => {
       fs.mkdirSync(path.join(tempDir, 'posts', 'published'), { recursive: true });
       fs.writeFileSync(
         path.join(tempDir, 'posts', 'published', '20261127_01ARZ3NDEKTSV4RRFFQ69G5FAV-legacy.md'),
@@ -103,15 +105,15 @@ describe('v0.2.0 Multi-Language First Workspace & DX', () => {
       const legacyCheck = report.checks.find((c) => c.id === 'legacy_flat_layout');
       expect(legacyCheck).toBeDefined();
       expect(legacyCheck?.status).toBe('warning');
-      expect(legacyCheck?.message).toContain('posts/published');
+      expect(legacyCheck?.message).toContain('posts/');
     });
 
     it('diffs and resolves quarantined conflict copy against 3-tier canonical path', () => {
       const id = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
-      const canonicalRel = `posts/en/published/20261127_${id}-hello.md`;
-      const conflictRel = `posts/conflicts/20261127_${id}-hello.conflict-1.md`;
-      fs.mkdirSync(path.join(tempDir, 'posts', 'en', 'published'), { recursive: true });
-      fs.mkdirSync(path.join(tempDir, 'posts', 'conflicts'), { recursive: true });
+      const canonicalRel = `content/posts/en/published/20261127_${id}-hello.md`;
+      const conflictRel = `content/posts/conflicts/20261127_${id}-hello.conflict-1.md`;
+      fs.mkdirSync(path.join(tempDir, 'content', 'posts', 'en', 'published'), { recursive: true });
+      fs.mkdirSync(path.join(tempDir, 'content', 'posts', 'conflicts'), { recursive: true });
 
       const fm: Frontmatter = {
         id,
@@ -320,7 +322,7 @@ describe('v0.2.0 Multi-Language First Workspace & DX', () => {
         translationOf: src.id,
         cache,
       });
-      expect(autoEn.filePath).toMatch(/^posts\/en\/draft\//);
+      expect(autoEn.filePath).toMatch(/^content\/posts\/en\/draft\//);
       expect(autoEn.assigned.categories).toEqual(['news-en']);
       expect(autoEn.assigned.tags).toEqual(['ai']);
       expect(autoEn.warnings.some((w) => w.includes('only-ja'))).toBe(true);

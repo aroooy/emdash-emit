@@ -163,6 +163,7 @@ describe('v0.2.17: deleteTaxonomyTerm & sync_delete_term', () => {
     // 2. Local article referencing child-cat blocks deletion
     const postPath = path.join(
       tempDir,
+      'content',
       'posts',
       'ja',
       'draft',

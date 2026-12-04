@@ -367,7 +367,7 @@ export function resolveFeaturedImageProvenance(
   cache?: CacheDatabase,
 ): FeaturedImageProvenance {
   const trimmed = featuredImage.trim();
-  // Paths (`../../../media/drafts/hero.png`) and URLs stay untouched so push's upload-resolution path still runs.
+  // Paths (`../../../../media/drafts/hero.png`) and URLs stay untouched so push's upload-resolution path still runs.
   if (!CANONICAL_ULID_REGEX.test(trimmed)) return { kind: 'unchanged' };
   const ulid = trimmed.toUpperCase();
 

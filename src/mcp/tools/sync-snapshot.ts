@@ -32,17 +32,21 @@ import { formatMediaCacheSummary } from '../../presentation/media_report.js';
 import { isSnapshotStale, snapshotAgeDays } from '../../utils/snapshot-freshness.js';
 import type { ContextResolver } from '../context.js';
 import { formatToolSuccess, withResolvedContext } from '../tool-errors.js';
+import { resolveRemoteTargetCollections } from '../../client/http.js';
 
 export function registerSyncSnapshotTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
     'sync_snapshot',
-    'Capture, inspect, clear, or prune-cache for the full-library offline snapshot in cache.db (Remote on capture; 0-HTTP on status/clear/prune-cache). Stores full article bodies, taxonomies, and media metadata (media binaries opt-in via includeMedia=true -> media/_cache/) to power 0-HTTP article/media search, --from-snapshot restore, and 0-GET taxonomy filtering.',
+    'Capture, inspect, clear, or prune-cache for the full-library offline snapshot in cache.db (Remote on capture; 0-HTTP on status/clear/prune-cache). When collection is omitted on capture, snapshots all configured/discovered collections (config.collections -> GET /_emdash/api/schema/collections -> defaultCollection). Stores full article bodies, taxonomies, and media metadata (media binaries opt-in via includeMedia=true -> media/_cache/) to power 0-HTTP search and --from-snapshot restore.',
     {
       action: z
         .enum(['capture', 'status', 'clear', 'prune-cache'])
         .optional()
         .describe('Action to perform: "capture" (default), "status", "clear", or "prune-cache"'),
-      collection: z.string().optional().describe('Target collection (defaults to "posts")'),
+      collection: z
+        .string()
+        .optional()
+        .describe('Target collection (omit to snapshot all configured/discovered collections)'),
       concurrency: z
         .number()
         .int()
@@ -106,25 +110,42 @@ export function registerSyncSnapshotTool(server: McpServer, resolveContext: Cont
           );
         }
 
-        const result = await captureWorkspaceSnapshot({
-          workspaceRoot: ctx.root,
-          cache: ctx.cache,
+        const targetResolution = await resolveRemoteTargetCollections({
+          explicitCollection: args.collection?.trim() || undefined,
+          configCollections: ctx.config.collections,
+          defaultCollection: ctx.config.defaultCollection,
           origin: ctx.origin,
           token: ctx.auth.token,
           refreshToken: ctx.auth.refreshToken,
-          collection,
-          concurrency: args.concurrency,
-          includeMedia: args.includeMedia,
-          mediaCacheLimit: args.mediaCacheLimit,
-          mediaCacheMaxBytes: args.mediaCacheMaxBytes,
         });
 
+        const results = [];
+        for (const targetCol of targetResolution.collections) {
+          const res = await captureWorkspaceSnapshot({
+            workspaceRoot: ctx.root,
+            cache: ctx.cache,
+            origin: ctx.origin,
+            token: ctx.auth.token,
+            refreshToken: ctx.auth.refreshToken,
+            collection: targetCol,
+            concurrency: args.concurrency,
+            includeMedia: args.includeMedia,
+            mediaCacheLimit: args.mediaCacheLimit,
+            mediaCacheMaxBytes: args.mediaCacheMaxBytes,
+          });
+          results.push(res);
+        }
+
+        const primary = results[0]!;
         return formatToolSuccess(
           {
             action: 'capture',
-            ...result,
-            mediaCacheSummary: formatMediaCacheSummary(result),
-            capturedAtIso: new Date(result.capturedAt).toISOString(),
+            ...primary,
+            collectionsCaptured: targetResolution.collections,
+            ...(results.length > 1 ? { perCollection: results } : {}),
+            ...(targetResolution.warning ? { discoveryWarning: targetResolution.warning } : {}),
+            mediaCacheSummary: formatMediaCacheSummary(primary),
+            capturedAtIso: new Date(primary.capturedAt).toISOString(),
           },
           ctx.meta,
         );

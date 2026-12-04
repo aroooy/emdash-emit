@@ -29,13 +29,13 @@ import { formatToolError, formatToolSuccess, withResolvedContext } from '../tool
 export function registerSyncDeleteTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
     'sync_delete',
-    'Safely delete an article from both the local workspace and remote EmDash server. Enforces strict safety guards: rejects deletion if unpushed local modifications exist, requires "allowDeletePublished: true" to delete published articles, saves an automatic rescue backup to posts/conflicts/<file>.deleted.md, and preserves referenced media files in media/.',
+    'Safely delete an article from both the local workspace and remote EmDash server. Enforces strict safety guards: rejects deletion if unpushed local modifications exist, requires "allowDeletePublished: true" to delete published articles, saves an automatic rescue backup to content/<collection>/conflicts/<file>.deleted.md, and preserves referenced media files in media/.',
     {
       filePath: z
         .string()
         .optional()
         .describe(
-          'Workspace-relative file path to delete (e.g. posts/ja/draft/20261108_01M6...-my-slug.md)',
+          'Workspace-relative file path to delete (e.g. content/posts/ja/draft/20261108_01M6...-my-slug.md)',
         ),
       id: z.string().optional().describe('Article ULID to delete'),
       allowDeletePublished: z

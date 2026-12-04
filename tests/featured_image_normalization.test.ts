@@ -103,8 +103,8 @@ describe('translation scaffold featuredImage normalization (v0.2.5)', () => {
   });
 
   it('5. leaves draft/local media paths untouched', () => {
-    const res = translate(makeSource('../../../media/drafts/hero.png'));
-    expect(res.assigned.featuredImage).toBe('../../../media/drafts/hero.png');
+    const res = translate(makeSource('../../../../media/drafts/hero.png'));
+    expect(res.assigned.featuredImage).toBe('../../../../media/drafts/hero.png');
     expect(res.assigned.featuredImageNormalizedFrom).toBeUndefined();
   });
 

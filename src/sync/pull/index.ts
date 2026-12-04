@@ -40,6 +40,7 @@ import {
   carriesDepthFreeMediaRef,
   shouldPreferLegacyRef,
 } from '../../utils/media-body-refs.js';
+import { CONTENT_DIR } from '../../utils/workspace.js';
 import {
   CONFLICTS_SUBDIR,
   calculateHash,
@@ -171,7 +172,7 @@ export async function pullArticle(
     const tracked = options.cache.getSyncState(id)?.localFilePath;
     if (tracked) return tracked;
     const onDisk = findLocalFilesByUlid(options.workspaceRoot, collection, id)[0];
-    return onDisk ?? `${collection}/draft/${id}.md`;
+    return onDisk ?? `${CONTENT_DIR}/${collection}/draft/${id}.md`;
   };
 
   /**
@@ -294,7 +295,10 @@ export async function pullArticle(
     bylineIdToSlug: resolvedBylineMap,
   };
 
-  const { frontmatter, body, rev, opaqueExtraData } = apiResponseToLocal(rawItem, effectiveOptions);
+  const { frontmatter, body, rev, opaqueExtraData } = apiResponseToLocal(rawItem, {
+    ...effectiveOptions,
+    defaultCollection: collection,
+  });
 
   const [categoriesTerms, tagsTerms] = await Promise.all([
     fetchAssignedTerms('category'),
@@ -334,7 +338,9 @@ export async function pullArticle(
   );
   const preferredDiskMatch =
     existingDiskMatches.find((p) =>
-      p.startsWith(`${frontmatter.collection}/${frontmatter.locale}/${frontmatter.status}/`),
+      p.startsWith(
+        `${CONTENT_DIR}/${frontmatter.collection}/${frontmatter.locale}/${frontmatter.status}/`,
+      ),
     ) ?? existingDiskMatches[0];
   const existingPrefix = existingSync?.localFilePath
     ? extractDatePrefixFromPath(existingSync.localFilePath)

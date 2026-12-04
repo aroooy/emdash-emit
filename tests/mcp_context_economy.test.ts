@@ -312,7 +312,7 @@ describe('v0.2.15: MCP context economy (compact hits, 0-HTTP facets, offload, bo
 
   it('S3: sync_diff offloads large diffs (>6KB) and sync_doctor keeps offload opt-in (default never) with non-ok checks inline', async () => {
     const id = '01M8D1FF000000000000000001';
-    const rel = `posts/ja/draft/20261204_${id}-long-diff.md`;
+    const rel = `content/posts/ja/draft/20261204_${id}-long-diff.md`;
     fs.mkdirSync(path.dirname(path.join(tempDir, rel)), { recursive: true });
     const baseBody = Array.from({ length: 120 }, (_, i) => `Line ${i}: ${'A'.repeat(60)}`).join(
       '\n',

@@ -36,7 +36,7 @@ describe('emit publish / publishArticle (v0.1.63)', () => {
   }): string {
     const folder = opts.status === 'published' ? 'published' : 'draft';
     const titleSlug = opts.title.replace(/\s+/g, '-');
-    const relPath = `posts/ja/${folder}/20261126_${opts.id}-${titleSlug}.md`;
+    const relPath = `content/posts/ja/${folder}/20261126_${opts.id}-${titleSlug}.md`;
     const fullPath = path.join(tempDir, relPath);
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
 
@@ -165,7 +165,7 @@ describe('emit publish / publishArticle (v0.1.63)', () => {
     expect(disk).not.toContain('# draft revision');
   });
 
-  it('moves draft article from posts/draft/ to posts/published/ on publish', async () => {
+  it('moves draft article from content/posts/draft/ to content/posts/published/ on publish', async () => {
     const id = '01M7BZH06K515A5NQWZ36QK7P2';
     const draftRevId = '01M7DRAFT00000000000000002';
     const liveRevId = '01M7LIVE000000000000000003';
@@ -230,7 +230,7 @@ describe('emit publish / publishArticle (v0.1.63)', () => {
     });
 
     expect(res.previousFilePath).toBe(relPath);
-    expect(res.filePath).toBe(`posts/ja/published/20261126_${id}-Draft-To-Live.md`);
+    expect(res.filePath).toBe(`content/posts/ja/published/20261126_${id}-Draft-To-Live.md`);
     expect(fs.existsSync(path.join(tempDir, relPath))).toBe(false);
     expect(fs.existsSync(path.join(tempDir, res.filePath))).toBe(true);
     const parsed = parseMarkdown(fs.readFileSync(path.join(tempDir, res.filePath), 'utf8'));

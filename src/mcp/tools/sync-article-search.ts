@@ -46,6 +46,10 @@ export function registerSyncArticleSearchTool(
         .string()
         .optional()
         .describe('Exact 26-char article ULID (0-HTTP; pair with showBody:true to read body)'),
+      collection: z
+        .string()
+        .optional()
+        .describe('Filter by collection slug (omit to search all local + snapshot collections)'),
       query: z
         .string()
         .min(1)
@@ -138,7 +142,9 @@ export function registerSyncArticleSearchTool(
       includeConflicts: z
         .boolean()
         .optional()
-        .describe('Include quarantined rescue copies from posts/conflicts/ in results'),
+        .describe(
+          'Include quarantined rescue copies from content/<collection>/conflicts/ in results',
+        ),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>
@@ -152,6 +158,7 @@ export function registerSyncArticleSearchTool(
 
         const result = await searchRemoteArticles({
           id: args.id,
+          collection: args.collection,
           query: args.query,
           tag: args.tag,
           category: args.category,

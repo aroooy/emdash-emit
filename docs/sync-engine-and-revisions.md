@@ -1,6 +1,6 @@
 # Sync Engine, Revisions, Concurrency & Conflict Resolution
 
-This document specifies Emit's bidirectional synchronization engine (`src/sync/orchestrator.ts`, `src/sync/pull/`, `src/sync/push/`), the Two-Track Revision model, distributed mutual exclusion locks, Hybrid 3-Way Merge, and quarantine conflict resolution (`posts/conflicts/`).
+This document specifies Emit's bidirectional synchronization engine (`src/sync/orchestrator.ts`, `src/sync/pull/`, `src/sync/push/`), the Two-Track Revision model, distributed mutual exclusion locks, Hybrid 3-Way Merge, and quarantine conflict resolution (`content/<collection>/conflicts/`).
 
 ---
 
@@ -12,12 +12,12 @@ This document specifies Emit's bidirectional synchronization engine (`src/sync/o
 flowchart TD
     subgraph Pull ["PULL PIPELINE & TWO-TRACK REVISION FLOW (src/sync/pull/)"]
         P1["1. Sync Taxonomies (categories & tags) -> derives canPruneTaxonomies"]
-        P2["2. List Sliding Window (30+30) or Single GET -> Extract Track 1 (raw _rev) & Track 2 (version@draft:id)"]
+        P2["2. List Sliding Window (30+30 per collection) or Single GET -> Extract Track 1 (raw _rev) & Track 2 (version@draft:id)"]
         P3{"isSameRev(syncState.remoteRev)?"}
         PFast["0-GET Fast-Path & In-Place Self-Healing (pull/fast_path.ts): Heal legacy media refs, decode %-slugs, lenient YAML repair, 0-GET deleted taxonomy prune"]
         PGet["Draft Selective Single GET: Fetch full draft if hasDraftRevision or tracked draft"]
-        PQ["Quarantine local edits to posts/conflicts/*.conflict.md if disk diverged"]
-        PSave["Write Layer B Markdown (decoded slugs, ../../../media/) & save Layer A base_snapshots"]
+        PQ["Quarantine local edits to content/<collection>/conflicts/*.conflict.md if disk diverged"]
+        PSave["Write Layer B Markdown (decoded slugs, ../../../../media/) & save Layer A base_snapshots"]
 
         P1 --> P2 --> P3
         P3 -->|"YES (0-GET)"| PFast
@@ -32,7 +32,7 @@ flowchart TD
         S5["5. Distributed Mutex Lock (client/lock.ts): POST /lock (7-min lease + heartbeat, try/finally release)"]
         S6["6. Pre-PUT Remote Taxonomy Audit & Transport (tax_audit.ts -> transport.ts): Audit live remote terms, PUT article with Track 1 raw _rev + POST /terms"]
         S7["7. Hybrid 3-Way Merge (merge_stage.ts on HTTP 409 / Taxonomy Divergence): Key-by-key frontmatter + Set-based taxonomies + node-diff3 body"]
-        S8["8. Local Commit & Finalization (push/commit.ts): Localize body links to ../../../media/<storageKey> on disk, keep canonical URLs in base_snapshots, update cache.db"]
+        S8["8. Local Commit & Finalization (push/commit.ts): Localize body links to ../../../../media/<storageKey> on disk, keep canonical URLs in base_snapshots, update cache.db"]
 
         S1 --> S2 --> S3 --> S4 --> S5 --> S6
         S6 -->|"200 OK"| S8
@@ -43,14 +43,14 @@ flowchart TD
 - **`pullBatch()`**:
   1. Synchronizes remote taxonomies (`categories` and `tags`) in a `try/catch` block so taxonomy endpoint errors are contained and reported without aborting article pulls.
   2. Derives `canPruneTaxonomies = !postsOnly && !categoriesFailed && !tagsFailed` (Epistemic Pruning Rule: never auto-prune article frontmatter terms if taxonomy sync was skipped or partially failed).
-  3. Fetches the active sliding window of articles (default `postsSyncLimit: 30` per status; when `status: 'all'`, fetches up to 30 `published` + 30 `draft` articles in parallel) and executes `pullArticle()` over a concurrency pool sharing one `MediaMirrorSession`.
+  3. Resolves target collections config-first (`config.collections` → remote `GET /_emdash/api/schema/collections` auto-discovery → `defaultCollection`), fetches the active sliding window of articles **per collection** (default `postsSyncLimit: 30` per status; when `status: 'all'`, fetches up to 30 `published` + 30 `draft` articles per collection in parallel), refreshing remote taxonomy definitions once across collections, and executes `pullArticle()` over a concurrency pool sharing one `MediaMirrorSession`.
   4. Prunes clean local tracked articles that fell outside the sliding window; articles (or duplicate files sharing a ULID) with unpushed local modifications are excluded from pruning (kept untouched on disk and in `cache.db`) and reported via `pruneSkipped` warnings without aborting the pull.
 - **`pullSingleArticle()`**:
   1. Optionally refreshes remote taxonomy definitions (preventing stale `INVALID_TAXONOMY_ERROR` or `NOT_FOUND` on newly created terms).
-  2. Pulls the targeted article by ULID or file path (even if outside the 30-post sliding window) with on-demand referenced media mirroring.
+  2. Pulls the targeted article by ULID or file path (even if outside the per-collection sliding window) with on-demand referenced media mirroring.
   3. Optionally runs a bounded media library pass when `includeMedia` is enabled.
 - **`pushAll()`**:
-  - Scans workspace articles, filters to `modified` and `untracked` files (excluding `invalid` frontmatter files and `posts/conflicts/` rescue copies), and runs `pushArticle()` sequentially.
+  - Scans workspace articles, filters to `modified` and `untracked` files (excluding `invalid` frontmatter files and `content/<collection>/conflicts/` rescue copies), and runs `pushArticle()` sequentially.
 
 ---
 
@@ -62,7 +62,7 @@ flowchart TD
 2. **`list.ts`**: OpenAPI max batch limit discovery, cursor-based pagination (`listRemoteArticles`), and canonical title extraction (`extractCanonicalRemoteTitle`).
 3. **`quarantine.ts`**: Quarantine notice formatting (`formatQuarantineNotice`), divergent local copy preservation (`quarantineDivergentLocalCopies`), and 404/410 remote deletion handling (`handleRemoteDeletedArticle`).
 4. **`fast_path.ts`**: `tryFastPathOrHeal()` — 0-GET fast-path skip and in-place self-healing when the remote revision has not advanced (`isSameRev === true`):
-   - **Legacy depth-free media ref healing**: Re-spells `media/<storageKey>` to article-relative `../../../media/<storageKey>` and re-tracks `local_hash` without touching baseline values.
+   - **Legacy depth-free media ref healing**: Re-spells `media/<storageKey>` to article-relative `../../../../media/<storageKey>` and re-tracks `local_hash` without touching baseline values.
    - **Percent-encoded taxonomy display upgrade**: Re-serializes legacy `%e6...` terms on disk to human-readable decoded CJK (`未分類`).
    - **Lenient frontmatter syntax repair**: Repairs unquoted `%` slugs or indentation errors via `lenientRepairMarkdownFrontmatter()`, re-serializing clean YAML and updating `local_hash`.
    - **0-GET deleted taxonomy term pruning**: When `canPruneTaxonomies` is true and the local file is untouched (`currentDiskHash === existingSync.localHash`), removes taxonomy terms that no longer exist in `categories/` or `tags/`, rewriting both disk and baseline (`bumpBaselineHashOnly: false`) to prevent phantom diffs. If all terms in a taxonomy are removed, `tags: []` is kept so remote orphan relations are cleared on the next push.
@@ -102,7 +102,7 @@ When `needsFullDraftFetch && remoteChanged` (or on initial pull of an untracked 
 In EmDash, a live published article can hold uncommitted draft changes (`status: "published"` with non-null `draftRevisionId`).
 
 - **Single Source of Truth (`hasUncommittedDraftRevision` in `src/utils/draft-revision.ts`)**: Derived strictly from `status === 'published' && sync_state.remote_rev.includes('@draft:')`.
-- **No Directory Churn**: The file remains in `posts/<locale>/published/`.
+- **No Directory Churn**: The file remains in `content/<collection>/<locale>/published/`.
 - **Visual Indicators**:
   - `emit status` displays `🟣 [synced  ] published* <path> [has unpublished draft]`.
   - Disk frontmatter serializes `status: published # draft revision` (`src/utils/disk-spelling.ts`). AI agents and users must not manually edit or remove `# draft revision`; Emit manages it automatically.
@@ -165,7 +165,7 @@ When a remote article has advanced since the local workspace's `base_snapshots` 
 
 ---
 
-## 6. Quarantine Lifecycle (`posts/conflicts/`) & Deadlock Escapes
+## 6. Quarantine Lifecycle (`content/<collection>/conflicts/`) & Deadlock Escapes
 
 ### 6.1 Divergent Local Content Rescue on Pull (`.conflict.md`)
 

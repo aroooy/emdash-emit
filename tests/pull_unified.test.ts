@@ -156,7 +156,7 @@ describe('Unified Pull: Taxonomy Auto-Sync Behavior', () => {
   it('heals valid legacy percent-encoded taxonomy article to decoded on 1st pull and no-ops on 2nd pull', async () => {
     const cache = new CacheDatabase(path.join(tempDir, '.emit', 'cache.db'));
     const articleId = '01M67HEALVALID000000000001';
-    const relPath = `posts/ja/draft/20261114_${articleId}-Heal-Valid.md`;
+    const relPath = `content/posts/ja/draft/20261114_${articleId}-Heal-Valid.md`;
     const fullPath = path.join(tempDir, relPath);
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
 
@@ -257,7 +257,7 @@ describe('Unified Pull: Taxonomy Auto-Sync Behavior', () => {
     const cache = new CacheDatabase(path.join(tempDir, '.emit', 'cache.db'));
     const articleId = '01M67SLUGENC00000000000001';
     const slug = '%e6%97%a5%e6%9c%ac%e8%aa%9e-slug';
-    const relPath = `posts/ja/draft/20261114_${articleId}-Japanese-Slug.md`;
+    const relPath = `content/posts/ja/draft/20261114_${articleId}-Japanese-Slug.md`;
     const fullPath = path.join(tempDir, relPath);
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
 

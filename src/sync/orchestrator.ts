@@ -49,6 +49,7 @@ import {
 } from './taxonomies.js';
 import { pullMedia, type PullMediaResult } from './media/index.js';
 import { updateConfigSyncedVersion } from '../utils/config.js';
+import { CONTENT_DIR, discoverLocalCollections } from '../utils/workspace.js';
 import {
   createAuthedFetch,
   fetchPreviewAndLiveUrls,
@@ -102,6 +103,8 @@ export interface PullBatchOptions extends ListRemoteArticlesOptions {
   workspaceRoot: string;
   cache: CacheDatabase;
   collection: string;
+  /** Optional list of collections to pull in a single batch (sharing 1 taxonomy sync and 1 MediaMirrorSession). */
+  collections?: string[];
   force?: boolean;
   concurrency?: number;
   prune?: boolean;
@@ -151,6 +154,8 @@ export interface PullBatchResult {
   };
   items: PullResult[];
   taxonomies?: OrchestratorTaxonomiesResult;
+  /** Collections actually pulled in this batch run. */
+  collectionsPulled?: string[];
 }
 
 export interface PullSingleArticleOptions {
@@ -319,182 +324,202 @@ export async function pullBatch(options: PullBatchOptions): Promise<PullBatchRes
         })
       : undefined;
 
-  const remoteList = await listRemoteArticles(options.collection, {
-    origin: options.origin,
-    token: options.token,
-    refreshToken: options.refreshToken,
-    limit: options.all ? undefined : limit,
-    all: options.all,
-    status: options.status,
-    fetchFn: options.fetchFn,
-  });
-
-  const shouldPrune = options.prune !== false;
-  let candidatesToPrune: SyncState[] = [];
-  const pruneSkippedArticles: UnpushedConflictItem[] = [];
-
-  if (shouldPrune) {
-    const remoteIdSet = new Set(remoteList.map((r) => r.id));
-    const allLocalSyncs = options.cache.getAllSyncStates();
-    const collectionEntries = options.cache.listEntries(options.collection);
-    const collectionEntryIds = new Set(collectionEntries.map((e) => e.id));
-    const targetStatus = options.status || 'all';
-
-    for (const syncState of allLocalSyncs) {
-      const belongsToCollection =
-        collectionEntryIds.has(syncState.id) ||
-        syncState.localFilePath.startsWith(options.collection + path.sep) ||
-        syncState.localFilePath.startsWith(options.collection + '/');
-
-      if (!belongsToCollection) continue;
-
-      if (targetStatus !== 'all' && syncState.status !== targetStatus) {
-        continue;
-      }
-
-      if (!remoteIdSet.has(syncState.id)) {
-        candidatesToPrune.push(syncState);
-      }
-    }
-
-    // Safety guard: Check if any pushed-out candidate (or duplicate file sharing its ULID) has unpushed local changes
-    const unpushedConflicts: UnpushedConflictItem[] = [];
-    for (const candidate of candidatesToPrune) {
-      const candidatePaths = new Set<string>([
-        candidate.localFilePath,
-        ...findLocalFilesByUlid(options.workspaceRoot, options.collection, candidate.id),
-      ]);
-      for (const relPath of candidatePaths) {
-        const fullPath = path.join(options.workspaceRoot, relPath);
-        if (fs.existsSync(fullPath)) {
-          try {
-            const content = fs.readFileSync(fullPath, 'utf8');
-            if (
-              !isLocalFileUnmodified({
-                workspaceRoot: options.workspaceRoot,
-                cache: options.cache,
-                id: candidate.id,
-                relPath,
-                localContent: content,
-                syncState: candidate,
-                candidates,
-                healOnSpellingMatch: false,
-              })
-            ) {
-              unpushedConflicts.push({
-                id: candidate.id,
-                slug: candidate.slug,
-                filePath: relPath,
-              });
-            }
-          } catch {
-            // If read fails, safely ignore
-          }
-        }
-      }
-    }
-
-    if (unpushedConflicts.length > 0) {
-      const skippedUlids = new Set(unpushedConflicts.map((i) => i.id));
-      candidatesToPrune = candidatesToPrune.filter((c) => !skippedUlids.has(c.id));
-
-      const seenFiles = new Set<string>();
-      for (const item of unpushedConflicts) {
-        if (!seenFiles.has(item.filePath)) {
-          seenFiles.add(item.filePath);
-          pruneSkippedArticles.push(item);
-        }
-      }
-    }
+  const targetCollections = Array.from(
+    new Set(
+      (options.collections && options.collections.length > 0
+        ? options.collections
+        : [options.collection]
+      )
+        .map((c) => c.trim())
+        .filter((c) => c.length > 0),
+    ),
+  );
+  if (targetCollections.length === 0) {
+    targetCollections.push(options.collection || 'posts');
   }
 
+  const shouldPrune = options.prune !== false;
   const results: PullResult[] = [];
+  const pruneSkippedArticles: UnpushedConflictItem[] = [];
+  let totalRemote = 0;
   let updated = 0;
   let skipped = 0;
   let preserved = 0;
   let quarantined = 0;
+  let deleted = 0;
 
   const concurrency = resolveConcurrency({}, { concurrency: options.concurrency });
-  let index = 0;
 
-  const worker = async () => {
-    while (index < remoteList.length) {
-      const currentIndex = index++;
-      const item = remoteList[currentIndex];
-      const res = await pullArticle(options.collection, item.id, {
-        workspaceRoot: options.workspaceRoot,
-        cache: options.cache,
-        origin: options.origin,
-        token: options.token,
-        refreshToken: options.refreshToken,
-        rawItem: item.rawItem,
-        force: options.force,
-        localMediaRefs: options.localMediaRefs,
-        fetchFn: options.fetchFn,
-        bylineIdToSlug: bylineMaps.idToSlug,
-        bylineSlugToId: bylineMaps.slugToId,
-        candidates,
-        mediaSync: options.mediaSync,
-        mediaSession,
-        canPruneTaxonomies,
-      });
+  for (const col of targetCollections) {
+    const remoteList = await listRemoteArticles(col, {
+      origin: options.origin,
+      token: options.token,
+      refreshToken: options.refreshToken,
+      limit: options.all ? undefined : limit,
+      all: options.all,
+      status: options.status,
+      fetchFn: options.fetchFn,
+    });
+    totalRemote += remoteList.length;
 
-      results.push(res);
-      if (res.skipped) skipped++;
-      else updated++;
-      if (res.localEditsPreserved) preserved++;
-      if (res.quarantined) quarantined += res.quarantined.length;
+    let candidatesToPrune: SyncState[] = [];
+    if (shouldPrune) {
+      const remoteIdSet = new Set(remoteList.map((r) => r.id));
+      const allLocalSyncs = options.cache.getAllSyncStates();
+      const collectionEntries = options.cache.listEntries(col);
+      const collectionEntryIds = new Set(collectionEntries.map((e) => e.id));
+      const targetStatus = options.status || 'all';
+      const contentPrefixPosix = `${CONTENT_DIR}/${col}/`;
+      const contentPrefixNative = path.join(CONTENT_DIR, col) + path.sep;
 
-      if (options.onProgress) {
-        options.onProgress({
-          current: results.length,
-          total: remoteList.length + candidatesToPrune.length,
-          item: res,
-        });
+      for (const syncState of allLocalSyncs) {
+        const belongsToCollection =
+          collectionEntryIds.has(syncState.id) ||
+          syncState.localFilePath.startsWith(contentPrefixPosix) ||
+          syncState.localFilePath.startsWith(contentPrefixNative);
+
+        if (!belongsToCollection) continue;
+
+        if (targetStatus !== 'all' && syncState.status !== targetStatus) {
+          continue;
+        }
+
+        if (!remoteIdSet.has(syncState.id)) {
+          candidatesToPrune.push(syncState);
+        }
       }
-    }
-  };
 
-  const pool = Array.from({ length: Math.min(concurrency, remoteList.length) }, () => worker());
-  await Promise.all(pool);
-
-  // Prune local cached entries that are outside the sync window (or remote-deleted)
-  let deleted = 0;
-  if (shouldPrune) {
-    for (const candidate of candidatesToPrune) {
-      const pathsToRemove = new Set<string>([
-        candidate.localFilePath,
-        ...findLocalFilesByUlid(options.workspaceRoot, options.collection, candidate.id),
-      ]);
-      for (const relToRemove of pathsToRemove) {
-        const fullPath = path.join(options.workspaceRoot, relToRemove);
-        if (fs.existsSync(fullPath)) {
-          try {
-            fs.unlinkSync(fullPath);
-          } catch {
-            // ignore
+      // Safety guard: Check if any pushed-out candidate (or duplicate file sharing its ULID) has unpushed local changes
+      const unpushedConflicts: UnpushedConflictItem[] = [];
+      for (const candidate of candidatesToPrune) {
+        const candidatePaths = new Set<string>([
+          candidate.localFilePath,
+          ...findLocalFilesByUlid(options.workspaceRoot, col, candidate.id),
+        ]);
+        for (const relPath of candidatePaths) {
+          const fullPath = path.join(options.workspaceRoot, relPath);
+          if (fs.existsSync(fullPath)) {
+            try {
+              const content = fs.readFileSync(fullPath, 'utf8');
+              if (
+                !isLocalFileUnmodified({
+                  workspaceRoot: options.workspaceRoot,
+                  cache: options.cache,
+                  id: candidate.id,
+                  relPath,
+                  localContent: content,
+                  syncState: candidate,
+                  candidates,
+                  healOnSpellingMatch: false,
+                })
+              ) {
+                unpushedConflicts.push({
+                  id: candidate.id,
+                  slug: candidate.slug,
+                  filePath: relPath,
+                });
+              }
+            } catch {
+              // If read fails, safely ignore
+            }
           }
         }
       }
-      options.cache.deleteEntry(candidate.id);
-      deleted++;
 
-      const deletedResult: PullResult = {
-        id: candidate.id,
-        slug: candidate.slug,
-        status: candidate.status,
-        filePath: candidate.localFilePath,
-        updated: false,
-        deleted: true,
-      };
-      results.push(deletedResult);
+      if (unpushedConflicts.length > 0) {
+        const skippedUlids = new Set(unpushedConflicts.map((i) => i.id));
+        candidatesToPrune = candidatesToPrune.filter((c) => !skippedUlids.has(c.id));
 
-      if (options.onProgress) {
-        options.onProgress({
-          current: results.length,
-          total: remoteList.length + candidatesToPrune.length,
-          item: deletedResult,
+        const seenFiles = new Set<string>();
+        for (const item of unpushedConflicts) {
+          if (!seenFiles.has(item.filePath)) {
+            seenFiles.add(item.filePath);
+            pruneSkippedArticles.push(item);
+          }
+        }
+      }
+    }
+
+    let index = 0;
+    const colStartResults = results.length;
+    const worker = async () => {
+      while (index < remoteList.length) {
+        const currentIndex = index++;
+        const item = remoteList[currentIndex];
+        const res = await pullArticle(col, item.id, {
+          workspaceRoot: options.workspaceRoot,
+          cache: options.cache,
+          origin: options.origin,
+          token: options.token,
+          refreshToken: options.refreshToken,
+          rawItem: item.rawItem,
+          force: options.force,
+          localMediaRefs: options.localMediaRefs,
+          fetchFn: options.fetchFn,
+          bylineIdToSlug: bylineMaps.idToSlug,
+          bylineSlugToId: bylineMaps.slugToId,
+          candidates,
+          mediaSync: options.mediaSync,
+          mediaSession,
+          canPruneTaxonomies,
         });
+
+        results.push(res);
+        if (res.skipped) skipped++;
+        else updated++;
+        if (res.localEditsPreserved) preserved++;
+        if (res.quarantined) quarantined += res.quarantined.length;
+
+        if (options.onProgress) {
+          options.onProgress({
+            current: results.length - colStartResults,
+            total: remoteList.length + candidatesToPrune.length,
+            item: res,
+          });
+        }
+      }
+    };
+
+    const pool = Array.from({ length: Math.min(concurrency, remoteList.length) }, () => worker());
+    await Promise.all(pool);
+
+    // Prune local cached entries that are outside the sync window (or remote-deleted)
+    if (shouldPrune) {
+      for (const candidate of candidatesToPrune) {
+        const pathsToRemove = new Set<string>([
+          candidate.localFilePath,
+          ...findLocalFilesByUlid(options.workspaceRoot, col, candidate.id),
+        ]);
+        for (const relToRemove of pathsToRemove) {
+          const fullPath = path.join(options.workspaceRoot, relToRemove);
+          if (fs.existsSync(fullPath)) {
+            try {
+              fs.unlinkSync(fullPath);
+            } catch {
+              // ignore
+            }
+          }
+        }
+        options.cache.deleteEntry(candidate.id);
+        deleted++;
+
+        const deletedResult: PullResult = {
+          id: candidate.id,
+          slug: candidate.slug,
+          status: candidate.status,
+          filePath: candidate.localFilePath,
+          updated: false,
+          deleted: true,
+        };
+        results.push(deletedResult);
+
+        if (options.onProgress) {
+          options.onProgress({
+            current: results.length - colStartResults,
+            total: remoteList.length + candidatesToPrune.length,
+            item: deletedResult,
+          });
+        }
       }
     }
   }
@@ -509,7 +534,7 @@ export async function pullBatch(options: PullBatchOptions): Promise<PullBatchRes
   updateConfigSyncedVersion(options.workspaceRoot);
 
   return {
-    total: remoteList.length,
+    total: totalRemote,
     updated,
     skipped,
     deleted,
@@ -520,6 +545,7 @@ export async function pullBatch(options: PullBatchOptions): Promise<PullBatchRes
     media: mediaResult,
     items: results,
     taxonomies: taxonomiesResult,
+    collectionsPulled: targetCollections,
   };
 }
 
@@ -548,7 +574,11 @@ export interface PushAllResult {
  * Reusable across CLI and MCP servers.
  */
 export async function pushAll(options: PushAllOptions): Promise<PushAllResult> {
-  const status = getWorkspaceStatus(options.workspaceRoot, options.cache, options.collection);
+  const status = getWorkspaceStatus(
+    options.workspaceRoot,
+    options.cache,
+    options.collection ?? discoverLocalCollections(options.workspaceRoot),
+  );
   const { toPush, skipped: skippedItems } = selectPushCandidates(status);
 
   const results: PushResult[] = [];

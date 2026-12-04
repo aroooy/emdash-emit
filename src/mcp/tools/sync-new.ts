@@ -31,7 +31,7 @@ import { formatFeaturedImageNormalizedNotice } from '../../presentation/article_
 export function registerSyncNewTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
     'sync_new',
-    'Create a new article draft scaffold in posts/<locale>/draft/ with complete frontmatter (0-HTTP). Supports translationOf (inherits slug and publishedAt by default), featuredImage, and custom fields:, returning available categories/tags hints. Never create throwaway files (G18); edit the returned path directly before sync_push.',
+    'Create a new article draft scaffold in content/<collection>/<locale>/draft/ with complete frontmatter (0-HTTP). Supports translationOf (inherits slug and publishedAt by default), featuredImage, and custom fields:, returning available categories/tags hints. Never create throwaway files (G18); edit the returned path directly before sync_push.',
     {
       slug: z
         .string()
@@ -85,7 +85,7 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
         .string()
         .optional()
         .describe(
-          'Local draft image path (e.g. "../../../media/drafts/cover.jpg" or "media/drafts/cover.jpg") ' +
+          'Local draft image path (e.g. "../../../../media/drafts/cover.jpg" or "media/drafts/cover.jpg") ' +
             'or a 26-char remote media record ULID (e.g. "01M67P0MBMJQQXH2K95HHCYRYB"). ' +
             'If a local draft path is given, Emit will automatically upload it and resolve the canonical ULID on sync_push.',
         ),

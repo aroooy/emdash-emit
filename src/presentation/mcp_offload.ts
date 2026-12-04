@@ -27,6 +27,7 @@ export interface CompactableArticleHit {
   id: string;
   slug: string | null;
   title: string;
+  collection?: string;
   status?: string;
   locale?: string;
   translationGroup?: string;
@@ -198,6 +199,7 @@ export function compactArticleHit(
     id: hit.id,
     title: hit.title,
   };
+  if (hit.collection) out.collection = hit.collection;
   if (hit.status) out.status = hit.status;
   if (hit.locale) out.locale = hit.locale;
   if (date) out.date = date;

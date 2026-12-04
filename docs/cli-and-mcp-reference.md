@@ -67,7 +67,7 @@ emit new <slug> [options]
 - `-C, --categories <categories...>`: Category slugs or ULIDs (comma-separated or space-separated).
 - `-T, --tags <tags...>`: Tag slugs or ULIDs (comma-separated or space-separated).
 - `-d, --description <desc>`: Article excerpt / SEO meta description (`seo.description`).
-- `-f, --featured-image <pathOrId>`: Featured image (`../../../media/drafts/cover.jpg` or 26-char media record ULID).
+- `-f, --featured-image <pathOrId>`: Featured image (`../../../../media/drafts/cover.jpg` or 26-char media record ULID).
 - `--inherit-taxonomies`: Copy raw taxonomy slugs directly from the `--translation-of` source article instead of auto-mapping by locale.
 - `--no-taxonomies`: Skip taxonomy auto-mapping when using `--translation-of`.
 - `--translation-of` also inherits `featuredImage`; a storageKey-derived ULID is normalized to the media record id when a local companion confirms it (`[FEATURED_IMAGE_NORMALIZED]`).
@@ -86,19 +86,19 @@ Synchronizes remote articles, taxonomies (categories/tags), bylines, and referen
 emit pull [target] [options]
 ```
 
-- `[target]`: Optional article 26-character ULID or local file path. When specified, executes a targeted single-article pull (even if the article sits outside the 30-post sliding window).
-- `-s, --status <draft|published|all>`: Filter by publication status in batch mode (default: `all`, which pulls up to `postsSyncLimit` `published` + `postsSyncLimit` `draft` articles in parallel).
-- `-c, --collection <collection>`: Collection name (default: `posts`).
+- `[target]`: Optional article 26-character ULID or local file path. When specified, executes a targeted single-article pull (even if the article sits outside the per-collection sliding window).
+- `-s, --status <draft|published|all>`: Filter by publication status in batch mode (default: `all`, which pulls up to `postsSyncLimit` `published` + `postsSyncLimit` `draft` articles **per collection** in parallel).
+- `-c, --collection <collection>`: Collection name. When omitted, Emit syncs every target resolved config-first (`config.collections` in `.emit/config.json` → remote `GET /_emdash/api/schema/collections` auto-discovery → `defaultCollection`).
 - `--no-prune`: Skip pruning local tracked articles that fell outside the sliding window.
-- `-l, --limit <number>`: One-shot override for maximum **ARTICLES** per status window (default: `30` or `config.postsSyncLimit` in `.emit/config.json`; applies to both remote pull and `--from-snapshot`, without modifying `.emit/config.json`).
-- `--force`: Quarantine divergent local edits into `<collection>/conflicts/*.conflict.md` and overwrite with the canonical remote version.
+- `-l, --limit <number>`: One-shot override for maximum **ARTICLES per status window per collection** (default: `30` or `config.postsSyncLimit` in `.emit/config.json`; applies to both remote pull and `--from-snapshot`, without modifying `.emit/config.json`).
+- `--force`: Quarantine divergent local edits into `content/<collection>/conflicts/*.conflict.md` and overwrite with the canonical remote version.
 - `--concurrency <n>`: Parallel HTTP fetch concurrency limit (default: `8`).
 - `--posts-only`: Skip remote taxonomy synchronization in batch mode.
 - `--no-term-hints`: Skip the taxonomy hint block in batch mode (useful for batch translation sessions).
 - `--no-media`: Skip automatic on-demand mirroring of referenced media assets.
 - `--media`: Also run a bounded media library pass (`mediaSyncLimit`, default `100`).
 - `--metadata-only`: With `--media` or on-demand media mirroring, write companion `.yaml` metadata only without downloading binary image files.
-- `--local-media-refs` / `--no-local-media-refs`: Enable (default-ON) or disable rewriting mirrored body image URLs on disk to article-relative `../../../media/<storageKey>` paths, persisting the choice to `.emit/config.json`.
+- `--local-media-refs` / `--no-local-media-refs`: Enable (default-ON) or disable rewriting mirrored body image URLs on disk to article-relative `../../../../media/<storageKey>` paths, persisting the choice to `.emit/config.json`.
 - `--from-snapshot`: Restore article(s) offline from the local `.emit/cache.db` snapshot catalog with zero network calls (works without an auth token). Stores a `snapshot:<comparisonRev>` sentinel in `base_snapshots.rev` so offline `status`/`diff` work while `push` is blocked (`PULL_REQUIRED_BEFORE_PUSH`) until the next online `pull`. Unlike online `emit pull`, batch snapshot restore intentionally performs **no disk pruning** so local files outside the snapshot window remain untouched.
 - `--no-media-restore`: When used with `--from-snapshot`, skip materializing cached media binaries from `media/_cache/` into `media/`.
 - `--stale-threshold-days <days>`: Snapshot staleness warning threshold in days when using `--from-snapshot` (default: `30`).
@@ -139,6 +139,7 @@ Displays the local workspace synchronization status compared against the SQLite 
 emit status [-c, --collection <collection>] [--status <draft|published|all>] [-s, --search <term>] [--slug <slug>] [--sync-status <state>] [--translation-group <ulid>] [--i18n] [--coverage-detail] [-p, --profile <name>]
 ```
 
+- `-c, --collection <collection>`: Collection to check. When omitted, status scans every collection discovered under `content/` (falling back to `config.collections`).
 - **`--i18n` translation coverage (summary-first, v0.2.6 R1)**: prints `N group(s): X complete, Y incomplete`, the ungrouped count, and up to 30 `missingPairs` entries (with a truncation note). `--coverage-detail` opts back into the full per-group matrix.
 
 - **Status Badges**:
@@ -271,7 +272,7 @@ emit delete-media <targets...> [--dry-run] [--no-backup] [-c, --collection <coll
 - `<targets...>`: One or more local mirror files (`media/<stem>.<ext>` or `media/<stem>.yaml`), R2 `storageKey`s, or 26-character D1 `mediaId`s. (`storageKey` is resolved to its D1 `mediaId` before `DELETE /_emdash/api/media/{mediaId}`).
 - `--dry-run`: Offline preview of target resolution and Guard G20 local reference checks (`0` network calls; works without an auth token in CLI).
 - `--no-backup`: Unlink local mirror files directly after remote `DELETE` instead of moving them to `media/_trash/<stem>.deleted.*`.
-- `-c, --collection <collection>`: Collection to scan for local references (defaults to `"posts"`). Every report includes `[LOCAL_REFERENCE_SCAN_ONLY] references from articles outside this workspace are NOT checked`.
+- `-c, --collection <collection>`: Seeds collection discovery; Guard G20 reference protection always scans every collection under `content/` regardless. Every report includes `[LOCAL_REFERENCE_SCAN_ONLY] references from articles outside this workspace are NOT checked`.
 
 ### 12d. `emit prune-media`
 
@@ -280,6 +281,8 @@ Resets local `media/` back to article-referenced assets only by moving unreferen
 ```bash
 emit prune-media [-c, --collection <collection>] [-p, --profile <name>]
 ```
+
+- `-c, --collection <collection>`: Seeds collection discovery; the unreferenced-mirror scan always covers every collection under `content/`.
 
 ---
 
@@ -319,7 +322,9 @@ emit media-search [query] [-l, --limit <n>] [--mirrored-only] [--since <date>] [
 
 ### 15. `emit snapshot`
 
-Captures, inspects, or clears a full-library offline snapshot (full article bodies, taxonomies, and media metadata; media binaries opt-in via `--include-media`) in `.emit/cache.db` (Schema v8) for exhaustive 0-HTTP search, `--from-snapshot` offline article restore, opt-in `media/_cache/` binary caching, and 0-GET remote taxonomy filtering.
+Captures, inspects, or clears a full-library offline snapshot (full article bodies, taxonomies, and media metadata; media binaries opt-in via `--include-media`) in `.emit/cache.db` (Schema v10) for exhaustive 0-HTTP search, `--from-snapshot` offline article restore, opt-in `media/_cache/` binary caching, and 0-GET remote taxonomy filtering.
+
+- `-c, --collection <collection>`: Collection to snapshot. When omitted on capture, Emit snapshots every target resolved config-first (`config.collections` → remote `GET /_emdash/api/schema/collections` auto-discovery → `defaultCollection`).
 
 ```bash
 emit snapshot [-c, --collection <collection>] [--status] [--clear] [--prune-cache] [--include-media | --no-include-media] [--media-cache-limit <n>] [--media-cache-max-bytes <bytes>] [--concurrency <number>] [-p, --profile <name>]
@@ -374,7 +379,7 @@ All 25 MCP tools attach structured `_meta` (`profile`, `workspace`, `origin`, `r
 | 16  | `profile_list`         | `emit profile list`    | _(none)_                                                                                                                                                                                                                                                                                                                                                       | List all configured profiles, origins, workspaces, and which profile the server's working directory resolves to.                                                                                                                                                                                                                                                                                                                                                               |
 | 17  | `profile_switch`       | _(MCP session only)_   | `name` _(required)_                                                                                                                                                                                                                                                                                                                                            | Switch the active profile for the current MCP session only (never writes `profiles.yaml`).                                                                                                                                                                                                                                                                                                                                                                                     |
 | 18  | `sync_publish`         | `emit publish`         | `target` _(required)_, `localMediaRefs?`, `verifyLive?`, `profile?`                                                                                                                                                                                                                                                                                            | Promote a staged remote draft (`published*`) or `draft` article to live `published` status without re-uploading content (enforces local unmodified check & Guard G22). Returns `liveUrl`, `groupStatus`, and optional `verifyLive` smoke-check results.                                                                                                                                                                                                                        |
-| 19  | `sync_discard_draft`   | `emit discard-draft`   | `target` _(required)_, `force?`, `localMediaRefs?`, `profile?`                                                                                                                                                                                                                                                                                                 | Discard a staged remote draft on a `published` article and re-pull the live version (enforces Guard G21; `force: true` quarantines unpushed local edits to `posts/conflicts/`).                                                                                                                                                                                                                                                                                                |
+| 19  | `sync_discard_draft`   | `emit discard-draft`   | `target` _(required)_, `force?`, `localMediaRefs?`, `profile?`                                                                                                                                                                                                                                                                                                 | Discard a staged remote draft on a `published` article and re-pull the live version (enforces Guard G21; `force: true` quarantines unpushed local edits to `content/<collection>/conflicts/`).                                                                                                                                                                                                                                                                                 |
 | 20  | `sync_new_term`        | `emit new-term`        | `taxonomy` _(`"category"\|"tag"`, required)_, `slug` _(required)_, `name?`, `locale?`, `parent?`, `translationOf?`, `profile?`                                                                                                                                                                                                                                 | Stage a new category or tag term completely offline under `categories/drafts/<locale>/` or `tags/drafts/<locale>/` (protected from `pull` pruning; auto-created & promoted on `sync_push`).                                                                                                                                                                                                                                                                                    |
 | 21  | `sync_update_term`     | `emit update-term`     | `taxonomy` _(`"category"\|"tag"`, required)_, `target` _(required: ULID, YAML path, or slug)_, `name?`, `slug?`, `parent?`, `clearParent?`, `description?`, `locale?` _(selector)_, `profile?`                                                                                                                                                                 | Update an existing term on EmDash (`PUT /_emdash/api/taxonomies/{taxonomy}/terms/{termSlug}`) and refresh local YAML mirrors (or update staged `drafts/` terms offline). Warns if local articles still reference an old slug.                                                                                                                                                                                                                                                  |
 | 21b | `sync_delete_term`     | `emit delete-term`     | `taxonomy` _(`"category"\|"tag"`, required)_, `target` _(required: ULID, YAML path, or slug)_, `locale?`, `dryRun?`, `noBackup?`, `collection?`, `profile?`                                                                                                                                                                                                    | Delete an offline `drafts/` term (0-HTTP) or synced single-locale term (`DELETE /_emdash/api/taxonomies/{taxonomy}/terms/{slug}?locale=`), enforcing `TERM_HAS_CHILDREN_PROTECTION` (ULID `parentId`) & `TERM_IN_USE_PROTECTION` (no bypass) and rescuing YAML to `categories/_trash/` or `tags/_trash/`. CLI runs dry-run unless `--yes` is passed.                                                                                                                           |

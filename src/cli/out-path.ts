@@ -22,6 +22,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { CONTENT_DIR } from '../utils/workspace.js';
 
 function resolveDeepestExistingRealpath(targetPath: string): string {
   let probe = targetPath;
@@ -39,14 +40,10 @@ function resolveDeepestExistingRealpath(targetPath: string): string {
 /**
  * Validates CLI `--out <path>` targets:
  * 1. Must resolve inside `workspaceRoot` (blocks `..` traversal and symlink escapes).
- * 2. Must NOT write inside `media/` or `<collection>/` (e.g. `posts/`), preventing
+ * 2. Must NOT write inside `media/` or `content/` (covering all collections), preventing
  *    accidental pollution of tracked content directories (`doctor`, `prune`, `status`).
  */
-export function assertSafeCliOutPath(
-  workspaceRoot: string,
-  rawOut: string,
-  collection = 'posts',
-): string {
+export function assertSafeCliOutPath(workspaceRoot: string, rawOut: string): string {
   const trimmed = rawOut.trim();
   if (!trimmed) {
     throw new Error('--out path must not be empty.');
@@ -64,8 +61,7 @@ export function assertSafeCliOutPath(
 
   const normalizedRel = rel.split(path.sep).join('/');
   const firstSegment = normalizedRel.split('/')[0]?.toLowerCase();
-  const colSegment = collection.trim().toLowerCase();
-  if (firstSegment === 'media' || firstSegment === colSegment) {
+  if (firstSegment === 'media' || firstSegment === CONTENT_DIR) {
     throw new Error(
       `Refusing to write --out inside tracked content directory "${firstSegment}/": "${rawOut}". Write to ".emit/queries/" instead so doctor/prune/status are not polluted.`,
     );

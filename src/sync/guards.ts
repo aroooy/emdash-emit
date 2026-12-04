@@ -417,13 +417,13 @@ const REMEDIATION_MAP: Record<string, string> = {
     'The media record does not exist on remote. Re-place the original image file in media/drafts/ to upload anew.',
   // G12
   QUARANTINED_COPY_NOT_PUSHABLE:
-    'Do not push quarantined conflict files under posts/conflicts/ directly. Use "emit conflicts resolve" or merge changes into the canonical article.',
+    'Do not push quarantined conflict files under content/<collection>/conflicts/ directly. Use "emit conflicts resolve" or merge changes into the canonical article.',
   // G13
   CANONICAL_HAS_UNPUSHED_EDITS:
     'Push or stash local modifications on the canonical article before resolving or overwriting it from a conflict copy.',
   // G14
   QUARANTINED_PATH_REQUIRED:
-    'Specify a valid quarantined conflict copy path under posts/conflicts/ to perform conflict operations.',
+    'Specify a valid quarantined conflict copy path under content/<collection>/conflicts/ to perform conflict operations.',
   // G15
   DELETE_PENDING_ARTICLE:
     'The article is marked as pending deletion on remote. Pull the latest workspace state or resolve deletion status before pushing.',

@@ -21,6 +21,7 @@
  */
 
 import path from 'node:path';
+import { CONTENT_DIR } from './workspace.js';
 import { extractFilenameUlid } from './ulid.js';
 
 /**
@@ -213,7 +214,7 @@ export function extractUlidFromFilename(filenameOrPath: string): string | null {
 }
 
 /**
- * Computes standard relative path for an article file: <collection>/<locale>/<status>/<yyyyMMdd>_<ulid>-<title>.md
+ * Computes standard relative path for an article file: content/<collection>/<locale>/<status>/<yyyyMMdd>_<ulid>-<title>.md
  */
 export function computeArticleRelativePath(
   collection: string,
@@ -229,7 +230,7 @@ export function computeArticleRelativePath(
   }
   const prefix = formatDatePrefix(dateInput);
   const safeTitle = sanitizeTitleForFilename(titleOrSlug);
-  return `${collection}/${safeLocale}/${status}/${prefix}${id}-${safeTitle}.md`;
+  return `${CONTENT_DIR}/${collection}/${safeLocale}/${status}/${prefix}${id}-${safeTitle}.md`;
 }
 
 /**

@@ -74,6 +74,8 @@ export interface MapperOptions {
   bylineIdToSlug?: Record<string, string>;
   /** Opaque complex custom fields preserved from base_snapshots.extra_data_json for non-destructive pass-through. */
   opaqueExtraData?: Record<string, unknown>;
+  /** Fallback collection slug when the remote entry JSON omits `collection`/`type`. */
+  defaultCollection?: string;
 }
 
 /**
@@ -301,7 +303,7 @@ export function apiResponseToLocal(
 
   const id = String(item.id || '');
   const slug = String(item.slug || '');
-  const collection = String(item.collection || item.type || 'posts');
+  const collection = String(item.collection || item.type || options?.defaultCollection || 'posts');
   const status = (item.status === 'published' ? 'published' : 'draft') as 'draft' | 'published';
   const locale = extractLocaleFromRaw(item);
   const publishedAt = item.publishedAt ? String(item.publishedAt) : null;

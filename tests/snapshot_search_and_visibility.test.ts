@@ -164,7 +164,7 @@ describe('v0.2.14: offline visibility, honest snapshot vocabulary, and snapshot 
     const snapStaleId = '01M8SNAP000000000000000013';
 
     // Local disk has EN translation of grpPaired
-    const localRel = `posts/en/published/20261201_${localEnId}-paired.md`;
+    const localRel = `content/posts/en/published/20261201_${localEnId}-paired.md`;
     fs.mkdirSync(path.dirname(path.join(tempDir, localRel)), { recursive: true });
     fs.writeFileSync(
       path.join(tempDir, localRel),

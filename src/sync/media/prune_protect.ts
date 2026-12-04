@@ -22,7 +22,8 @@
 
 import fs from 'node:fs';
 import { storageKeyToMarkdownRef } from '../../utils/naming.js';
-import { iterWorkspaceArticles } from '../workspace/index.js';
+import { discoverLocalCollections } from '../../utils/workspace.js';
+import { iterAllWorkspaceArticles } from '../workspace/index.js';
 import { collectArticleReferencedMediaIds, collectArticleStorageKeys } from './body_scan.js';
 
 /** The two ID spaces a protected reference can live in — see docs/media-id-spaces.md. */
@@ -79,14 +80,22 @@ function addReferencingFile(map: Map<string, Set<string>>, key: string, relPath:
  */
 export function collectPruneProtectionSets(
   workspaceRoot: string,
-  collection: string,
+  collection?: string,
 ): PruneProtectionSets {
   const protectedStems = new Set<string>();
   const protectedRecordIds = new Set<string>();
   const stemFileSets = new Map<string, Set<string>>();
   const recordIdFileSets = new Map<string, Set<string>>();
 
-  for (const { relPath, fullPath } of iterWorkspaceArticles(workspaceRoot, collection, {
+  // Media in EmDash is a single global library shared across all collections, so reference
+  // protection (Guard G20 delete-media, prune-media, pull-media --prune) ALWAYS scans every
+  // collection present under content/.
+  const collections = discoverLocalCollections(
+    workspaceRoot,
+    collection ? { defaultCollection: collection } : undefined,
+  );
+
+  for (const { relPath, fullPath } of iterAllWorkspaceArticles(workspaceRoot, collections, {
     includeConflicts: true,
   })) {
     let content: string;
@@ -144,10 +153,14 @@ export function collectPruneProtectionSets(
  */
 export function collectWorkspaceArticleStorageKeys(
   workspaceRoot: string,
-  collection: string,
+  collection?: string,
 ): Set<string> {
   const keys = new Set<string>();
-  for (const { fullPath } of iterWorkspaceArticles(workspaceRoot, collection, {
+  const collections = discoverLocalCollections(
+    workspaceRoot,
+    collection ? { defaultCollection: collection } : undefined,
+  );
+  for (const { fullPath } of iterAllWorkspaceArticles(workspaceRoot, collections, {
     includeConflicts: true,
   })) {
     let content: string;

@@ -24,8 +24,8 @@ function makeTempWorkspace(): string {
   fs.mkdirSync(path.join(dir, 'categories', 'en'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tags', 'ja'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tags', 'en'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'posts', 'ja', 'draft'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'posts', 'en', 'draft'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'content', 'posts', 'ja', 'draft'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'content', 'posts', 'en', 'draft'), { recursive: true });
   fs.mkdirSync(path.join(dir, '.emit'), { recursive: true });
   return dir;
 }
@@ -190,7 +190,7 @@ describe('v0.2.4 DX, draft term promotion, byLocale comments, and taxonomy perf'
     });
     cache.saveSyncState({
       id: enFm.id,
-      localFilePath: 'posts/en/draft/en-post.md',
+      localFilePath: 'content/posts/en/draft/en-post.md',
       slug: 'en-post',
       status: 'draft',
       remoteRev: '1@draft:d1',
@@ -202,7 +202,7 @@ describe('v0.2.4 DX, draft term promotion, byLocale comments, and taxonomy perf'
         workspaceRoot: root,
         cache,
         id: enFm.id,
-        relPath: 'posts/en/draft/en-post.md',
+        relPath: 'content/posts/en/draft/en-post.md',
         localContent: enMd,
         candidates,
       }),
@@ -215,7 +215,7 @@ describe('v0.2.4 DX, draft term promotion, byLocale comments, and taxonomy perf'
         workspaceRoot: root,
         cache,
         id: enFm.id,
-        relPath: 'posts/en/draft/en-post.md',
+        relPath: 'content/posts/en/draft/en-post.md',
         localContent: legacyEnDisk,
         candidates,
       }),
@@ -252,7 +252,7 @@ describe('v0.2.4 DX, draft term promotion, byLocale comments, and taxonomy perf'
     );
 
     const postId = '01ARZ3NDEKTSV4RRFFQ69G5FE1';
-    const postRel = `posts/ja/draft/${postId}-post.md`;
+    const postRel = `content/posts/ja/draft/${postId}-post.md`;
     const postAbs = path.join(root, postRel);
     const fm = {
       id: postId,

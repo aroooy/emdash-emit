@@ -32,7 +32,7 @@ export function registerSyncDiscardDraftTool(
 ): void {
   server.tool(
     'sync_discard_draft',
-    'Discard an unpublished staged draft revision on a published article and re-pull the live version. Refuses draft-only articles without a published live version (Guard G21: DRAFT_ONLY_DISCARD_FORBIDDEN) and protects unpushed local edits unless force=true (which quarantines local edits to posts/conflicts/).',
+    'Discard an unpublished staged draft revision on a published article and re-pull the live version. Refuses draft-only articles without a published live version (Guard G21: DRAFT_ONLY_DISCARD_FORBIDDEN) and protects unpushed local edits unless force=true (which quarantines local edits to content/<collection>/conflicts/).',
     {
       target: z
         .string()
@@ -41,13 +41,13 @@ export function registerSyncDiscardDraftTool(
         .boolean()
         .optional()
         .describe(
-          'Quarantine unpushed local edits to posts/conflicts/ and discard the remote draft',
+          'Quarantine unpushed local edits to content/<collection>/conflicts/ and discard the remote draft',
         ),
       localMediaRefs: z
         .boolean()
         .optional()
         .describe(
-          'Keep mirrored body images as article-relative "../../../media/<storageKey>" references on disk. Defaults to .emit/config.json.',
+          'Keep mirrored body images as article-relative "../../../../media/<storageKey>" references on disk. Defaults to .emit/config.json.',
         ),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },

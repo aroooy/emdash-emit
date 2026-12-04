@@ -81,7 +81,7 @@ export function registerConflictsCommand(
   const conflicts = program
     .command('conflicts')
     .description(
-      'Manage quarantined sync conflict copies and deletion rescue backups in posts/conflicts/',
+      'Manage quarantined sync conflict copies and deletion rescue backups in content/<collection>/conflicts/',
     )
     .option('-c, --collection <collection>', 'Target collection (defaults to "posts")')
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
@@ -177,7 +177,7 @@ export function registerConflictsCommand(
   conflicts
     .command('prune')
     .description(
-      'Clean up old quarantined conflict copies and deletion backups in posts/conflicts/',
+      'Clean up old quarantined conflict copies and deletion backups in content/<collection>/conflicts/',
     )
     .option('--older-than <duration>', 'Prune copies older than specified duration (e.g. 7d, 24h)')
     .option('--dry-run', 'Preview files that would be pruned without deleting')

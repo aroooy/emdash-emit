@@ -41,11 +41,12 @@ exports[`Doctor Characterization Snapshots (v0.1.37 Phase 1 Part B) > healthy si
     {
       "details": {
         "count": 1,
-        "suggestion": "Verify there are no unpushed edits, remove or archive the legacy flat directories, and run "emit pull" (plus "emit pull <id>" for out-of-window articles) to re-sync into <collection>/<locale>/{draft,published}/.",
+        "staleCachePathCount": 1,
+        "suggestion": "Push any pending edits first, then wipe the legacy directory and .emit/cache.db (or create a fresh workspace) and run "emit init" followed by "emit pull".",
       },
       "id": "legacy_flat_layout",
-      "message": "Found 1 article(s) in legacy flat directories (posts/draft/ or posts/published/). v<VERSION> stores articles under posts/<locale>/{draft,published}/.",
-      "name": "Legacy Flat Layout",
+      "message": "Detected v0.2.x or older workspace artifacts: 1 article(s) in legacy root directory (posts/) and 1 stale sync_state row(s) in .emit/cache.db lacking "content/" prefix. v<VERSION> stores articles under content/<collection>/<locale>/{draft,published}/.",
+      "name": "Legacy Layout",
       "status": "warning",
     },
     {
@@ -149,7 +150,7 @@ exports[`Doctor Characterization Snapshots (v0.1.37 Phase 1 Part B) > mixed-defe
     },
     {
       "details": [
-        "posts/ja/draft/broken.md",
+        "content/posts/ja/draft/broken.md",
       ],
       "id": "frontmatter_integrity",
       "message": "1 article(s) have unrecoverable frontmatter syntax errors.",
@@ -159,11 +160,11 @@ exports[`Doctor Characterization Snapshots (v0.1.37 Phase 1 Part B) > mixed-defe
     {
       "details": [
         {
-          "filePath": "posts/conflicts/y.deleted.md",
+          "filePath": "content/posts/conflicts/y.deleted.md",
           "type": "deleted",
         },
         {
-          "filePath": "posts/conflicts/x.conflict.md",
+          "filePath": "content/posts/conflicts/x.conflict.md",
           "type": "conflict",
         },
       ],
@@ -175,7 +176,7 @@ exports[`Doctor Characterization Snapshots (v0.1.37 Phase 1 Part B) > mixed-defe
     {
       "details": [
         {
-          "filePath": "posts/ja/draft/gone.md",
+          "filePath": "content/posts/ja/draft/gone.md",
           "id": "01M67SNAPSH0T0000000000003",
           "slug": "ghost-post",
         },
@@ -189,7 +190,7 @@ exports[`Doctor Characterization Snapshots (v0.1.37 Phase 1 Part B) > mixed-defe
     {
       "details": [
         {
-          "filePath": "posts/ja/draft/gone.md",
+          "filePath": "content/posts/ja/draft/gone.md",
           "id": "01M67SNAPSH0T0000000000003",
           "slug": "ghost-post",
         },
@@ -216,17 +217,18 @@ exports[`Doctor Characterization Snapshots (v0.1.37 Phase 1 Part B) > mixed-defe
     {
       "details": {
         "count": 1,
-        "suggestion": "Verify there are no unpushed edits, remove or archive the legacy flat directories, and run "emit pull" (plus "emit pull <id>" for out-of-window articles) to re-sync into <collection>/<locale>/{draft,published}/.",
+        "staleCachePathCount": 0,
+        "suggestion": "Push any pending edits first, then wipe the legacy directory and .emit/cache.db (or create a fresh workspace) and run "emit init" followed by "emit pull".",
       },
       "id": "legacy_flat_layout",
-      "message": "Found 1 article(s) in legacy flat directories (posts/draft/ or posts/published/). v<VERSION> stores articles under posts/<locale>/{draft,published}/.",
-      "name": "Legacy Flat Layout",
+      "message": "Detected v0.2.x or older workspace artifacts: 1 article(s) in legacy root directory (posts/). v<VERSION> stores articles under content/<collection>/<locale>/{draft,published}/.",
+      "name": "Legacy Layout",
       "status": "warning",
     },
     {
       "details": [
-        "/_emdash/api/media/file/01M67FENCED00000000000000A.png (code-example/custom-block in posts/ja/draft/media-refs.md)",
-        "/_emdash/api/media/file/01M67MISSING000000000000AA.png (malformed reference in posts/ja/draft/media-refs.md)",
+        "/_emdash/api/media/file/01M67FENCED00000000000000A.png (code-example/custom-block in content/posts/ja/draft/media-refs.md)",
+        "/_emdash/api/media/file/01M67MISSING000000000000AA.png (malformed reference in content/posts/ja/draft/media-refs.md)",
       ],
       "id": "media_references",
       "message": "All referenced local media files exist on disk. (1 informational/custom-block reference(s) ignored; 1 malformed reference(s) skipped (not valid media file keys))",

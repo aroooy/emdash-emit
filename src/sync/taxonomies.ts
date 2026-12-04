@@ -41,6 +41,7 @@ import {
 } from '../utils/taxonomy-key.js';
 import type { CacheDatabase } from '../db/cache.js';
 import { isSnapshotStale } from '../utils/snapshot-freshness.js';
+import { CONTENT_DIR, discoverLocalCollections } from '../utils/workspace.js';
 
 /**
  * Subdirectories under `categories/` or `tags/` reserved for Emit's internal lifecycle
@@ -1466,8 +1467,8 @@ function findPostsReferencingTermSlug(params: {
   taxonomy: 'category' | 'tag';
   oldAliases: string[];
 }): string[] {
-  const postsRoot = path.join(params.workspaceRoot, 'posts');
-  if (!fs.existsSync(postsRoot)) return [];
+  const contentRoot = path.join(params.workspaceRoot, CONTENT_DIR);
+  if (!fs.existsSync(contentRoot)) return [];
 
   const targetKeys = new Set(params.oldAliases.map((a) => normalizeTaxonomyKey(a).toLowerCase()));
   const matchedPaths: string[] = [];
@@ -1506,7 +1507,7 @@ function findPostsReferencingTermSlug(params: {
     }
   };
 
-  walk(postsRoot);
+  walk(contentRoot);
   return matchedPaths.sort();
 }
 
@@ -2035,35 +2036,51 @@ export interface DeleteTaxonomyTermResult {
 }
 
 function countSnapshotTermReferences(params: {
+  workspaceRoot: string;
   cache?: CacheDatabase;
   collection: string;
   taxonomy: 'category' | 'tag';
   aliases: string[];
 }): { snapshotStatus: 'fresh' | 'stale' | 'missing'; count: number } {
   if (!params.cache) return { snapshotStatus: 'missing', count: 0 };
-  const meta = params.cache.getSnapshotMeta(params.collection);
-  if (!meta) return { snapshotStatus: 'missing', count: 0 };
-  if (isSnapshotStale(meta.capturedAt)) return { snapshotStatus: 'stale', count: 0 };
-
+  const targetCollections =
+    params.collection === 'all'
+      ? discoverLocalCollections(params.workspaceRoot)
+      : [params.collection];
+  let anyFresh = false;
+  let anyStale = false;
   const targetKeys = new Set(params.aliases.map((a) => normalizeTaxonomyKey(a).toLowerCase()));
   let count = 0;
-  for (const row of params.cache.listSnapshotArticles(params.collection)) {
-    const rawJson = params.taxonomy === 'category' ? row.categoriesJson : row.tagsJson;
-    let terms: string[] = [];
-    try {
-      const parsed = JSON.parse(rawJson) as unknown;
-      if (Array.isArray(parsed)) terms = parsed.map(String);
-    } catch {
-      terms = [];
+
+  for (const col of targetCollections) {
+    const meta = params.cache.getSnapshotMeta(col);
+    if (!meta) continue;
+    if (isSnapshotStale(meta.capturedAt)) {
+      anyStale = true;
+      continue;
     }
-    const matched = terms.some((t) => {
-      const decoded = tryDecodeTaxonomyTerm(t);
-      return (
-        targetKeys.has(normalizeTaxonomyKey(t).toLowerCase()) ||
-        targetKeys.has(normalizeTaxonomyKey(decoded).toLowerCase())
-      );
-    });
-    if (matched) count++;
+    anyFresh = true;
+    for (const row of params.cache.listSnapshotArticles(col)) {
+      const rawJson = params.taxonomy === 'category' ? row.categoriesJson : row.tagsJson;
+      let terms: string[] = [];
+      try {
+        const parsed = JSON.parse(rawJson) as unknown;
+        if (Array.isArray(parsed)) terms = parsed.map(String);
+      } catch {
+        terms = [];
+      }
+      const matched = terms.some((t) => {
+        const decoded = tryDecodeTaxonomyTerm(t);
+        return (
+          targetKeys.has(normalizeTaxonomyKey(t).toLowerCase()) ||
+          targetKeys.has(normalizeTaxonomyKey(decoded).toLowerCase())
+        );
+      });
+      if (matched) count++;
+    }
+  }
+  if (!anyFresh) {
+    return { snapshotStatus: anyStale ? 'stale' : 'missing', count: 0 };
   }
   return { snapshotStatus: 'fresh', count };
 }
@@ -2099,7 +2116,7 @@ function moveOrRemoveTermYaml(params: {
 export async function deleteTaxonomyTerm(
   options: DeleteTaxonomyTermOptions,
 ): Promise<DeleteTaxonomyTermResult> {
-  const collection = options.collection || 'posts';
+  const collection = options.collection || 'all';
   const dirName: 'categories' | 'tags' = options.taxonomy === 'category' ? 'categories' : 'tags';
   const targetTerm = resolveLocalTermTarget({
     workspaceRoot: options.workspaceRoot,
@@ -2137,6 +2154,7 @@ export async function deleteTaxonomyTerm(
 
   // 3. Snapshot reference check (Invariant 6 framing; non-blocking advisory)
   const snapCheck = countSnapshotTermReferences({
+    workspaceRoot: options.workspaceRoot,
     cache: options.cache,
     collection,
     taxonomy: options.taxonomy,

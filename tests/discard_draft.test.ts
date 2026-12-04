@@ -265,7 +265,7 @@ describe('emit discard-draft / discardDraftArticle (v0.1.63)', () => {
       suggestion: expect.stringContaining(`emit pull ${id}`),
     });
 
-    const conflictsDir = path.join(tempDir, 'posts', 'conflicts');
+    const conflictsDir = path.join(tempDir, 'content', 'posts', 'conflicts');
     expect(fs.existsSync(conflictsDir)).toBe(true);
     expect(fs.readdirSync(conflictsDir).length).toBeGreaterThan(0);
   });

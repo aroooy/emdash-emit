@@ -141,7 +141,7 @@ describe('Profile Management (profiles.yaml)', () => {
     const matchMain = findProfileByDirectory('/projects/blog-main', customProfilesPath);
     expect(matchMain?.name).toBe('blog-main');
 
-    // Subdirectory match (e.g. inside posts/draft/)
+    // Subdirectory match (e.g. inside content/posts/draft/)
     const matchSubDir = findProfileByDirectory(
       '/projects/blog-sub/posts/draft',
       customProfilesPath,
@@ -307,22 +307,29 @@ describe('Profile Management (profiles.yaml)', () => {
     );
 
     const fromPhysical = findProfileByDirectory(
-      path.join(realA, 'posts/ja/draft'),
+      path.join(realA, 'content/posts/ja/draft'),
       customProfilesPath,
     );
     expect(fromPhysical?.name).toBe('via-link');
 
-    const fromSymlink = findProfileByDirectory(path.join(linkB, 'posts'), customProfilesPath);
+    const fromSymlink = findProfileByDirectory(
+      path.join(linkB, 'content', 'posts'),
+      customProfilesPath,
+    );
     expect(fromSymlink?.name).toBe('via-real');
 
     // resolveTargetProfile reports both as workspace matches, not as ambiguity
     expect(
-      resolveTargetProfile({ cwd: path.join(realA, 'posts'), customPath: customProfilesPath })
-        ?.source,
+      resolveTargetProfile({
+        cwd: path.join(realA, 'content', 'posts'),
+        customPath: customProfilesPath,
+      })?.source,
     ).toBe('workspace');
     expect(
-      resolveTargetProfile({ cwd: path.join(linkB, 'posts'), customPath: customProfilesPath })
-        ?.source,
+      resolveTargetProfile({
+        cwd: path.join(linkB, 'content', 'posts'),
+        customPath: customProfilesPath,
+      })?.source,
     ).toBe('workspace');
 
     // Unknown directories still resolve to null instead of guessing
@@ -364,7 +371,7 @@ describe('detectWorkspaceLinkDrift (v0.1.38 P2)', () => {
     const root = path.join(tmpDir, 'blog');
     fs.mkdirSync(root, { recursive: true });
     expect(
-      detectWorkspaceLinkDrift('site', root, path.join(root, 'posts', 'ja', 'draft')),
+      detectWorkspaceLinkDrift('site', root, path.join(root, 'content', 'posts', 'ja', 'draft')),
     ).toBeNull();
   });
 

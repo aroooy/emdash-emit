@@ -32,13 +32,13 @@ const GUIDE_HEADER = `
 
 const AUTHORING_SECTION = `
 ■ 4-Step Article Authoring Flow
-  1. Scaffold:      emit new <slug> --title "Article Title"
-                    --> Automatically generates posts/<locale>/draft/<yyyyMMdd>_<ulid>-<title>.md
-  2. Write & Edit:  Freely edit posts/<locale>/draft/*.md with editor or AI.
+  1. Scaffold:      emit new <slug> --title "Article Title" [-c <collection>]
+                    --> Automatically generates content/<collection>/<locale>/draft/<yyyyMMdd>_<ulid>-<title>.md
+  2. Write & Edit:  Freely edit content/<collection>/<locale>/draft/*.md with editor or AI.
                     --> No need to write a redundant # Title header in the body.
                     --> Reference frontmatter taxonomies for categories and tags.
                     --> Place offline images in media/drafts/<file> and reference them on a
-                        standalone line: ![alt](../../../media/drafts/<file>)
+                        standalone line: ![alt](../../../../media/drafts/<file>)
   3. Push Draft:    emit push <file>
                     --> Auto-uploads media/drafts/* images, rewrites URLs, and syncs draft.
   4. Publish Live:  Update frontmatter status to "published", then run:
@@ -52,7 +52,7 @@ const AUTHORING_SECTION = `
      — pass --no-inherit-published-at to leave null, and note first push renames the file to
      that date prefix; the source ULID/slug mismatch infos are informational only — same-group
      slugs are a site convention, not an Emit guard)
-  2. Edit the generated posts/<locale>/draft/*.md files.
+  2. Edit the generated content/<collection>/<locale>/draft/*.md files.
   3. emit push --all
      (MCP: sync_new(translationOf, termHints:false) x N, then sync_push(pushPending:true) —
       summary-first counts + top actionable items, small even for 14 articles)`;
@@ -77,7 +77,7 @@ const SEARCH_VISIBILITY_SECTION = `
   ┌──────────────────────────┬──────────────────────────────┬──────────────────────────────────┐
   │ Universe                 │ What It Holds                │ Primary Commands (Network)       │
   ├──────────────────────────┼──────────────────────────────┼──────────────────────────────────┤
-  │ 1. Local Window (posts/) │ Active sliding-window files  │ emit status / diff (0-HTTP)      │
+  │ 1. Local Window (content/)│ Active sliding-window files │ emit status / diff (0-HTTP)      │
   │ 2. Snapshot (cache.db)   │ Full article bodies + meta + │ emit article-search (0-HTTP)     │
   │                          │ taxonomies + media metadata  │ emit media-search (0-HTTP)       │
   │                          │ (+ media/_cache/ if opt-in)  │ emit pull --from-snapshot        │
@@ -108,7 +108,7 @@ const GUARDS_SECTION = `
   - Never manually rename (mv) cached files; update frontmatter slug/status and push (Guard G2).
   - Guard G3: Explicit --allow-publish / allowPublish:true required to publish live.
   - Guard G9: Keep structural keys (_key, asset) intact on <!--ec:block ... --> opaque fences.
-  - Guard G12: Never push rescue copies under posts/conflicts/; use emit conflicts instead.
+  - Guard G12: Never push rescue copies under content/<collection>/conflicts/; use emit conflicts instead.
   - Guard G20: emit delete-media refuses to delete media referenced by any local article.
   - Guard G24: Never place reserved keys (title, content, body, featuredImage) in fields:.
   - Guard G25: emit prune-media refuses when modified/untracked/invalid articles exist.`;
@@ -119,7 +119,7 @@ const TROUBLESHOOTING_SECTION = `
   - emit pull [id]    ... Sync remote articles + taxonomies into local workspace (--from-snapshot offline)
   - emit preview [id] ... Display EmDash preview/live/admin URLs (MCP: sync_preview, since v0.2.12)
   - emit delete <id>  ... Safely delete article locally & remotely (saves .deleted.md rescue copy)
-  - emit conflicts    ... List, diff, and resolve quarantined copies in posts/conflicts/
+  - emit conflicts    ... List, diff, and resolve quarantined copies in content/<collection>/conflicts/
   - emit doctor       ... Diagnose workspace health, version, origin, and media references
                           (--check-media-library compares remote vs local;
                            --check-featured-images is 0-HTTP, since v0.2.9)
@@ -132,7 +132,7 @@ const TROUBLESHOOTING_SECTION = `
   - Timeout Recovery: If an MCP client timeout cuts sync_push, remote writes may still complete.
                       Always call sync_status({ search: "<ULID or slug>" }) before retrying.
   - Delete & Cleanup Matrix:
-      • Articles:   emit delete <id> (dry-run by default; --yes to execute, rescues to posts/conflicts/)
+      • Articles:   emit delete <id> (dry-run by default; --yes to execute, rescues to content/<collection>/conflicts/)
                     emit discard-draft <id> (discards staged remote draft revision)
       • Media:      emit delete-media <target...> (--dry-run to preview; Guard G20; rescues to media/_trash/)
                     emit prune-media (0-HTTP reset of unreferenced local mirrors to media/_trash/)

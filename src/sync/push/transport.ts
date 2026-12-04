@@ -99,7 +99,7 @@ export function throwRemoteArticleDeleted(
     message: `Article ${id} (${targetFilePath}) was deleted on the remote server.`,
     suggestion: [
       '1. Keep your edits and re-create as a new article: remove the `id:` field from frontmatter, then "emit push <file>".',
-      `2. Discard local edits and untrack: "emit pull ${id} --force"   (local copy is preserved under posts/conflicts/)`,
+      `2. Discard local edits and untrack: "emit pull ${id} --force"   (local copy is preserved under content/<collection>/conflicts/)`,
       `3. Delete with rescue backup: "emit delete ${targetFilePath} --discard-local-edits"`,
     ].join('\n  '),
   });

@@ -206,6 +206,7 @@ export function handleRemoteDeletedArticle(
     updated: false,
     orphan: true,
     localEditsPreserved: true,
-    suggestion: 'Pass --force to preserve your edits under posts/conflicts/ and remove tracking.',
+    suggestion:
+      'Pass --force to preserve your edits under content/<collection>/conflicts/ and remove tracking.',
   };
 }

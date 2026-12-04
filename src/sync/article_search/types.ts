@@ -37,6 +37,7 @@ export interface ArticleSearchHit {
   id: string;
   slug: string | null;
   title: string;
+  collection?: string;
   status?: string;
   locale?: string;
   translationGroup?: string;

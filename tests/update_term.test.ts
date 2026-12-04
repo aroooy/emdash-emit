@@ -18,8 +18,8 @@ function makeTempWorkspace(): string {
   fs.mkdirSync(path.join(dir, 'categories', 'ja'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'categories', 'en'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tags', 'ja'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'posts', 'ja', 'draft'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'posts', 'ja', 'conflicts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'content', 'posts', 'ja', 'draft'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'content', 'posts', 'ja', 'conflicts'), { recursive: true });
   return dir;
 }
 
@@ -218,12 +218,12 @@ describe('updateTaxonomyTerm', () => {
       'utf8',
     );
     fs.writeFileSync(
-      path.join(root, 'posts', 'ja', 'draft', 'post-a.md'),
+      path.join(root, 'content', 'posts', 'ja', 'draft', 'post-a.md'),
       `---\nid: "01ARZ3NDEKTSV4RRFFQ69G5FE1"\ncollection: "posts"\nlocale: "ja"\ntitle: "Post A"\nslug: "post-a"\nstatus: "draft"\ntaxonomies:\n  tags:\n    - 未分類\n---\nBody\n`,
       'utf8',
     );
     fs.writeFileSync(
-      path.join(root, 'posts', 'ja', 'conflicts', 'post-b.md'),
+      path.join(root, 'content', 'posts', 'ja', 'conflicts', 'post-b.md'),
       `---\nid: "01ARZ3NDEKTSV4RRFFQ69G5FE2"\ncollection: "posts"\nlocale: "ja"\ntitle: "Post B"\nslug: "post-b"\nstatus: "draft"\ntaxonomies:\n  tags:\n    - "%e6%9c%aa%e5%88%86%e9%a1%9e"\n---\nBody\n`,
       'utf8',
     );
@@ -266,8 +266,8 @@ describe('updateTaxonomyTerm', () => {
       name: 'General',
     });
     expect(renamed.warnings.length).toBe(1);
-    expect(renamed.warnings[0]).toContain('posts/ja/draft/post-a.md');
-    expect(renamed.warnings[0]).toContain('posts/ja/conflicts/post-b.md');
+    expect(renamed.warnings[0]).toContain('content/posts/ja/draft/post-a.md');
+    expect(renamed.warnings[0]).toContain('content/posts/ja/conflicts/post-b.md');
   });
 
   it('updates drafts/ terms offline and forwards description on push promotion', async () => {

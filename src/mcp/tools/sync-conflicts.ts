@@ -38,7 +38,7 @@ export function registerSyncConflictsTool(
 ): void {
   server.tool(
     'sync_conflicts',
-    'Manage quarantined sync conflict copies (.conflict.md) and deletion rescue backups (.deleted.md) in posts/conflicts/. Actions: "list" (view quarantined files and types), "diff" (inspect line-by-line differences against canonical live article), "resolve" (strategy "accept-local" to restore/replace canonical article, or "accept-canonical" to discard quarantined copy), and "prune" (clean up eligible quarantined copies with safety checks).',
+    'Manage quarantined sync conflict copies (.conflict.md) and deletion rescue backups (.deleted.md) in content/<collection>/conflicts/. Actions: "list" (view quarantined files and types), "diff" (inspect line-by-line differences against canonical live article), "resolve" (strategy "accept-local" to restore/replace canonical article, or "accept-canonical" to discard quarantined copy), and "prune" (clean up eligible quarantined copies with safety checks).',
     {
       action: z
         .enum(['list', 'diff', 'resolve', 'prune'])
@@ -47,7 +47,7 @@ export function registerSyncConflictsTool(
         .string()
         .optional()
         .describe(
-          'Target conflict file path or filename in posts/conflicts/ (required for diff and resolve)',
+          'Target conflict file path or filename in content/<collection>/conflicts/ (required for diff and resolve)',
         ),
       strategy: z
         .enum(['accept-local', 'accept-canonical'])

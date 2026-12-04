@@ -30,6 +30,8 @@ import {
 import { pullBatch, pullSingleArticle } from '../../sync/orchestrator.js';
 import { resolveArticleTarget } from '../../sync/diff.js';
 import { ApiError } from '../../client/error.js';
+import { resolveRemoteTargetCollections } from '../../client/http.js';
+import { CONTENT_DIR } from '../../utils/workspace.js';
 import {
   pullTaxonomies,
   getLocalTaxonomiesSummary,
@@ -272,6 +274,7 @@ async function runBatchIncludeMediaStage(
 async function runBatchPull(
   ctx: Awaited<ReturnType<CliContextResolver>>,
   args: {
+    explicitCollection?: string;
     collection: string;
     status: 'all' | 'draft' | 'published';
     concurrencyOption?: string;
@@ -286,7 +289,20 @@ async function runBatchPull(
     termHints?: boolean;
   },
 ): Promise<void> {
-  const { collection, status, postsOnly, localMediaRefs } = args;
+  const { explicitCollection, collection, status, postsOnly, localMediaRefs } = args;
+
+  const targetResolution = await resolveRemoteTargetCollections({
+    explicitCollection,
+    configCollections: ctx.config.collections,
+    defaultCollection: ctx.config.defaultCollection,
+    origin: ctx.origin,
+    token: ctx.auth.token,
+    refreshToken: ctx.auth.refreshToken,
+  });
+  if (targetResolution.warning) {
+    console.warn(`⚠️ ${targetResolution.warning}`);
+  }
+  const targetCollections = targetResolution.collections;
 
   if (!postsOnly) {
     console.log('Syncing categories and tags...');
@@ -300,11 +316,13 @@ async function runBatchPull(
   });
 
   const windowLabel = formatPullWindowLabel(status, limit);
+  const collectionLabel = targetCollections.join(', ');
   console.log(
-    `Fetching articles from remote (${collection}, status: ${status}, window: ${windowLabel}, concurrency: ${concurrency})...`,
+    `Fetching articles from remote (${collectionLabel}, status: ${status}, window: ${windowLabel} per collection, concurrency: ${concurrency})...`,
   );
   const batchResult = await pullBatch({
-    collection,
+    collection: targetCollections[0] || collection,
+    collections: targetCollections,
     workspaceRoot: ctx.root,
     cache: ctx.cache,
     origin: ctx.origin,
@@ -346,7 +364,10 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
     .description(
       'Pull articles and taxonomies from remote EmDash into workspace (or specific article by ID or file path)',
     )
-    .option('-c, --collection <collection>', 'Collection name (defaults to "posts")')
+    .option(
+      '-c, --collection <collection>',
+      'Collection name (omit to sync config.collections or auto-discovered collections)',
+    )
     .option('-s, --status <status>', 'Filter by status: "all", "draft", or "published"', 'all')
     .option('--no-prune', 'Do not prune local articles outside the sync window')
     .option(
@@ -374,7 +395,7 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
     )
     .option(
       '--local-media-refs',
-      'Write mirrored body images as article-relative "../../../media/<storageKey>" references so Markdown preview resolves them locally. Remembered in .emit/config.json.',
+      'Write mirrored body images as article-relative "../../../../media/<storageKey>" references so Markdown preview resolves them locally. Remembered in .emit/config.json.',
     )
     .option(
       '--no-local-media-refs',
@@ -396,7 +417,20 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
     .action(async (target, options, command) => {
       const fromSnapshot = Boolean(options.fromSnapshot);
       const ctx = resolveContext(options.profile, { optionalAuth: fromSnapshot });
-      const collection = options.collection || ctx.config.defaultCollection;
+      const explicitCollection: string | undefined = options.collection?.trim() || undefined;
+      let collection = explicitCollection || ctx.config.defaultCollection;
+      if (!explicitCollection && target) {
+        const normTarget = String(target).split(path.sep).join('/');
+        const contentMatch = normTarget.match(new RegExp(`^${CONTENT_DIR}/([^/]+)/`));
+        if (contentMatch?.[1]) {
+          collection = contentMatch[1];
+        } else if (isCanonicalUlid(String(target))) {
+          const cachedCol =
+            ctx.cache.getEntry(String(target))?.collection ??
+            ctx.cache.getSnapshotArticle(String(target))?.collection;
+          if (cachedCol) collection = cachedCol;
+        }
+      }
       const postsOnly = options.postsOnly === true;
 
       // Distinguish explicit --no-media vs --media.
@@ -565,6 +599,7 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
             );
           }
           await runBatchPull(ctx, {
+            explicitCollection,
             collection,
             status: options.status,
             concurrencyOption: options.concurrency,

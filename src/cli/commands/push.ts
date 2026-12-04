@@ -138,7 +138,7 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
     .option('--verify-live', 'Opt-in smoke check on liveUrl and og:image after live publish')
     .option(
       '--local-media-refs',
-      'Keep mirrored body images as article-relative "../../../media/<storageKey>" references on disk while pushing the canonical URL. Remembered in .emit/config.json.',
+      'Keep mirrored body images as article-relative "../../../../media/<storageKey>" references on disk while pushing the canonical URL. Remembered in .emit/config.json.',
     )
     .option(
       '--no-local-media-refs',

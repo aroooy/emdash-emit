@@ -23,12 +23,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** Top-level workspace directory containing all content collections (`content/<collection>/...`). */
+export const CONTENT_DIR = 'content';
+
 export interface WorkspacePaths {
   root: string;
   emitDir: string;
   configPath: string;
   dbPath: string;
-  postsDir: string;
+  contentDir: string;
 }
 
 /**
@@ -86,6 +89,61 @@ export function getWorkspacePaths(workspaceRoot: string): WorkspacePaths {
     emitDir,
     configPath: path.join(emitDir, 'config.json'),
     dbPath: path.join(emitDir, 'cache.db'),
-    postsDir: path.join(root, 'posts'),
+    contentDir: path.join(root, CONTENT_DIR),
   };
+}
+
+/**
+ * Returns the absolute directory path for a collection (`<root>/content/<collection>`).
+ */
+export function collectionDir(workspaceRoot: string, collection: string): string {
+  return path.join(path.resolve(workspaceRoot), CONTENT_DIR, collection);
+}
+
+/**
+ * Discovers local collections present under `<workspaceRoot>/content/`, merged with
+ * configured `collections` and `defaultCollection` (deduplicated, preserving configured order).
+ */
+export function discoverLocalCollections(
+  workspaceRoot: string,
+  config?: { defaultCollection?: string; collections?: readonly string[] },
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  const pushUnique = (name: string | undefined): void => {
+    const trimmed = name?.trim();
+    if (!trimmed || trimmed.startsWith('.') || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    result.push(trimmed);
+  };
+
+  if (Array.isArray(config?.collections)) {
+    for (const c of config.collections) {
+      pushUnique(c);
+    }
+  }
+  pushUnique(config?.defaultCollection);
+
+  const contentRoot = path.join(path.resolve(workspaceRoot), CONTENT_DIR);
+  if (fs.existsSync(contentRoot)) {
+    try {
+      const entries = fs
+        .readdirSync(contentRoot, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+        .map((e) => e.name)
+        .sort();
+      for (const name of entries) {
+        pushUnique(name);
+      }
+    } catch {
+      // Ignore unreadable content directory
+    }
+  }
+
+  // Backward-compatibility final fallback when neither config nor content/ directories exist yet
+  if (result.length === 0) {
+    result.push('posts');
+  }
+  return result;
 }

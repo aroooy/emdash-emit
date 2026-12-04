@@ -47,7 +47,7 @@ export function registerSyncPublishTool(server: McpServer, resolveContext: Conte
         .boolean()
         .optional()
         .describe(
-          'Keep mirrored body images as article-relative "../../../media/<storageKey>" references on disk. Defaults to .emit/config.json.',
+          'Keep mirrored body images as article-relative "../../../../media/<storageKey>" references on disk. Defaults to .emit/config.json.',
         ),
       verifyLive: z
         .boolean()

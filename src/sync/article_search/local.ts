@@ -27,7 +27,8 @@ import { parseMarkdownLenient } from '../../utils/frontmatter.js';
 import { isSnapshotStale, snapshotAgeDays } from '../../utils/snapshot-freshness.js';
 import { resolveSearchDateBoundaries } from '../../utils/search-date.js';
 import { clampSearchLimit } from '../../utils/search-options.js';
-import { iterWorkspaceArticles } from '../workspace/index.js';
+import { discoverLocalCollections } from '../../utils/workspace.js';
+import { iterAllWorkspaceArticles } from '../workspace/index.js';
 import {
   taxonomyTermFilterAliases,
   taxonomyTermMatchesFilter,
@@ -81,12 +82,16 @@ export function readTaxonomyAliases(
 
 /**
  * Searches local markdown articles in the workspace without any network communication.
- * Scans `posts/draft/` and `posts/published/`.
- * `posts/conflicts/` is excluded by default; when `includeConflicts` is true, hits are flagged quarantined.
+ * Scans `content/<collection>/<locale>/{draft,published}/`.
+ * `content/<collection>/conflicts/` is excluded by default; when `includeConflicts` is true, hits are flagged quarantined.
  */
 export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearchResult {
-  const collection = options.collection || 'posts';
   const root = options.workspaceRoot;
+  const requestedCollection = options.collection?.trim();
+  const targetCollections =
+    requestedCollection && requestedCollection !== 'all'
+      ? [requestedCollection]
+      : discoverLocalCollections(root);
 
   const { sinceBoundary, untilBoundary } = resolveSearchDateBoundaries({
     since: options.since,
@@ -131,15 +136,30 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
         : Math.min(Math.max(1, Math.floor(options.limit ?? 3)), 5)
       : clampSearchLimit(options.limit);
 
-  const snapshotMeta = options.cache?.getSnapshotMeta(collection) ?? null;
+  const snapshotMetas = options.cache
+    ? targetCollections
+        .map((col) => options.cache!.getSnapshotMeta(col))
+        .filter((m): m is NonNullable<typeof m> => m !== null)
+    : [];
+  const snapshotMeta =
+    snapshotMetas.length > 0
+      ? {
+          collection: targetCollections.join(','),
+          capturedAt: Math.max(...snapshotMetas.map((m) => m.capturedAt)),
+          articleCount: snapshotMetas.reduce((sum, m) => sum + m.articleCount, 0),
+          mediaCount: snapshotMetas[0]!.mediaCount,
+        }
+      : null;
   const snapshotRows =
-    snapshotMeta && options.cache ? options.cache.listSnapshotArticles(collection) : [];
+    snapshotMetas.length > 0 && options.cache
+      ? targetCollections.flatMap((col) => options.cache!.listSnapshotArticles(col))
+      : [];
 
   // Pass 1 (when missingLocale or facets is set): build unified local + snapshot translation-group locale map
   const groupLocalesMap = new Map<string, Set<string>>();
   if (normalizedMissingLocale || wantFacets) {
     const groupSeenDiskIds = new Set<string>();
-    for (const { fullPath } of iterWorkspaceArticles(root, collection, {
+    for (const { fullPath } of iterAllWorkspaceArticles(root, targetCollections, {
       statuses: ['published', 'draft'],
     })) {
       let content: string;
@@ -247,11 +267,13 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
   const seenDiskIds = new Set<string>();
   let scannedCount = 0;
 
-  for (const { relPath, fullPath, fileName: file, status } of iterWorkspaceArticles(
-    root,
-    collection,
-    { statuses },
-  )) {
+  for (const {
+    relPath,
+    fullPath,
+    fileName: file,
+    status,
+    collection: entryCollection,
+  } of iterAllWorkspaceArticles(root, targetCollections, { statuses })) {
     const isConflict = status === 'conflicts';
     const defaultStatus = isConflict ? 'draft' : status;
 
@@ -402,6 +424,7 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
       id: articleId,
       slug: articleSlug || null,
       title: articleTitle,
+      collection: entryCollection,
       status: articleStatus,
       ...(articleLocale ? { locale: articleLocale } : {}),
       ...(articleTranslationGroup ? { translationGroup: articleTranslationGroup } : {}),
@@ -539,6 +562,7 @@ export function searchLocalArticles(options: ArticleSearchOptions): ArticleSearc
         id: row.id,
         slug: rowSlug || null,
         title: row.title || row.id,
+        collection: row.collection,
         status: rowStatus,
         ...(rowLocale ? { locale: rowLocale } : {}),
         ...(rowTranslationGroup ? { translationGroup: rowTranslationGroup } : {}),

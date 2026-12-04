@@ -175,7 +175,7 @@ describe('v0.2.16: offline fail-closed, httpRequests accounting, and v0.2.15 pol
 
   it('S2: MCP _meta includes httpRequests (0 offline/local, >=1 remote), offline error includes --from-snapshot suggestion, and online pull nudges on fresh snapshot', async () => {
     const id = '01M8NUD0000000000000000001';
-    const rel = `posts/ja/draft/20261204_${id}-offline-nudge.md`;
+    const rel = `content/posts/ja/draft/20261204_${id}-offline-nudge.md`;
     fs.mkdirSync(path.dirname(path.join(tempDir, rel)), { recursive: true });
     const content = `---\nid: ${id}\nslug: offline-nudge\ntitle: "Offline Nudge"\ncollection: posts\nstatus: draft\nlocale: ja\n---\nBody\n`;
     fs.writeFileSync(path.join(tempDir, rel), content);
@@ -325,7 +325,7 @@ describe('v0.2.16: offline fail-closed, httpRequests accounting, and v0.2.15 pol
       /outside the workspace/i,
     );
     expect(() => assertSafeCliOutPath(tempDir, 'media/queries.json')).toThrow(/media\//i);
-    expect(() => assertSafeCliOutPath(tempDir, 'posts/out.json')).toThrow(/posts\//i);
+    expect(() => assertSafeCliOutPath(tempDir, 'content/posts/out.json')).toThrow(/content\//i);
     const safe = assertSafeCliOutPath(tempDir, '.emit/queries/custom.json');
     expect(safe).toContain(path.join('.emit', 'queries', 'custom.json'));
 

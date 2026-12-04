@@ -22,19 +22,21 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { CONTENT_DIR } from '../../utils/workspace.js';
 
 export interface WorkspaceArticleEntry {
-  relPath: string; // e.g. "posts/ja/draft/20261121_01M...-title.md"
+  relPath: string; // e.g. "content/posts/ja/draft/20261121_01M...-title.md"
   fullPath: string;
   fileName: string;
+  collection: string;
   status: 'draft' | 'published' | 'conflicts';
   locale?: string;
 }
 
 /**
  * Iterates the workspace's article files for a collection.
- * Canonical articles live under `<collection>/<locale>/{draft,published}/`, while
- * quarantined copies remain under `<collection>/conflicts/`.
+ * Canonical articles live under `content/<collection>/<locale>/{draft,published}/`, while
+ * quarantined copies remain under `content/<collection>/conflicts/`.
  */
 export function* iterWorkspaceArticles(
   workspaceRoot: string,
@@ -50,7 +52,7 @@ export function* iterWorkspaceArticles(
     (options?.includeConflicts ? ['draft', 'published', 'conflicts'] : ['draft', 'published']);
   const excludeDeletedBackups = options?.excludeDeletedBackups ?? true;
 
-  const collectionDir = path.join(workspaceRoot, collection);
+  const collectionDir = path.join(workspaceRoot, CONTENT_DIR, collection);
   if (!fs.existsSync(collectionDir)) return;
 
   const articleStatuses = statuses.filter(
@@ -91,9 +93,10 @@ export function* iterWorkspaceArticles(
           if (!file.endsWith('.md')) continue;
           if (excludeDeletedBackups && file.endsWith('.deleted.md')) continue;
           yield {
-            relPath: path.posix.join(collection, locale, status, file),
+            relPath: path.posix.join(CONTENT_DIR, collection, locale, status, file),
             fullPath: path.join(dir, file),
             fileName: file,
+            collection,
             status,
             locale,
           };
@@ -115,12 +118,33 @@ export function* iterWorkspaceArticles(
         if (!file.endsWith('.md')) continue;
         if (excludeDeletedBackups && file.endsWith('.deleted.md')) continue;
         yield {
-          relPath: path.posix.join(collection, 'conflicts', file),
+          relPath: path.posix.join(CONTENT_DIR, collection, 'conflicts', file),
           fullPath: path.join(conflictsDir, file),
           fileName: file,
+          collection,
           status: 'conflicts',
         };
       }
     }
+  }
+}
+
+/**
+ * Iterates article files across multiple collections under `content/<collection>/...`.
+ */
+export function* iterAllWorkspaceArticles(
+  workspaceRoot: string,
+  collections: readonly string[],
+  options?: {
+    includeConflicts?: boolean;
+    excludeDeletedBackups?: boolean;
+    statuses?: ReadonlyArray<'draft' | 'published' | 'conflicts'>;
+  },
+): Iterable<WorkspaceArticleEntry> {
+  const seen = new Set<string>();
+  for (const collection of collections) {
+    if (!collection || seen.has(collection)) continue;
+    seen.add(collection);
+    yield* iterWorkspaceArticles(workspaceRoot, collection, options);
   }
 }

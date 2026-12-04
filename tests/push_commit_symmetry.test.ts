@@ -64,7 +64,7 @@ describe('pendingFlagsFor Commit Symmetry and NULL Rules (B2b)', () => {
       mode: 'update',
       syncState: {
         id: '01TEST',
-        localFilePath: 'posts/ja/draft/test.md',
+        localFilePath: 'content/posts/ja/draft/test.md',
         localHash: 'hash',
         remoteRev: '1',
         status: 'draft',
@@ -74,7 +74,7 @@ describe('pendingFlagsFor Commit Symmetry and NULL Rules (B2b)', () => {
         bodyConflictPending: 1,
         taxonomyConflictPending: 0,
         conflictCopyHash: 'copy-hash',
-        conflictCopyPath: 'posts/conflicts/test.conflict.md',
+        conflictCopyPath: 'content/posts/conflicts/test.conflict.md',
         conflictAt: 1000,
         taxonomyApplyPending: 1,
         remoteTaxonomyHash: 'old-tax-hash',
@@ -98,7 +98,7 @@ describe('pendingFlagsFor Commit Symmetry and NULL Rules (B2b)', () => {
       mode: 'update',
       syncState: {
         id: '01TEST',
-        localFilePath: 'posts/ja/draft/test.md',
+        localFilePath: 'content/posts/ja/draft/test.md',
         localHash: 'hash',
         remoteRev: '1',
         status: 'draft',
@@ -108,7 +108,7 @@ describe('pendingFlagsFor Commit Symmetry and NULL Rules (B2b)', () => {
         bodyConflictPending: 1,
         taxonomyConflictPending: 0,
         conflictCopyHash: 'copy-hash',
-        conflictCopyPath: 'posts/conflicts/test.conflict.md',
+        conflictCopyPath: 'content/posts/conflicts/test.conflict.md',
         conflictAt: 1000,
         taxonomyApplyPending: 0,
         remoteTaxonomyHash: 'old-tax-hash',
@@ -122,7 +122,7 @@ describe('pendingFlagsFor Commit Symmetry and NULL Rules (B2b)', () => {
       bodyConflictPending: 1,
       taxonomyConflictPending: 0,
       conflictCopyHash: 'copy-hash',
-      conflictCopyPath: 'posts/conflicts/test.conflict.md',
+      conflictCopyPath: 'content/posts/conflicts/test.conflict.md',
       conflictAt: 1000,
       taxonomyApplyPending: 1,
       remoteTaxonomyHash: 'old-tax-hash',
@@ -136,7 +136,7 @@ describe('pendingFlagsFor Commit Symmetry and NULL Rules (B2b)', () => {
       hasBodyConflict: true,
       isTaxonomyConflict: false,
       conflictedHash: 'body-copy-hash',
-      quarantineRelPath: 'posts/conflicts/test.conflict.md',
+      quarantineRelPath: 'content/posts/conflicts/test.conflict.md',
       remoteTaxonomyHash: 'tax-hash',
     });
 
@@ -144,7 +144,7 @@ describe('pendingFlagsFor Commit Symmetry and NULL Rules (B2b)', () => {
     expect(bodyConflict.bodyConflictPending).toBe(1);
     expect(bodyConflict.taxonomyConflictPending).toBe(0);
     expect(bodyConflict.conflictCopyHash).toBe('body-copy-hash');
-    expect(bodyConflict.conflictCopyPath).toBe('posts/conflicts/test.conflict.md');
+    expect(bodyConflict.conflictCopyPath).toBe('content/posts/conflicts/test.conflict.md');
     expect(typeof bodyConflict.conflictAt).toBe('number');
     expect(bodyConflict.taxonomyApplyPending).toBe(0); // Invariant line 1386
     expect(bodyConflict.remoteTaxonomyHash).toBe('tax-hash');

@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.0] - 2026-12-04
+
+### ⚠️ Breaking Changes & Upgrade Guide
+
+- **Multi-Collection Workspace Layout (`content/<collection>/<locale>/{draft,published}/`)**:
+  - Replaced the single-collection top-level `posts/` layout with `content/<collection>/<locale>/{draft,published}/` and `content/<collection>/conflicts/` (e.g. `content/posts/ja/published/...`, `content/pages/ja/published/...`, `content/reviews/ja/draft/...`).
+  - Article-relative local media references (`localMediaRefs: true`) automatically adjust from 3 levels to 4 levels (`../../../../media/<storageKey>`).
+  - **Upgrade path from `v0.2.x`** (manual `mv` is **not** supported because `sync_state.local_file_path` in `.emit/cache.db` stores workspace-relative paths and existing `../../../media/` links are not rewritten until a canonical pull):
+    1. Push or finish all pending local edits on `v0.2.x` (if your workspace is Git-tracked, commit your clean state before re-syncing).
+    2. Delete the old workspace directory (including `.emit/cache.db` and `.emit/config.json`) or start in a fresh directory.
+    3. Run `emit init` followed by `emit pull`.
+  - `emit doctor` (`legacy_flat_layout`) now detects both legacy top-level `posts/` directories and stale non-`content/` `sync_state.local_file_path` rows in `.emit/cache.db`.
+
+### Added
+
+- **First-Class Multi-Collection Support & Config-First Discovery**:
+  - Added Layer 0 `CONTENT_DIR = 'content'`, `collectionDir()`, and `discoverLocalCollections()` in `src/utils/workspace.ts` (zero expansion to `ALLOWED_LAYER_2_SYMBOLS`).
+  - Added optional `collections?: string[]` to `.emit/config.json` (`EmitConfig`), and fixed `loadConfig()` to read `offlineMode?: boolean`.
+  - Added `schemaCollectionsEndpoint()`, `fetchRemoteCollections()`, and `resolveRemoteTargetCollections()` in `src/client/http.ts` with config-first priority: explicit `-c` / `collection` > `config.collections` (0 extra HTTP) > `GET /_emdash/api/schema/collections` (`{ data: [{ slug }] }`) > `[defaultCollection]` with epistemic warnings (including actionable `schema:read` permission guidance on HTTP 401/403).
+  - Updated `pullBatch()` (`src/sync/orchestrator.ts`), `emit pull` / `sync_pull`, and `emit snapshot` / `sync_snapshot` to sync all resolved collections while sharing a single taxonomy sync and `MediaMirrorSession`, with `postsSyncLimit` applied per collection.
+  - Added `defaultCollection` fallback to `apiResponseToLocal()` (`src/client/mapper.ts`) so custom collection entries omitting `collection`/`type` in remote JSON land under `content/<collection>/`.
+- **Cross-Collection Safety Guards, Search, Status, Push & Conflicts**:
+  - Guard G20 (`delete-media`), `prune-media`, `pull-media --prune`, and `delete-term` (`TERM_IN_USE_PROTECTION`) now scan **all** collections under `content/` so assets and tags referenced only in custom collections are never mistakenly deleted.
+  - Updated `isQuarantinedRelativePath()` (Guard G12) to `content/<collection>/conflicts/<file>.md`, `assertSafeCliOutPath()` to block `content/` and `media/`, and `conflicts.ts` to report cross-collection ambiguity clearly.
+  - Added `--collection` / `collection` filtering (defaulting to all collections) and `collection` hit metadata to `article-search` / `sync_article_search`, and multi-collection defaults to `status` / `sync_status` and `push --all` / `sync_push({ pushPending: true })`.
+
+---
+
 ## [0.2.17] - 2026-12-04
 
 ### Added

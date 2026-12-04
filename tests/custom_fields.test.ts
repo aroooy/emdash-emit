@@ -303,7 +303,7 @@ describe('Custom Fields Support (v0.2.0 Part 2: Opaque Pass-Through & Simple fie
         fields: { title: 'hijack', price: 100 },
       };
 
-      const check = runPreflightChecks('posts/ja/draft/01ARZ3NDEKTSV4RRFFQ69G5FAV-bad.md', {
+      const check = runPreflightChecks('content/posts/ja/draft/01ARZ3NDEKTSV4RRFFQ69G5FAV-bad.md', {
         frontmatter: fm,
         body: 'Hello\n',
         rawYaml: '',
@@ -316,7 +316,7 @@ describe('Custom Fields Support (v0.2.0 Part 2: Opaque Pass-Through & Simple fie
   describe('P1 Regression: extra_data_json preservation across re-commits and publish', () => {
     it('preserves existing extra_data_json when commitArticleSnapshot omits extraDataJson, and clears only on explicit null', () => {
       const id = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
-      const relPath = `posts/ja/published/20261127_${id}-opaque-keep.md`;
+      const relPath = `content/posts/ja/published/20261127_${id}-opaque-keep.md`;
       const fm: Frontmatter = {
         id,
         slug: 'opaque-keep',
@@ -374,7 +374,7 @@ describe('Custom Fields Support (v0.2.0 Part 2: Opaque Pass-Through & Simple fie
 
     it('preserves base_snapshots.extra_data_json across publishArticle()', async () => {
       const id = '01ARZ3NDEKTSV4RRFFQ69G5FBW';
-      const draftRel = `posts/ja/draft/20261127_${id}-pub-opaque.md`;
+      const draftRel = `content/posts/ja/draft/20261127_${id}-pub-opaque.md`;
       const fm: Frontmatter = {
         id,
         slug: 'pub-opaque',

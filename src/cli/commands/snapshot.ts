@@ -36,6 +36,7 @@ import { persistSnapshotMedia } from '../../utils/config.js';
 import { isSnapshotStale } from '../../utils/snapshot-freshness.js';
 import { resolveExplicitBooleanOption, type CliContextResolver } from '../context.js';
 import { reportActionFailure } from '../report-failure.js';
+import { resolveRemoteTargetCollections } from '../../client/http.js';
 
 export function registerSnapshotCommand(
   program: Command,
@@ -46,7 +47,10 @@ export function registerSnapshotCommand(
     .description(
       'Capture a full-library offline snapshot (full article bodies, taxonomies, and media metadata; media binaries opt-in via --include-media) into cache.db for 0-HTTP search, --from-snapshot restore, and 0-GET taxonomy filtering',
     )
-    .option('-c, --collection <collection>', 'Collection to snapshot (default: posts)')
+    .option(
+      '-c, --collection <collection>',
+      'Collection to snapshot (omit to snapshot config.collections or auto-discovered collections)',
+    )
     .option('--status', 'Show current snapshot freshness and counts without contacting remote')
     .option('--clear', 'Clear cached snapshot tables from cache.db and GC unreferenced media cache')
     .option('--prune-cache', 'Remove orphaned files in media/_cache/ not present in manifest')
@@ -129,32 +133,52 @@ export function registerSnapshotCommand(
             ? parseInt(options.mediaCacheMaxBytes, 10)
             : undefined;
 
-        const result = await captureWorkspaceSnapshot({
-          workspaceRoot: ctx.root,
-          cache: ctx.cache,
+        const targetResolution = await resolveRemoteTargetCollections({
+          explicitCollection: options.collection?.trim() || undefined,
+          configCollections: ctx.config.collections,
+          defaultCollection: ctx.config.defaultCollection,
           origin: ctx.origin,
           token: ctx.auth.token,
           refreshToken: ctx.auth.refreshToken,
-          collection,
-          concurrency: Number.isFinite(concurrency) ? concurrency : undefined,
-          includeMedia: explicitIncludeMedia,
-          mediaCacheLimit: Number.isFinite(mediaCacheLimit) ? mediaCacheLimit : undefined,
-          mediaCacheMaxBytes: Number.isFinite(mediaCacheMaxBytes) ? mediaCacheMaxBytes : undefined,
         });
-
-        const iso = new Date(result.capturedAt).toISOString();
-        console.log(
-          `📸 Snapshot captured (${result.collection}) @ ${formatSnapshotTimestamp(iso)} (${result.durationMs}ms):\n` +
-            `   • Articles: ${result.articleCount} cached (${result.articlesPruned} pruned, ${result.articleSingleGetCount} single-GET(s))\n` +
-            `   • Media:    ${result.mediaCount} cached (${result.mediaPruned} pruned)\n` +
-            `   • Terms:    ${result.categoriesSynced} categories, ${result.tagsSynced} tags ` +
-            `(article terms: ${result.taxonomyFetchedCount} fetched, ${result.taxonomyReusedCount} reused)`,
-        );
-        if (result.mediaCached > 0 || result.mediaCacheSkipped > 0 || result.mediaCacheBudgetHit) {
-          console.log(`   • ${formatMediaCacheSummary(result)}`);
+        if (targetResolution.warning) {
+          console.warn(`⚠️ ${targetResolution.warning}`);
         }
-        if (result.taxonomyWarning) {
-          console.log(`⚠️ ${result.taxonomyWarning}`);
+
+        for (const targetCol of targetResolution.collections) {
+          const result = await captureWorkspaceSnapshot({
+            workspaceRoot: ctx.root,
+            cache: ctx.cache,
+            origin: ctx.origin,
+            token: ctx.auth.token,
+            refreshToken: ctx.auth.refreshToken,
+            collection: targetCol,
+            concurrency: Number.isFinite(concurrency) ? concurrency : undefined,
+            includeMedia: explicitIncludeMedia,
+            mediaCacheLimit: Number.isFinite(mediaCacheLimit) ? mediaCacheLimit : undefined,
+            mediaCacheMaxBytes: Number.isFinite(mediaCacheMaxBytes)
+              ? mediaCacheMaxBytes
+              : undefined,
+          });
+
+          const iso = new Date(result.capturedAt).toISOString();
+          console.log(
+            `📸 Snapshot captured (${result.collection}) @ ${formatSnapshotTimestamp(iso)} (${result.durationMs}ms):\n` +
+              `   • Articles: ${result.articleCount} cached (${result.articlesPruned} pruned, ${result.articleSingleGetCount} single-GET(s))\n` +
+              `   • Media:    ${result.mediaCount} cached (${result.mediaPruned} pruned)\n` +
+              `   • Terms:    ${result.categoriesSynced} categories, ${result.tagsSynced} tags ` +
+              `(article terms: ${result.taxonomyFetchedCount} fetched, ${result.taxonomyReusedCount} reused)`,
+          );
+          if (
+            result.mediaCached > 0 ||
+            result.mediaCacheSkipped > 0 ||
+            result.mediaCacheBudgetHit
+          ) {
+            console.log(`   • ${formatMediaCacheSummary(result)}`);
+          }
+          if (result.taxonomyWarning) {
+            console.log(`⚠️ ${result.taxonomyWarning}`);
+          }
         }
       } catch (err) {
         reportActionFailure(err);

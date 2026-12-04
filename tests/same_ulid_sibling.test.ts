@@ -30,10 +30,10 @@ describe('v0.2.10 S2: SAME_ULID_SIBLING warning', () => {
     const thId = '01M8R61VTJHWQHJKPFRPRT1EWF';
     const enId = '01M86A0V031V5WT25GJJ12JFMK';
 
-    fs.mkdirSync(path.join(tempDir, 'posts', 'th', 'draft'), { recursive: true });
-    fs.mkdirSync(path.join(tempDir, 'posts', 'en', 'published'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'content', 'posts', 'th', 'draft'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'content', 'posts', 'en', 'published'), { recursive: true });
 
-    const relCanonicalTh = `posts/th/draft/20261124_${thId}-canonical.md`;
+    const relCanonicalTh = `content/posts/th/draft/20261124_${thId}-canonical.md`;
     const canonicalThPath = path.join(tempDir, relCanonicalTh);
     const canonicalThContent = `---\nid: ${thId}\nslug: canonical\ntitle: "Canonical"\ncollection: posts\nstatus: draft\nlocale: th\ntranslationGroup: ${enId}\n---\nBody\n`;
     fs.writeFileSync(canonicalThPath, canonicalThContent);
@@ -47,11 +47,18 @@ describe('v0.2.10 S2: SAME_ULID_SIBLING warning', () => {
       lastSyncedAt: Date.now(),
     });
 
-    const typoThPath = path.join(tempDir, 'posts', 'th', 'draft', `20261124_${thId}-フット.md`);
+    const typoThPath = path.join(
+      tempDir,
+      'content',
+      'posts',
+      'th',
+      'draft',
+      `20261124_${thId}-フット.md`,
+    );
     fs.writeFileSync(typoThPath, 'Stray replacement line without frontmatter\n');
 
     fs.writeFileSync(
-      path.join(tempDir, 'posts', 'en', 'published', `20261124_${enId}-english.md`),
+      path.join(tempDir, 'content', 'posts', 'en', 'published', `20261124_${enId}-english.md`),
       `---\nid: ${enId}\nslug: english\ntitle: "English"\ncollection: posts\nstatus: published\nlocale: en\ntranslationGroup: ${enId}\n---\nBody\n`,
     );
 
@@ -100,13 +107,13 @@ describe('v0.2.10 S2: SAME_ULID_SIBLING warning', () => {
 
   it('surfaces SAME_ULID_SIBLING warning on sync_push for the target ULID', async () => {
     const thId = '01M8R61VTJHWQHJKPFRPRT1EWF';
-    fs.mkdirSync(path.join(tempDir, 'posts', 'th', 'draft'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'content', 'posts', 'th', 'draft'), { recursive: true });
 
-    const relCanonical = `posts/th/draft/20261124_${thId}-Canonical.md`;
+    const relCanonical = `content/posts/th/draft/20261124_${thId}-Canonical.md`;
     const canonicalContent = `---\nid: ${thId}\nslug: canonical\ntitle: "Canonical"\ncollection: posts\nstatus: draft\nlocale: th\n---\nUpdated body\n`;
     fs.writeFileSync(path.join(tempDir, relCanonical), canonicalContent);
     fs.writeFileSync(
-      path.join(tempDir, 'posts', 'th', 'draft', `20261124_${thId}-フット.md`),
+      path.join(tempDir, 'content', 'posts', 'th', 'draft', `20261124_${thId}-フット.md`),
       'Accidental 1-line typo file\n',
     );
 

@@ -69,7 +69,7 @@ describe('Article Search & Snapshot-First Engine (v0.1.55)', () => {
   it('T1: default search runs 0-HTTP across local workspace + snapshot with tag, category, status, slug, and date filters', async () => {
     writeArticleFile(
       tempDir,
-      'posts/ja/published/20261110_01M7ART0000000000000000001-local-pub.md',
+      'content/posts/ja/published/20261110_01M7ART0000000000000000001-local-pub.md',
       [
         'id: 01M7ART0000000000000000001',
         'slug: local-pub',
@@ -230,10 +230,10 @@ describe('Article Search & Snapshot-First Engine (v0.1.55)', () => {
     expect(formatArticleSearchHit(titleSearch.hits[0], 0)).toContain('[body unverified]');
   });
 
-  it('T3: excludes posts/conflicts/ by default and includes/flags them with includeConflicts', () => {
+  it('T3: excludes content/posts/conflicts/ by default and includes/flags them with includeConflicts', () => {
     writeArticleFile(
       tempDir,
-      'posts/conflicts/20261110_01M7CONF000000000000000001-rescue.conflict.md',
+      'content/posts/conflicts/20261110_01M7CONF000000000000000001-rescue.conflict.md',
       [
         'id: 01M7CONF000000000000000001',
         'slug: rescue-post',
