@@ -59,6 +59,7 @@ const LAYER_2_MODULE_NAMES = [
   'media',
   'article_search',
   'snapshot',
+  'workspace/commit',
 ];
 
 /**
@@ -384,7 +385,7 @@ describe('Architectural Layering Invariants', () => {
       layer1Files: LAYER_1_FILES,
       layer2Dirs,
       allowedSiblingImports: ALLOWED_LAYER_2_SIBLING_IMPORTS,
-      // `sync/workspace/` is shared workspace contract (P2-10 handles its formal Layer 1/2 classification).
+      // `sync/workspace/` is a Cross-Layer Workspace Contract (AGENTS.md §2): read-only helpers are shared by Layer 1 & 2, while `workspace/commit` is Layer 2-only (Axis 1).
       sharedContractDirs: ['sync/workspace'],
     });
 

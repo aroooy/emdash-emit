@@ -432,7 +432,7 @@ const REMEDIATION_MAP: Record<string, string> = {
     'Local taxonomy conflict is pending. Resolve conflicting taxonomy assignments, run "emit pull", or pass "--force" (force: true) to override.',
   // G17
   TAXONOMY_APPLY_PENDING:
-    'Remote taxonomy updates are pending application. Run "emit pull" to synchronize local taxonomy definitions, or pass "--allow-apply-taxonomies" / "--force".',
+    'Remote taxonomy updates are pending application. Run "emit pull" to synchronize local taxonomy definitions, or pass "--allow-unapplied-taxonomies" / "--force".',
   // G18
   DUPLICATE_SLUG_CONFLICT:
     'An article with this slug already exists in the same collection and locale. Choose a unique slug or specify a different --locale.',
