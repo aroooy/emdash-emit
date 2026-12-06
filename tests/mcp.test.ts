@@ -81,6 +81,9 @@ describe('Emit MCP Server', () => {
     // Agents must be cautioned against running all:true routinely, and directed to checkMediaLibrary first
     expect(instructions).toContain('Do NOT use sync_pull_media with all: true');
     expect(instructions).toContain('checkMediaLibrary: true');
+    // Post revision history Declared Non-Scope policy (aligned with emit guide)
+    expect(instructions).toContain('/_emdash/api/mcp');
+    expect(instructions).toContain('revision_list');
 
     // Expected tools
     const expectedTools = [

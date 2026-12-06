@@ -26,6 +26,8 @@ Emit (`emdash-emit`) の公式ドキュメント・詳細設計書・過去計�
 
 各リリースごとの設計、レビュー、検証記録のアーカイブです（SemVer ゼロ埋め `v0.1.xxx-<topic>` / `v0.2.xxx-<topic>` 形式で時系列ソート可能。`v0.1.047` 以降は [`docs/plans/`](./plans/) を直接参照してください）。
 
+- [v0.3.006](./plans/v0.3.006-revision-history-non-scope-and-doc-sync.md) — 投稿リビジョン履歴の非対象ポリシー明記（Declared Non-Scope）& 正典ドキュメント同期
+
 - [v0.1.046](./plans/v0.1.046-documentation-architecture-reorg.md) — ドキュメント体系再編・境界別詳細設計書整備・README/AGENTS.md 再構成計画書
 - [v0.1.045](./plans/v0.1.045-search-scanner-and-layer-convergence.md) — 検索系スキャナの収束・重複ロジックの正本化・層境界の是正
 - [v0.1.044](./plans/v0.1.044-search-early-exit-and-taxonomy-fast-path.md) — 検索走査の早期終了と taxonomy フィルタ N+1 解消（ローカル・ベースライン fast-path）

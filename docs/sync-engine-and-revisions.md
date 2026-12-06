@@ -116,6 +116,12 @@ In EmDash, a live published article can hold uncommitted draft changes (`status:
 - **`previewArticle`, `publishArticle`, and Live `pushArticle`**: All three return `liveUrl` when resolvable (including `publishArticle` when `alreadyPublished: true`). Batch `sync_push` (`pushPending: true` / `filePaths`) surfaces `publishedUrls` for live-published items.
 - **Opt-In `verifyLive` (`--verify-live` / `verifyLive: true`)**: Calls `verifyLivePageAndOgImage()` (`src/client/http.ts`) using **unauthenticated** `fetchPublicWithTimeout()` (never sends `Authorization: Bearer`) within a 5s/request, 10s total budget. Returns `{ status: 'pass' | 'fail' | 'skipped', pageStatus?, ogImageUrl?, ogImageStatus?, ogImageSkipped?, error? }` and never fails the publish or push operation itself.
 
+### 3.5 Declared Non-Scope: Post Revision History
+
+- **Two-Track Revision Scope**: Emit's Two-Track Revision system tracks only the **current** `draftRevisionId` and `liveRevisionId` for differential sync and conflict detection.
+- **No Historical Revision Listing or Rollback**: The EmDash REST API (`/_emdash/api/openapi.json`) exposes no endpoints to list historical post revisions or fetch arbitrary past revision bodies (`/compare` compares only live vs. current draft; `/restore` restores from trash). Accordingly, Emit intentionally treats post revision history and past-revision rollback as **out of scope**.
+- **Alternatives**: Track workspace history with local Git, or use the EmDash Admin UI / EmDash's own built-in MCP server (`/_emdash/api/mcp`: `revision_list` / `revision_restore`, separate from Emit's MCP tools).
+
 ---
 
 ## 4. Modular Push Pipeline (`src/sync/push/`)

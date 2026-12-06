@@ -191,6 +191,9 @@ describe('Emit CLI (Commander)', () => {
     }
     expect(printed).toContain('docs/media-id-spaces.md');
     expect(printed).toContain('storageKey');
+    // Post revision history Declared Non-Scope policy (aligned with MCP instructions)
+    expect(printed).toContain('/_emdash/api/mcp');
+    expect(printed).toContain('revision_list');
   });
   it('formats profile command failures as one actionable line instead of a raw stack trace', async () => {
     // Profile subcommands read/write ~/.config/emit/profiles.yaml, so point HOME at a throwaway

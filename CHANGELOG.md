@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.6] - 2026-12-06
+
+### Added & Changed
+
+- **Post Revision History Declared Non-Scope Policy**:
+  - Documented in `EMIT_MCP_INSTRUCTIONS` (`src/mcp/server.ts`), `emit guide` / `sync_guide` (`src/presentation/guide.ts`), `docs/sync-engine-and-revisions.md` (§3.5), `docs/safety-guards-and-diagnostics.md` (FAQ Q9), and `README.md` that Emit intentionally does not implement post revision history or past-revision rollback because the EmDash REST API (`/_emdash/api/openapi.json`) exposes no revision-history endpoints (directing users to local Git, EmDash Admin, or EmDash's own built-in MCP at `/_emdash/api/mcp` [`revision_list` / `revision_restore`]).
+  - Added CLI/MCP symmetry assertions in `tests/mcp.test.ts` and `tests/cli.test.ts`.
+- **Authoritative Spec Sync (`docs/architecture-and-layers.md`)**:
+  - Updated SQLite schema documentation from `v10` to `v11` (including `sync_metadata` table) and added `taxonomyCacheTtlSeconds` to the `.emit/config.json` reference table.
+
+---
+
 ## [0.3.5] - 2026-12-06
 
 ### Added

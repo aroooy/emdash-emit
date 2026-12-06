@@ -145,7 +145,11 @@ const TROUBLESHOOTING_SECTION = `
       • Taxonomies: emit delete-term <category|tag> <target> (since v0.2.17; 0-HTTP for drafts/,
                     Remote DELETE for synced single-locale term; dry-run without --yes; rescues to
                     categories/_trash/ & tags/_trash/; protected by TERM_IN_USE_PROTECTION &
-                    TERM_HAS_CHILDREN_PROTECTION, no bypass).`;
+                    TERM_HAS_CHILDREN_PROTECTION, no bypass).
+
+  - Revision History: Not supported by Emit (EmDash REST API exposes no revision-history endpoints;
+                      use local Git, EmDash Admin, or EmDash's own built-in MCP /_emdash/api/mcp
+                      [revision_list / revision_restore]).`;
 
 const GUIDE_FOOTER = `
 ========================================================================

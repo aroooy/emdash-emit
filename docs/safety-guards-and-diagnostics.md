@@ -150,3 +150,8 @@ Emit provides exhaustive 0-HTTP search across both articles (`src/sync/article_s
 
 - **Cause**: Fail-closed offline mode is active via `--offline`, `EMIT_OFFLINE=1`, or `.emit/config.json` `offlineMode: true` (`resolveOfflineMode()`).
 - **Solution**: Use 0-HTTP commands (`emit status`, `emit article-search --id <ulid> --show-body`, `emit media-search`, `emit pull <id> --from-snapshot`, `emit new`), or override with `EMIT_OFFLINE=0` when back online.
+
+### Q9: How do I view or restore a post's past revision history?
+
+- **Status**: **Not supported by Emit (Declared Non-Scope)**. The EmDash REST API (`/_emdash/api/openapi.json`) exposes no endpoints to list historical post revisions or fetch past revision snapshots (`/compare` compares only live vs. current draft; `/restore` restores from trash), so Emit does not implement revision history or rollback commands.
+- **Alternatives**: Use local Git history for workspace rollback, or inspect/restore server revisions via the EmDash Admin UI or EmDash's own built-in MCP server (`/_emdash/api/mcp`: `revision_list` / `revision_restore`, separate from Emit's MCP tools).

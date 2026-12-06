@@ -135,15 +135,16 @@ Both CLI and MCP resolve the target instance `origin` through `resolveOriginPrio
 
 `emit init` creates `.emit/config.json` and `.emit/.gitignore` (`ensureEmitGitignore` in `src/utils/config.ts`):
 
-| Key                 | Default                 | Description                                                                                                        |
-| ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `origin`            | `"https://example.com"` | Base URL of the target EmDash instance as persisted on disk.                                                       |
-| `defaultCollection` | `"posts"`               | Default content collection when `--collection` is omitted.                                                         |
-| `defaultLocale`     | `"ja"`                  | Default locale used when scaffolding new drafts via `emit new` / `sync_new`.                                       |
-| `postsSyncLimit`    | `30`                    | Sliding window size per status for batch article pulls (legacy `syncLimit` is also accepted).                      |
-| `mediaSyncLimit`    | `100`                   | Default maximum items fetched by `emit pull-media` and bounded on-demand media resolution walks.                   |
-| `localMediaRefs`    | `true`                  | Default-ON. Rewrites mirrored body image links on disk to article-relative `../../../../media/<storageKey>` paths. |
-| `concurrency`       | `8`                     | Parallel HTTP fetch concurrency during batch pulls.                                                                |
+| Key                       | Default                 | Description                                                                                                        |
+| ------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `origin`                  | `"https://example.com"` | Base URL of the target EmDash instance as persisted on disk.                                                       |
+| `defaultCollection`       | `"posts"`               | Default content collection when `--collection` is omitted.                                                         |
+| `defaultLocale`           | `"ja"`                  | Default locale used when scaffolding new drafts via `emit new` / `sync_new`.                                       |
+| `postsSyncLimit`          | `30`                    | Sliding window size per status for batch article pulls (legacy `syncLimit` is also accepted).                      |
+| `mediaSyncLimit`          | `100`                   | Default maximum items fetched by `emit pull-media` and bounded on-demand media resolution walks.                   |
+| `localMediaRefs`          | `true`                  | Default-ON. Rewrites mirrored body image links on disk to article-relative `../../../../media/<storageKey>` paths. |
+| `concurrency`             | `8`                     | Parallel HTTP fetch concurrency during batch pulls.                                                                |
+| `taxonomyCacheTtlSeconds` | `1800`                  | TTL in seconds for caching remote taxonomy/byline syncs (`0` disables caching; `--refresh-taxonomies` bypasses).   |
 
 - **`.emit/.gitignore` Hygiene**: `initWorkspace()` creates `.emit/.gitignore` covering `cache.db`, `cache.db-wal`, `cache.db-shm`, `cache.db.bak-*`, and `mcp_state.json`. Existing `.emit/.gitignore` files are never overwritten, and Emit never modifies the repository root `.gitignore` (tracking `media/` in Git is the user's decision, per README §6).
 
@@ -151,7 +152,7 @@ Both CLI and MCP resolve the target instance `origin` through `resolveOriginPrio
 
 ## 4. Local SQLite Cache Schema (`.emit/cache.db`)
 
-Emit uses Node.js 22+ built-in `node:sqlite` (`DatabaseSync` in `src/db/cache.ts`, zero native C++ addons) with schema migrations managed in `src/db/migrations.ts` (current schema version: **v10**). If a workspace database carries a higher `PRAGMA user_version` than the running binary supports, Emit halts immediately with `[CACHE_SCHEMA_MISMATCH]`.
+Emit uses Node.js 22+ built-in `node:sqlite` (`DatabaseSync` in `src/db/cache.ts`, zero native C++ addons) with schema migrations managed in `src/db/migrations.ts` (current schema version: **v11**). If a workspace database carries a higher `PRAGMA user_version` than the running binary supports, Emit halts immediately with `[CACHE_SCHEMA_MISMATCH]`.
 
 | Table               | Primary Key       | Purpose & Key Columns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -163,6 +164,7 @@ Emit uses Node.js 22+ built-in `node:sqlite` (`DatabaseSync` in `src/db/cache.ts
 | `snapshot_meta`     | `collection`      | Schema v6: Tracks full-library metadata snapshot capture timestamp (`captured_at`), article/media counts, taxonomy fetch/reuse counts, and capture duration.                                                                                                                                                                                                                                                                                                                                                   |
 | `snapshot_articles` | `id` (ULID)       | Schema v7 / v10: Full-library article metadata & body catalog (`body_source`: `list-live` \| `single-get` \| `list-stale`, `taxonomy_verified`, `comparison_rev`, `categories_json`, `tags_json`, `featured_image`, `seo_json`, `locale`, `bylines_json`, `translation_group` [Schema v10]; `locale IS NULL` identifies pre-v7 legacy rows, `translation_group IS NULL` identifies pre-v10 rows until next `emit snapshot`) for offline search, 0-GET taxonomy filtering, and `--from-snapshot` fallback pull. |
 | `snapshot_media`    | `media_id` (ULID) | Schema v6: Site-wide (collection-independent) full-library media catalog keyed by `media_id` with nullable `storage_key` for offline `media-search` (skipped when `mirroredOnly` is true; cleared when the last `snapshot_meta` row is cleared).                                                                                                                                                                                                                                                               |
+| `sync_metadata`     | `key` (TEXT)      | Schema v11: Generic metadata KV store (`key`, `value`, `updated_at` in epoch seconds) for per-origin TTL timestamps (`taxonomies_synced_at:<origin>`, `bylines_synced_at:<origin>`) and `openapi_max_limit:<origin>`.                                                                                                                                                                                                                                                                                          |
 
 ---
 

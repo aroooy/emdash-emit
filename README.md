@@ -340,7 +340,7 @@ Write your Markdown body here (do not repeat `# Building AI-Powered CMS Tools` a
 Articles migrated from older CMSes can carry pre-existing corruption — e.g. replacement characters (`U+FFFD`) where a byte/UTF-8-unaware pipeline once cut and re-joined text. Recommended recovery flow:
 
 1. **Locate it**: `grep -c $'\uFFFD' content/...` on the local file, then confirm with `content_get` that the corruption also exists remotely (Emit mirrors bodies verbatim; it never introduces `U+FFFD`).
-2. **Hunt for a pristine copy** — revision history, old cache exports, backups, web archives. If none exists, analyze the damage: cut-and-rejoin corruption is often _recoverable from adjacent intact text_ (lost characters may be zero).
+2. **Hunt for a pristine copy** — local Git history, EmDash Admin revisions (`revision_list` / `revision_restore` on `/_emdash/api/mcp`), old cache exports, backups, or web archives (note: Emit itself does not store or fetch post revision history). If none exists, analyze the damage: cut-and-rejoin corruption is often _recoverable from adjacent intact text_ (lost characters may be zero).
 3. **Repair locally and stage as a draft**: edit the Markdown, then `emit push` — on a live article this stages an unpublished draft revision (`published*`), so the live site stays untouched while you verify.
 4. **Preview before publishing**: `emit preview <ULID>` issues a short-lived tokenized URL that renders the draft revision; only then publish with `emit publish` (or `--allow-publish`).
 
