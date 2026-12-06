@@ -153,20 +153,18 @@ describe('Taxonomies Sync Engine', () => {
     // Tags: popular (count 20), trending (count 10, ULID 'Z'), legacy (count 10, ULID 'M')
     expect(summary.tags.map((t) => t.slug)).toEqual(['popular', 'trending', 'legacy']);
 
-    // Test formatTaxonomiesHint
+    // Test formatTaxonomiesHint (v0.3.5 S3: 1-line summary without truncated term dumps)
     const hint = formatTaxonomiesHint(summary, { maxTags: 10 });
-    expect(hint).toContain('- alpha (アルファ高)');
-    expect(hint).toContain('- beta'); // slug.toLowerCase() === name.toLowerCase()
-    expect(hint).toContain('Available Tags:');
-    expect(hint).toContain('popular, trending (トレンド), legacy');
-
-    // Test truncation when maxTags exceeded
+    expect(hint).toBe(
+      'Taxonomies: 2 categories, 3 tags (see categories/<locale>/ and tags/<locale>/)',
+    );
     const truncatedHint = formatTaxonomiesHint(summary, { maxTags: 2 });
-    expect(truncatedHint).toContain('popular, trending (トレンド)');
-    expect(truncatedHint).toContain('(and 1 more in tags/)');
+    expect(truncatedHint).toBe(
+      'Taxonomies: 2 categories, 3 tags (see categories/<locale>/ and tags/<locale>/)',
+    );
   });
 
-  it('formatTaxonomiesHint cleanly omits sections when maxTags or maxCategories is 0', () => {
+  it('formatTaxonomiesHint returns 1-line summary regardless of maxTags or maxCategories', () => {
     const catDir = path.join(tempDir, 'categories');
     const tagDir = path.join(tempDir, 'tags');
     fs.mkdirSync(catDir, { recursive: true });
@@ -178,21 +176,25 @@ describe('Taxonomies Sync Engine', () => {
     const summary = getLocalTaxonomiesSummary(tempDir);
 
     const noTags = formatTaxonomiesHint(summary, { maxTags: 0 });
-    expect(noTags).toContain('Available Categories:');
-    expect(noTags).not.toContain('Available Tags:');
+    expect(noTags).toBe(
+      'Taxonomies: 1 categories, 1 tags (see categories/<locale>/ and tags/<locale>/)',
+    );
 
     const noCats = formatTaxonomiesHint(summary, { maxCategories: 0 });
-    expect(noCats).not.toContain('Available Categories:');
-    expect(noCats).toContain('Available Tags:');
+    expect(noCats).toBe(
+      'Taxonomies: 1 categories, 1 tags (see categories/<locale>/ and tags/<locale>/)',
+    );
   });
 
-  it('handles empty or missing taxonomy directories gracefully', () => {
+  it('handles empty or missing taxonomy directories gracefully with 0-term setup guidance', () => {
     const summary = getLocalTaxonomiesSummary(tempDir);
     expect(summary.categories).toEqual([]);
     expect(summary.tags).toEqual([]);
 
     const hint = formatTaxonomiesHint(summary);
-    expect(hint).toBe('');
+    expect(hint).toBe(
+      'Taxonomies: 0 terms cached locally — run "emit pull" (or "emit pull-taxonomies") to sync, or "emit new-term" to draft locally.',
+    );
   });
 
   it('preserves existing local YAMLs and skips pruning when remote fetch fails (500)', async () => {
@@ -266,11 +268,12 @@ describe('Taxonomies Sync Engine', () => {
     expect(maps.slugToId.tag['%E0%A4%A']).toBe('01M6TAG1');
     expect(maps.slugToId.tag['MalformedTag']).toBe('01M6TAG1');
 
-    // formatTaxonomiesHint decodes percent-encoded slugs and omits redundant name in parenthesis
+    // formatTaxonomiesHint returns concise 1-line summary
     const summary = getLocalTaxonomiesSummary(tempDir);
     const hint = formatTaxonomiesHint(summary);
-    expect(hint).toContain('未分類');
-    expect(hint).not.toContain('"%e6%9c%aa%e5%88%86%e9%a1%9e" (未分類)');
+    expect(hint).toBe(
+      'Taxonomies: 3 categories, 1 tags (see categories/<locale>/ and tags/<locale>/)',
+    );
 
     // loadLocalTaxonomyCandidates indexes both canonical and decoded slugs in slugToName
     const candidates = loadLocalTaxonomyCandidates(tempDir);

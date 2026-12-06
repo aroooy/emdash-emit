@@ -236,11 +236,11 @@ describe('Emit MCP Server', () => {
       title: 'My New Post',
     });
     expect(res.content[0].text).toContain('Created new draft article');
-    expect(res.content[0].text).toContain('Available Categories:');
-    expect(res.content[0].text).toContain('- tech (技術)');
-    expect(res.content[0].text).toContain('Available Tags:');
-    expect(res.content[0].text).toContain('nodejs');
-    expect(res.content[0].text).not.toContain('nodejs (nodejs)');
+    expect(res.content[0].text).toContain(
+      'Taxonomies: 1 categories, 1 tags (see categories/<locale>/ and tags/<locale>/)',
+    );
+    expect(res.content[0].text).not.toContain('Available Categories:');
+    expect(res.content[0].text).not.toContain('Available Tags:');
   });
 
   it('sync_new accepts extended arguments (categories, tags, description, featuredImage) and shows Assigned confirmation and warnings (v0.1.20)', async () => {
@@ -294,8 +294,10 @@ describe('Emit MCP Server', () => {
     expect(text).toContain('⚠️ Warnings:');
     expect(text).toContain("Unknown category slug 'unknown-cat'");
     expect(text).toContain("Unknown tag slug 'unknown-tag'");
-    expect(text).toContain('Available Categories:');
-    expect(text).toContain('- tech (技術)');
+    expect(text).toContain(
+      'Taxonomies: 1 categories, 1 tags (see categories/<locale>/ and tags/<locale>/)',
+    );
+    expect(text).not.toContain('Available Categories:');
   });
 
   it('sync_new with translationOf and no slug shows the inherited slug, not undefined (v0.2.6 R4) and declares client-side ULID as not-yet-remote (v0.2.6 R5)', async () => {
@@ -409,18 +411,19 @@ describe('Emit MCP Server', () => {
 
     const res = await registered['sync_pull'].handler({});
     expect(res.content[0].text).toContain('Synced 0 articles');
-    expect(res.content[0].text).toContain('Available Categories:');
-    expect(res.content[0].text).toContain('- tech (技術)');
-    expect(res.content[0].text).toContain('Available Tags:');
-    expect(res.content[0].text).toContain('nodejs');
+    expect(res.content[0].text).toContain(
+      'Taxonomies: 1 categories, 1 tags (see categories/<locale>/ and tags/<locale>/)',
+    );
+    expect(res.content[0].text).not.toContain('Available Categories:');
 
     // Test sync_pull with postsOnly: true still shows local hint without remote taxonomy sync message
     mockFetch.mockClear();
     const resPostsOnly = await registered['sync_pull'].handler({ postsOnly: true });
     expect(resPostsOnly.content[0].text).toContain('Synced 0 articles');
-    expect(resPostsOnly.content[0].text).not.toContain('Taxonomies:');
-    expect(resPostsOnly.content[0].text).toContain('Available Categories:');
-    expect(resPostsOnly.content[0].text).toContain('- tech (技術)');
+    expect(resPostsOnly.content[0].text).not.toContain('✅ Taxonomies:');
+    expect(resPostsOnly.content[0].text).toContain(
+      'Taxonomies: 1 categories, 1 tags (see categories/<locale>/ and tags/<locale>/)',
+    );
     // Remote taxonomy endpoints should not have been called
     expect(mockFetch).not.toHaveBeenCalledWith(
       expect.stringContaining('/taxonomies/category/terms'),

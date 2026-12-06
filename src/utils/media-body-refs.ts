@@ -165,6 +165,42 @@ export function canonicalToLocalMediaRefs(
 }
 
 /**
+ * Rewrites local mirror references (`media/<storageKey>` or `../../media/<storageKey>`)
+ * back into canonical EmDash media URLs (`/_emdash/api/media/file/<storageKey>`) in memory.
+ * Respects backtick code fences and opaque `<!--ec:block ... -->` fences.
+ */
+export function canonicalizeArticleMediaRefs(
+  body: string,
+  candidateStorageKeys: Iterable<string> = EMPTY_STORAGE_KEY_CANDIDATES,
+): string {
+  const lines = body.split('\n');
+  const standaloneRegex = /^(!\[([^\]]*)\]\()([^)]+)(\))$/;
+  let inBacktickFence = false;
+
+  return lines
+    .map((line) => {
+      const hasCr = line.endsWith('\r');
+      const raw = hasCr ? line.slice(0, -1) : line;
+      const trimmed = raw.trim();
+      if (/^```/.test(trimmed)) {
+        inBacktickFence = !inBacktickFence;
+        return line;
+      }
+      if (inBacktickFence || !trimmed || /^<!--ec:block\s/.test(trimmed)) return line;
+
+      const match = trimmed.match(standaloneRegex);
+      if (!match || !isLocalMediaRef(match[3])) return line;
+
+      const storageKey = storageKeyFromMirrorRef(match[3], candidateStorageKeys);
+      if (!storageKey) return line;
+
+      const rewritten = `${match[1]}${MEDIA_FILE_ROUTE_PREFIX}${storageKey}${match[4]}`;
+      return hasCr ? `${rewritten}\r` : rewritten;
+    })
+    .join('\n');
+}
+
+/**
  * Resolves a local mirror reference back to its storageKey.
  *
  * A reference that spells a storageKey outright (`media/<storageKey>` or the article-relative

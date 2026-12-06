@@ -347,6 +347,11 @@ export async function pushArticle(
       fetchFn,
       warnings,
     });
+    if (taxFailures.some((f) => f.status >= 400 && f.status < 500)) {
+      options.cache.deleteSyncMetadata(
+        `taxonomies_synced_at:${options.origin.trim().replace(/\/+$/, '')}`,
+      );
+    }
     timings.taxonomyApplyMs = Date.now() - tTaxApplyCreate;
 
     const tCommitCreate = Date.now();
@@ -640,6 +645,11 @@ export async function pushArticle(
             remoteTaxAudit,
           });
       if (!canSkipTaxonomyPost) {
+        if (taxFailures.some((f) => f.status >= 400 && f.status < 500)) {
+          options.cache.deleteSyncMetadata(
+            `taxonomies_synced_at:${options.origin.trim().replace(/\/+$/, '')}`,
+          );
+        }
         timings.taxonomyApplyMs = Date.now() - tTaxApplyUpdate;
       }
 

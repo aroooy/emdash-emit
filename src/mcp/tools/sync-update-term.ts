@@ -73,6 +73,11 @@ export function registerSyncUpdateTermTool(
           clearParent: args.clearParent,
           description: args.description,
         });
+        if (!res.isDraft) {
+          ctx.cache.deleteSyncMetadata(
+            `taxonomies_synced_at:${ctx.origin.trim().replace(/\/+$/, '')}`,
+          );
+        }
 
         return formatToolSuccess(
           {

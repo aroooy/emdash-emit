@@ -24,7 +24,10 @@ import { ApiError } from '../../client/error.js';
 import { createAuthedFetch } from '../../client/http.js';
 import { unwrapEnvelope, unwrapItem, extractRev } from '../../client/api.js';
 import { articleContentEndpoint, openApiEndpoint } from '../../client/endpoints.js';
+import type { CacheDatabase } from '../../db/cache.js';
 import type { ListRemoteArticlesOptions, RemoteArticleItem } from './types.js';
+
+const OPENAPI_MAX_LIMIT_TTL_SECONDS = 86400;
 
 /**
  * Resolves the canonical article title from remote data symmetrically across
@@ -50,8 +53,25 @@ export function extractCanonicalRemoteTitle(
 export async function getRemoteMaxBatchLimit(options: {
   origin: string;
   token?: string;
+  cache?: CacheDatabase;
   fetchFn?: typeof fetch;
 }): Promise<number> {
+  const normalizedOrigin = options.origin.trim().replace(/\/+$/, '');
+  const cacheKey = `openapi_max_limit:${normalizedOrigin}`;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (options.cache) {
+    const cached = options.cache.getSyncMetadata(cacheKey);
+    const parsedVal = cached ? Number(cached.value) : NaN;
+    if (
+      cached &&
+      Number.isFinite(parsedVal) &&
+      parsedVal > 0 &&
+      nowSec - cached.updatedAt < OPENAPI_MAX_LIMIT_TTL_SECONDS
+    ) {
+      return parsedVal;
+    }
+  }
+
   const fetchFn = options.fetchFn || fetch;
   try {
     const url = openApiEndpoint(options.origin);
@@ -74,11 +94,14 @@ export async function getRemoteMaxBatchLimit(options: {
       const limitParam = params.find((p) => p.name === 'limit');
       const schema = (limitParam?.schema || {}) as Record<string, unknown>;
       if (typeof schema.maximum === 'number' && schema.maximum > 0) {
+        if (options.cache) {
+          options.cache.setSyncMetadata(cacheKey, String(schema.maximum), nowSec);
+        }
         return schema.maximum;
       }
     }
   } catch {
-    // Ignore network or parse error, fallback to safe 100
+    // Ignore network or parse error, fallback to safe 100 (never cache failures)
   }
   return 100;
 }

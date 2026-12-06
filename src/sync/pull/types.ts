@@ -154,6 +154,7 @@ export interface ListRemoteArticlesOptions {
   batchSize?: number;
   locale?: string;
   onLocaleFilterFallback?: (reason: string) => void;
+  cache?: CacheDatabase;
   fetchFn?: typeof fetch;
 }
 

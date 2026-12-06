@@ -221,6 +221,10 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
         .boolean()
         .optional()
         .describe('Skip remote taxonomy pre-audit check before pushing'),
+      refreshTaxonomies: z
+        .boolean()
+        .optional()
+        .describe('Force remote taxonomy sync before pushing even within cache TTL'),
       revive: z
         .boolean()
         .optional()
@@ -284,6 +288,11 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
             refreshToken: ctx.auth.refreshToken,
             defaultLocale: ctx.config.defaultLocale,
           });
+          if (promoted.length > 0) {
+            ctx.cache.deleteSyncMetadata(
+              `taxonomies_synced_at:${origin.trim().replace(/\/+$/, '')}`,
+            );
+          }
           return formatToolSuccess(
             {
               promotedCount: promoted.length,
@@ -313,6 +322,8 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
             noTaxonomyAudit,
             localMediaRefs:
               args.localMediaRefs === undefined ? ctx.config.localMediaRefs : args.localMediaRefs,
+            taxonomyCacheTtlSeconds: ctx.config.taxonomyCacheTtlSeconds,
+            refreshTaxonomies: args.refreshTaxonomies,
           });
           return formatToolSuccess(
             buildPushBatchSummary(batch, ctx.root, ctx.cache, ctx.config.defaultCollection),

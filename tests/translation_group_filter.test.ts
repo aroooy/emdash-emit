@@ -39,7 +39,7 @@ describe('v0.2.10 S1: translationGroup first-class filter & Schema v10', () => {
     raw.close();
 
     const migrated = new CacheDatabase(dbPath);
-    expect(CURRENT_CACHE_SCHEMA_VERSION).toBe(10);
+    expect(CURRENT_CACHE_SCHEMA_VERSION).toBe(11);
     const cols = new DatabaseSync(dbPath)
       .prepare("PRAGMA table_info('snapshot_articles');")
       .all() as Array<{ name: string }>;

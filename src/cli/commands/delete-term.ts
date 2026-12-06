@@ -81,6 +81,11 @@ export function registerDeleteTermCommand(
             refreshToken: ctx.auth?.refreshToken,
             cache: ctx.cache,
           });
+          if (!result.dryRun && !result.isDraft) {
+            ctx.cache.deleteSyncMetadata(
+              `taxonomies_synced_at:${ctx.origin.trim().replace(/\/+$/, '')}`,
+            );
+          }
 
           if (result.dryRun) {
             console.log(`\n🔍 [DRY-RUN PREVIEW] ${result.taxonomy} "${result.slug}"`);

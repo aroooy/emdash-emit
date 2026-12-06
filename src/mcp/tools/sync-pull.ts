@@ -163,6 +163,10 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
         .describe(
           'One-shot override for maximum ARTICLES per status window (defaults to config.postsSyncLimit or 30; does not mutate .emit/config.json)',
         ),
+      refreshTaxonomies: z
+        .boolean()
+        .optional()
+        .describe('Force remote categories/tags/bylines sync even within cache TTL'),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>
@@ -413,6 +417,8 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
           prune: shouldPrune,
           localMediaRefs,
           postsOnly,
+          taxonomyCacheTtlSeconds: ctx.config.taxonomyCacheTtlSeconds,
+          refreshTaxonomies: args.refreshTaxonomies,
           // Local-first media mirroring is default-ON for a batch pull; postsOnly skips it, matching the CLI.
           // The shared walk is bounded by `mediaSyncLimit`, matching the CLI too.
           mediaSync: !postsOnly,
@@ -435,7 +441,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
         // v0.2.6 R3: termHints:false drops the hint block (batch token budget), taxonomies still sync.
         if (args.termHints !== false) {
           const taxSummary = getLocalTaxonomiesSummary(ctx.root);
-          const taxHint = formatTaxonomiesHint(taxSummary, { maxTags: 60 });
+          const taxHint = formatTaxonomiesHint(taxSummary);
           if (taxHint) {
             taxonomiesMsg += `\n\n${taxHint}`;
           }
@@ -515,7 +521,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
   // sync_pull_taxonomies
   server.tool(
     'sync_pull_taxonomies',
-    'Pull remote categories and tags into local YAML definitions (categories/<locale>/<id>-<name>.yaml and tags/<locale>/<id>-<name>.yaml) and return formatted available categories/tags hints (up to 200 tags). Use before writing articles to inspect valid category and tag IDs/slugs.',
+    'Pull remote categories and tags into local YAML definitions (categories/<locale>/<id>-<name>.yaml and tags/<locale>/<id>-<name>.yaml) and return a concise taxonomy summary. Use categories/<locale>/ and tags/<locale>/ to inspect valid category and tag IDs/slugs.',
     {
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
@@ -527,9 +533,17 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
           token: ctx.auth.token,
           refreshToken: ctx.auth.refreshToken,
         });
+        if (!res.categoriesFailed && !res.tagsFailed) {
+          const normalizedOrigin = ctx.origin.trim().replace(/\/+$/, '');
+          ctx.cache.setSyncMetadata(
+            `taxonomies_synced_at:${normalizedOrigin}`,
+            '1',
+            Math.floor(Date.now() / 1000),
+          );
+        }
 
         const taxSummary = getLocalTaxonomiesSummary(ctx.root);
-        const taxHint = formatTaxonomiesHint(taxSummary, { maxTags: 200 });
+        const taxHint = formatTaxonomiesHint(taxSummary);
         const hintBlock = taxHint ? `\n\n${taxHint}` : '';
 
         const statusLine =

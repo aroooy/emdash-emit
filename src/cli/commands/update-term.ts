@@ -72,6 +72,11 @@ export function registerUpdateTermCommand(
           clearParent: options.clearParent === true,
           description: options.description,
         });
+        if (!res.isDraft) {
+          ctx.cache.deleteSyncMetadata(
+            `taxonomies_synced_at:${ctx.origin.trim().replace(/\/+$/, '')}`,
+          );
+        }
 
         console.log(`✅ Updated ${res.isDraft ? 'staged draft ' : ''}${taxonomy} term (${res.id})`);
         if (res.filePath) {

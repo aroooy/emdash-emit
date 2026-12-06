@@ -166,7 +166,7 @@ export function registerSyncNewTool(server: McpServer, resolveContext: ContextRe
           const taxSummary = getLocalTaxonomiesSummary(ctx.root, {
             locale: args.locale || ctx.config.defaultLocale,
           });
-          const taxHint = formatTaxonomiesHint(taxSummary, { maxTags: 60 });
+          const taxHint = formatTaxonomiesHint(taxSummary);
           hintBlock = taxHint ? `\n\n${taxHint}` : '';
         }
 

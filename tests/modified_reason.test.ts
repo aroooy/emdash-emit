@@ -382,4 +382,28 @@ describe('ModifiedReason & Diff Clarity (v0.3.4)', () => {
     expect(statusPayload.actionRequired[0]?.modifiedReason).toBe(coreDiff.modifiedReason);
     expect(diffRes.content[0]!.text).toContain(coreDiff.formattedOutput);
   });
+
+  it('S1 characterization (Request 43): canonical baseline vs disk-spelling mirror on disk resolves synced without [ws]', () => {
+    const id = '01M9S1CH000000000000000001';
+    const storageKey = '01M9MED0000000000000000003.jpg';
+    fs.mkdirSync(path.join(tempDir, 'media'), { recursive: true });
+    fs.writeFileSync(path.join(tempDir, 'media', storageKey), 'img');
+    fs.writeFileSync(
+      path.join(tempDir, 'media', '01M9MED0000000000000000003.yaml'),
+      `id: 01M9MEDREC0000000000000003\nstorageKey: ${storageKey}\nmimeType: image/jpeg\n`,
+    );
+
+    const { relPath } = seedSyncedArticle({
+      id,
+      slug: 's1-char',
+      body: `Hello\n\n![alt](/_emdash/api/media/file/${storageKey})`,
+      diskBody: `Hello\n\n![alt](../../../../media/${storageKey})`,
+    });
+
+    const diff = inspectArticleDiff({ workspaceRoot: tempDir, cache, filePath: relPath });
+    const status = getWorkspaceStatus(tempDir, cache, 'posts');
+    expect(diff.status).toBe('synced');
+    expect(diff.modifiedReason).toBeUndefined();
+    expect(status.items[0]?.syncStatus).toBe('synced');
+  });
 });

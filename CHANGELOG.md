@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.5] - 2026-12-06
+
+### Added
+
+- **`emit diff --canonical` / MCP `sync_diff({ canonical: true })`**:
+  - Added read-only `canonicalizeArticleMediaRefs()` (`src/utils/media-body-refs.ts`) and `canonical?: boolean` on `inspectArticleDiff()` (`src/sync/diff.ts`) to compare canonical EmDash media URLs (`/_emdash/api/media/file/<storageKey>`) instead of local relative paths (`../../../../media/<storageKey>`) without modifying disk files.
+- **Taxonomy, Byline & OpenAPI TTL Caching (D1/HTTP Cost Reduction)**:
+  - Upgraded `.emit/cache.db` to **Schema v11** (`src/db/migrations.ts`) with a generic `sync_metadata` key-value table (`getSyncMetadata`, `setSyncMetadata`, `deleteSyncMetadata` in `src/db/cache.ts`).
+  - Added `taxonomyCacheTtlSeconds` in `.emit/config.json` (default `1800`s / 30 min) and `--refresh-taxonomies` / `refreshTaxonomies: true` on `pull` and `push` to skip redundant `pullTaxonomies()` and `syncRemoteBylines()` HTTP calls within TTL while auto-invalidating `taxonomies_synced_at:<origin>` on 4xx `TaxonomySyncFailure`, `update-term`, `delete-term`, and `termsOnly` promotions.
+  - Cached `/_emdash/api/openapi.json` max batch limit (`openapi_max_limit:<origin>`, 24h TTL, success-only) in `getRemoteMaxBatchLimit()` (`src/sync/pull/list.ts`), passing `cache` from `orchestrator.ts` and `snapshot/index.ts`.
+
+### Changed & Fixed
+
+- **1-Line Taxonomy Summary (Context Hygiene)**:
+  - Replaced truncated `maxTags` taxonomy hint dumps in `formatTaxonomiesHint()` (`src/sync/taxonomies.ts`) and callers (`new`, `pull`, `pull-taxonomies`, `sync_new`, `sync_pull`, `sync_pull_taxonomies`) with a concise 1-line summary (`Taxonomies: X categories, Y tags (see categories/<locale>/ and tags/<locale>/)`, or 0-term setup guidance). `--no-term-hints` / `termHints: false` remains accepted for backward compatibility.
+- **Characterization Gate for Request 43 (`canonical` vs `disk-spelling`)**:
+  - Added regression coverage in `tests/modified_reason.test.ts` verifying that canonical baselines matched against localized `disk-spelling` mirrors resolve cleanly as `synced` rather than `[ws]`.
+
+---
+
 ## [0.3.4] - 2026-12-06
 
 ### Added

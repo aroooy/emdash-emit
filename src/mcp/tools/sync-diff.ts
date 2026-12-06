@@ -39,6 +39,10 @@ export function registerSyncDiffTool(server: McpServer, resolveContext: ContextR
           'Relative path to the markdown file to inspect (e.g. "content/posts/ja/draft/20261103_01...-my-article.md")',
         ),
       id: z.string().optional().describe('Article ID (ULID) to inspect'),
+      canonical: z
+        .boolean()
+        .optional()
+        .describe('Compare canonical EmDash URLs instead of local media refs (read-only)'),
       offload: z
         .enum(['auto', 'never', 'always'])
         .optional()
@@ -54,6 +58,7 @@ export function registerSyncDiffTool(server: McpServer, resolveContext: ContextR
           cache: ctx.cache,
           filePath: args.filePath,
           id: args.id,
+          canonical: args.canonical,
         });
         const offloadMode: OffloadMode = args.offload ?? 'auto';
         const diffText = inspection.formattedOutput;

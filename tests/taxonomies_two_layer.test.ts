@@ -471,9 +471,11 @@ describe('Taxonomies Two-Layer Representation (v0.1.26)', () => {
       expect(summary.categories[0].id).toBe(maps.slugToId.category[sharedRawSlug]);
       expect(summary.categories[0].id).toBe(maps.slugToId.category['共有スラッグ']);
 
+      expect(summary.categories[0].name).toBe('勝者カテゴリ');
       const hint = formatTaxonomiesHint(summary);
-      expect(hint).toContain('共有スラッグ (勝者カテゴリ)');
-      expect(hint).not.toContain('敗者カテゴリ');
+      expect(hint).toBe(
+        'Taxonomies: 1 categories, 0 tags (see categories/<locale>/ and tags/<locale>/)',
+      );
     });
 
     it('rejects ambiguous name aliases shared across multiple terms', () => {

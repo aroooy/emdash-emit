@@ -31,6 +31,7 @@ import { parseMarkdownLenient } from '../utils/frontmatter.js';
 import { calculateHash, findLocalFilesByUlid } from './workspace/index.js';
 import { reconstructBaseline } from './baseline-reconstruction.js';
 import { formatRevForDisplay } from '../client/api.js';
+import { canonicalizeArticleMediaRefs } from '../utils/media-body-refs.js';
 
 export interface DiffResult {
   hasChanges: boolean;
@@ -211,6 +212,7 @@ export function inspectArticleDiff(options: {
   cache: CacheDatabase;
   filePath?: string;
   id?: string;
+  canonical?: boolean;
 }): ArticleDiffInspection {
   const { id: targetId, filePath: targetFile } = resolveArticleTarget(options);
 
@@ -300,13 +302,17 @@ export function inspectArticleDiff(options: {
   const isModified = syncState
     ? (syncState.localHash !== currentHash && !reconstructed.matchesDisk) || hasPendingFlag
     : true;
-  const baseForCompare =
-    reconstructed.diskSpellingMarkdown === reconstructed.canonicalMarkdown ||
-    reconstructed.matchesDisk
+  const baseForCompare = options.canonical
+    ? reconstructed.canonicalMarkdown
+    : reconstructed.diskSpellingMarkdown === reconstructed.canonicalMarkdown ||
+        reconstructed.matchesDisk
       ? reconstructed.diskSpellingMarkdown
       : reconstructed.canonicalMarkdown;
+  const localForCompare = options.canonical
+    ? canonicalizeArticleMediaRefs(localContent)
+    : localContent;
   const displayRev = formatRevForDisplay(baseSnapshot.rev);
-  const diffResult = computeContextDiff(baseForCompare, localContent, {
+  const diffResult = computeContextDiff(baseForCompare, localForCompare, {
     baseLabel: `base [rev: ${displayRev}]`,
     localLabel: `local [${targetFile}]`,
   });

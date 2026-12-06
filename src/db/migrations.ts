@@ -25,7 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getPackageVersion } from '../utils/version.js';
 
-export const CURRENT_CACHE_SCHEMA_VERSION = 10;
+export const CURRENT_CACHE_SCHEMA_VERSION = 11;
 
 function pruneBackups(dbPath: string): void {
   if (dbPath === ':memory:') return;
@@ -232,6 +232,14 @@ export function runCacheMigrations(db: DatabaseSync, dbPath = ':memory:'): void 
     );
     CREATE INDEX IF NOT EXISTS idx_snapshot_media_storage_key ON snapshot_media (storage_key);
     CREATE INDEX IF NOT EXISTS idx_snapshot_media_created_at ON snapshot_media (created_at);
+  `);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS sync_metadata (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
   `);
 
   const versionRow = db.prepare('PRAGMA user_version;').get() as

@@ -8,6 +8,9 @@ exports[`CLI Batch Pull Characterization Snapshots (v0.1.37 Phase 1 Part C) > ba
     "Syncing categories and tags...",
     "Fetching articles from remote (posts, status: all, window: 30/status per collection, concurrency: 8)...",
     "  ✅ Taxonomies: 0 categories, 0 tags",
+    "
+Taxonomies: 0 terms cached locally — run "emit pull" (or "emit pull-taxonomies") to sync, or "emit new-term" to draft locally.
+",
     "  [1/1] ✅ Pulled alpha -> content/posts/ja/published/20260101_01M67P0MBMJQQXH2K95HHCYRYA-Article-alpha.md",
     "
 🎉 Articles: 1 total [1 published, 0 draft] (1 updated, 0 skipped/up-to-date)",
@@ -26,6 +29,9 @@ exports[`CLI Batch Pull Characterization Snapshots (v0.1.37 Phase 1 Part C) > ba
     "Syncing categories and tags...",
     "Fetching articles from remote (posts, status: all, window: 30/status per collection, concurrency: 8)...",
     "  ✅ Taxonomies: 0 categories, 0 tags",
+    "
+Taxonomies: 0 terms cached locally — run "emit pull" (or "emit pull-taxonomies") to sync, or "emit new-term" to draft locally.
+",
     "  [1/2] ✅ Pulled alpha -> content/posts/ja/published/20260101_01M67P0MBMJQQXH2K95HHCYRYA-Article-alpha.md",
     "    💡 Preserved 1 styled/custom block(s) (<!--ec:block ... -->) retaining alignment/layout.",
     "  [2/2] 🗑️  Pruned gamma -> content/posts/ja/published/20260101_01M67OLDARTICLE0000000000-gamma.md",
@@ -47,11 +53,7 @@ exports[`CLI Batch Pull Characterization Snapshots (v0.1.37 Phase 1 Part C) > ba
     "Fetching articles from remote (posts, status: all, window: 30/status per collection, concurrency: 8)...",
     "  ✅ Taxonomies: 1 categories, 2 tags",
     "
-Available Categories:
-  - camera
-
-Available Tags:
-  - webdev, camera
+Taxonomies: 1 categories, 2 tags (see categories/<locale>/ and tags/<locale>/)
 ",
     "  [1/2] ✅ Pulled alpha -> content/posts/ja/published/20260101_01M67P0MBMJQQXH2K95HHCYRYA-Article-alpha.md",
     "    💡 Preserved 1 styled/custom block(s) (<!--ec:block ... -->) retaining alignment/layout.",
@@ -75,6 +77,9 @@ exports[`CLI Batch Pull Characterization Snapshots (v0.1.37 Phase 1 Part C) > ba
   "out": [
     "Syncing categories and tags...",
     "Fetching articles from remote (posts, status: all, window: 30/status per collection, concurrency: 8)...",
+    "
+Taxonomies: 0 terms cached locally — run "emit pull" (or "emit pull-taxonomies") to sync, or "emit new-term" to draft locally.
+",
     "  [1/1] ✅ Pulled alpha -> content/posts/ja/published/20260101_01M67P0MBMJQQXH2K95HHCYRYA-Article-alpha.md",
     "    💡 Preserved 1 styled/custom block(s) (<!--ec:block ... -->) retaining alignment/layout.",
     "
@@ -114,6 +119,9 @@ exports[`CLI Batch Pull Characterization Snapshots (v0.1.37 Phase 1 Part C) > ba
     "Syncing categories and tags...",
     "Fetching articles from remote (posts, status: all, window: 30/status per collection, concurrency: 8)...",
     "  ✅ Taxonomies: 0 categories, 0 tags",
+    "
+Taxonomies: 0 terms cached locally — run "emit pull" (or "emit pull-taxonomies") to sync, or "emit new-term" to draft locally.
+",
     "No remote articles found.",
   ],
   "raw": [],

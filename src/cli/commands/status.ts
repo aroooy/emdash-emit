@@ -359,11 +359,12 @@ export function registerStatusInitCommands(
       '-c, --collection <collection>',
       'Collection to check when omitting filePath (default: posts)',
     )
+    .option('--canonical', 'Compare canonical EmDash URLs instead of local media refs (read-only)')
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
     .action(
       (
         filePath: string | undefined,
-        options: { id?: string; collection?: string; profile?: string },
+        options: { id?: string; collection?: string; canonical?: boolean; profile?: string },
       ) => {
         try {
           const ctx = resolveContext(options.profile);
@@ -393,6 +394,7 @@ export function registerStatusInitCommands(
                 workspaceRoot: ctx.root,
                 cache: ctx.cache,
                 filePath: item.filePath,
+                canonical: Boolean(options.canonical),
               });
               if (inspection.ok) {
                 console.log(inspection.formattedOutput);
@@ -408,6 +410,7 @@ export function registerStatusInitCommands(
             cache: ctx.cache,
             filePath,
             id: options.id,
+            canonical: Boolean(options.canonical),
           });
 
           if (!inspection.ok) {

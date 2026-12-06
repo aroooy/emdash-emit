@@ -197,7 +197,7 @@ function printBatchTaxonomyHint(
   printTaxonomySyncSummary(taxResult, '  ', 'Taxonomies:');
   if (!showHint) return;
   const taxSummary = getLocalTaxonomiesSummary(workspaceRoot);
-  const taxHint = formatTaxonomiesHint(taxSummary, { maxTags: 30 });
+  const taxHint = formatTaxonomiesHint(taxSummary);
   if (taxHint) {
     console.log(`\n${taxHint}\n`);
   }
@@ -282,6 +282,8 @@ async function runBatchPull(
     metadataOnly?: boolean;
     /** v0.2.6 R3: --no-term-hints suppresses only the hint block (taxonomy sync still runs). */
     termHints?: boolean;
+    /** v0.3.5 S4: Bypass taxonomy/byline TTL cache. */
+    refreshTaxonomies?: boolean;
   },
 ): Promise<void> {
   const { explicitCollection, collection, status, postsOnly, localMediaRefs } = args;
@@ -332,6 +334,8 @@ async function runBatchPull(
     concurrency,
     prune: args.prune,
     postsOnly,
+    taxonomyCacheTtlSeconds: ctx.config.taxonomyCacheTtlSeconds,
+    refreshTaxonomies: args.refreshTaxonomies,
     onTaxonomySync: (taxResult) =>
       printBatchTaxonomyHint(taxResult, ctx.root, args.termHints !== false),
     // Local-first media mirroring is default-ON for a batch pull. `--posts-only` skips it entirely;
@@ -385,6 +389,10 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
     )
     .option('--force', 'Force overwrite local files and bypass differential skip')
     .option('--posts-only', 'Skip automatic taxonomy (categories/tags) sync. Pull articles only.')
+    .option(
+      '--refresh-taxonomies',
+      'Force remote categories/tags/bylines sync even within cache TTL',
+    )
     .option(
       '--no-term-hints',
       'Skip the available categories/tags hint block after batch pull (taxonomies still sync)',
@@ -626,6 +634,7 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
             includeMedia,
             metadataOnly: options.metadataOnly,
             termHints: options.termHints,
+            refreshTaxonomies: options.refreshTaxonomies === true,
           });
         } else {
           // Single article mode: pull article and synchronize taxonomies (unless --posts-only)
@@ -757,9 +766,17 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
           token: ctx.auth.token,
           refreshToken: ctx.auth.refreshToken,
         });
+        if (!res.categoriesFailed && !res.tagsFailed) {
+          const normalizedOrigin = ctx.origin.trim().replace(/\/+$/, '');
+          ctx.cache.setSyncMetadata(
+            `taxonomies_synced_at:${normalizedOrigin}`,
+            '1',
+            Math.floor(Date.now() / 1000),
+          );
+        }
         printTaxonomySyncSummary(res, '', 'Successfully synced taxonomies:', '.');
         const taxSummary = getLocalTaxonomiesSummary(ctx.root);
-        const taxHint = formatTaxonomiesHint(taxSummary, { maxTags: 60 });
+        const taxHint = formatTaxonomiesHint(taxSummary);
         if (taxHint) {
           console.log(`\n${taxHint}`);
         }

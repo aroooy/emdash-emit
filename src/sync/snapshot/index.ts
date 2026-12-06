@@ -194,6 +194,7 @@ export async function captureWorkspaceSnapshot(
       refreshToken: options.refreshToken,
       status: 'all',
       all: true,
+      cache: options.cache,
       fetchFn,
     });
 

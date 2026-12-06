@@ -133,6 +133,10 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
       'Force remote taxonomy pre-audit even if noTaxonomyAudit is enabled in .emit/config.json',
     )
     .option('--no-taxonomy-audit', 'Skip remote taxonomy pre-audit check before pushing')
+    .option(
+      '--refresh-taxonomies',
+      'Force remote taxonomy sync before pushing even within cache TTL',
+    )
     .option('--revive', 'Intentionally revive and push a delete-pending article')
     .option('-f, --force', 'Force push and overwrite conflicting taxonomy states')
     .option('--verify-live', 'Opt-in smoke check on liveUrl and og:image after live publish')
@@ -189,6 +193,8 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
             allowModifiedOpaqueBlocks: options.allowModifiedOpaqueBlocks,
             noTaxonomyAudit,
             localMediaRefs,
+            taxonomyCacheTtlSeconds: ctx.config.taxonomyCacheTtlSeconds,
+            refreshTaxonomies: options.refreshTaxonomies === true,
           });
 
           if (pushResult.invalid > 0) {

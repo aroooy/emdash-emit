@@ -834,45 +834,19 @@ export function getLocalTaxonomiesSummary(
 }
 
 /**
- * Formats local categories and tags into a concise hint text for AI prompts and CLI outputs.
- * Omits redundant name in parenthesis if slug and name are identical (case-insensitive).
+ * Formats local categories and tags into a concise 1-line summary (or 0-term setup guidance)
+ * instead of dumping truncated term lists into AI context.
  */
 export function formatTaxonomiesHint(
   summary: LocalTaxonomiesSummary,
-  options?: FormatTaxonomiesHintOptions,
+  _options?: FormatTaxonomiesHintOptions,
 ): string {
-  const maxCategories = options?.maxCategories ?? DEFAULT_MAX_CATEGORIES;
-  const maxTags = options?.maxTags ?? DEFAULT_MAX_TAGS;
-
-  const formatItem = (item: LocalTaxonomyItem): string => {
-    const decodedSlug = tryDecodeTaxonomyTerm(item.slug);
-    const formattedSlug = formatYamlScalar(decodedSlug);
-    return decodedSlug.trim().toLowerCase() === item.name.trim().toLowerCase()
-      ? formattedSlug
-      : `${formattedSlug} (${item.name})`;
-  };
-
-  const sections: string[] = [];
-
-  if (summary.categories.length > 0 && maxCategories > 0) {
-    const visibleCats = summary.categories.slice(0, maxCategories);
-    const catLines = visibleCats.map((c) => `  - ${formatItem(c)}`);
-    const moreCats =
-      summary.categories.length > maxCategories
-        ? `\n  ...and ${summary.categories.length - maxCategories} more in categories/`
-        : '';
-    sections.push(`Available Categories:\n${catLines.join('\n')}${moreCats}`);
+  const catCount = summary.categories.length;
+  const tagCount = summary.tags.length;
+  if (catCount === 0 && tagCount === 0) {
+    return 'Taxonomies: 0 terms cached locally — run "emit pull" (or "emit pull-taxonomies") to sync, or "emit new-term" to draft locally.';
   }
-
-  if (summary.tags.length > 0 && maxTags > 0) {
-    const visibleTags = summary.tags.slice(0, maxTags);
-    const tagStrings = visibleTags.map((t) => formatItem(t));
-    const moreTags =
-      summary.tags.length > maxTags ? ` (and ${summary.tags.length - maxTags} more in tags/)` : '';
-    sections.push(`Available Tags:\n  - ${tagStrings.join(', ')}${moreTags}`);
-  }
-
-  return sections.join('\n\n');
+  return `Taxonomies: ${catCount} categories, ${tagCount} tags (see categories/<locale>/ and tags/<locale>/)`;
 }
 
 /**

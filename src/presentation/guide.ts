@@ -117,6 +117,7 @@ const GUARDS_SECTION = `
 const TROUBLESHOOTING_SECTION = `
 ■ Handy Commands & Troubleshooting
   - emit status       ... View local editing status and diff against remote (--translation-group <ulid>)
+  - emit diff         ... Line-by-line diff against baseline (--canonical for canonical EmDash URLs)
   - emit pull [id]    ... Sync remote articles + taxonomies into local workspace (--from-snapshot offline)
   - emit publish <id> ... Promote a staged draft or draft revision live (no re-upload)
   - emit preview [id] ... Display EmDash preview/live/admin URLs (MCP: sync_preview, since v0.2.12)

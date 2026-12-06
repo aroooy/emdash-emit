@@ -73,6 +73,11 @@ export interface EmitConfig {
    */
   offlineMode?: boolean;
   /**
+   * TTL in seconds for caching remote taxonomy & bylines metadata in `cache.db` (default: 1800 = 30m).
+   * Set to `0` to always fetch fresh metadata from remote.
+   */
+  taxonomyCacheTtlSeconds?: number;
+  /**
    * Package version that initialized this workspace.
    */
   createdWithVersion?: string;
@@ -89,6 +94,7 @@ export interface EmitConfig {
 
 export const DEFAULT_ORIGIN = 'https://example.com';
 export const DEFAULT_COLLECTION = 'posts';
+export const DEFAULT_TAXONOMY_CACHE_TTL_SECONDS = 1800;
 
 /**
  * Returns the trimmed `EMDASH_ORIGIN` override, or undefined when unset.
@@ -339,6 +345,11 @@ export function loadConfig(workspaceRoot?: string): EmitConfig {
       snapshotMediaMaxBytes: parsed.snapshotMediaMaxBytes ?? DEFAULT_CONFIG.snapshotMediaMaxBytes,
       ...(typeof parsed.noTaxonomyAudit === 'boolean'
         ? { noTaxonomyAudit: parsed.noTaxonomyAudit }
+        : {}),
+      ...(typeof parsed.taxonomyCacheTtlSeconds === 'number' &&
+      Number.isFinite(parsed.taxonomyCacheTtlSeconds) &&
+      parsed.taxonomyCacheTtlSeconds >= 0
+        ? { taxonomyCacheTtlSeconds: parsed.taxonomyCacheTtlSeconds }
         : {}),
       ...(typeof parsed.offlineMode === 'boolean' ? { offlineMode: parsed.offlineMode } : {}),
       createdWithVersion: parsed.createdWithVersion,

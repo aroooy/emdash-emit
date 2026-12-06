@@ -48,13 +48,18 @@ import { isLocalFileUnmodified } from './baseline-reconstruction.js';
 import { resolveArticleTarget } from './diff.js';
 import { syncRemoteBylines } from './bylines.js';
 import {
+  getLocalTaxonomiesSummary,
   loadLocalTaxonomyCandidates,
   loadLocalTaxonomyMaps,
   pullTaxonomies,
   type PullTaxonomiesResult,
 } from './taxonomies.js';
 import { pullMedia, type PullMediaResult } from './media/index.js';
-import { DEFAULT_COLLECTION, updateConfigSyncedVersion } from '../utils/config.js';
+import {
+  DEFAULT_COLLECTION,
+  DEFAULT_TAXONOMY_CACHE_TTL_SECONDS,
+  updateConfigSyncedVersion,
+} from '../utils/config.js';
 import {
   CONTENT_DIR,
   discoverCollectionLocales,
@@ -137,6 +142,10 @@ export interface PullBatchOptions extends ListRemoteArticlesOptions {
   locale?: string;
   /** Optional configured locales from `.emit/config.json` (`locales`). */
   locales?: string[];
+  /** TTL in seconds for cached taxonomies & bylines in `cache.db` (0 = always fetch). */
+  taxonomyCacheTtlSeconds?: number;
+  /** Force refresh taxonomies and bylines from remote, bypassing TTL cache. */
+  refreshTaxonomies?: boolean;
   onTaxonomySync?: (result: OrchestratorTaxonomiesResult) => void;
   onProgress?: (progress: { current: number; total: number; item: PullResult }) => void;
 }
@@ -286,27 +295,55 @@ export async function pullBatch(options: PullBatchOptions): Promise<PullBatchRes
   // of scope here; only the presentation value changes.
   const limit = resolvePostsSyncLimit({}, { postsSyncLimit: options.limit });
   const mediaSyncLimit = resolveMediaSyncLimit({}, { mediaSyncLimit: options.mediaSyncLimit });
-  // Synchronize remote taxonomies safely unless postsOnly
+  const ttl = options.taxonomyCacheTtlSeconds ?? DEFAULT_TAXONOMY_CACHE_TTL_SECONDS;
+  const normalizedOrigin = options.origin.trim().replace(/\/+$/, '');
+  const taxMetaKey = `taxonomies_synced_at:${normalizedOrigin}`;
+  const bylineMetaKey = `bylines_synced_at:${normalizedOrigin}`;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const hasLocalTaxDirs =
+    fs.existsSync(path.join(options.workspaceRoot, 'categories')) ||
+    fs.existsSync(path.join(options.workspaceRoot, 'tags'));
+  const taxMeta = options.cache.getSyncMetadata(taxMetaKey);
+  const taxCacheFresh =
+    !options.refreshTaxonomies &&
+    ttl > 0 &&
+    hasLocalTaxDirs &&
+    Boolean(taxMeta && nowSec - taxMeta.updatedAt < ttl);
+
+  // Synchronize remote taxonomies safely unless postsOnly (or within TTL cache)
   let taxonomiesResult: OrchestratorTaxonomiesResult | undefined = undefined;
 
   if (!options.postsOnly) {
-    try {
-      const taxRes = await pullTaxonomies({
-        workspaceRoot: options.workspaceRoot,
-        origin: options.origin,
-        token: options.token,
-        refreshToken: options.refreshToken,
-        fetchFn: options.fetchFn,
-      });
-      taxonomiesResult = taxRes;
-    } catch (err) {
+    if (taxCacheFresh) {
+      const localSummary = getLocalTaxonomiesSummary(options.workspaceRoot);
       taxonomiesResult = {
-        categoriesCount: 0,
-        tagsCount: 0,
+        categoriesCount: localSummary.categories.length,
+        tagsCount: localSummary.tags.length,
         deletedCategoriesCount: 0,
         deletedTagsCount: 0,
-        error: (err as Error).message,
       };
+    } else {
+      try {
+        const taxRes = await pullTaxonomies({
+          workspaceRoot: options.workspaceRoot,
+          origin: options.origin,
+          token: options.token,
+          refreshToken: options.refreshToken,
+          fetchFn: options.fetchFn,
+        });
+        taxonomiesResult = taxRes;
+        if (!taxRes.categoriesFailed && !taxRes.tagsFailed) {
+          options.cache.setSyncMetadata(taxMetaKey, '1', nowSec);
+        }
+      } catch (err) {
+        taxonomiesResult = {
+          categoriesCount: 0,
+          tagsCount: 0,
+          deletedCategoriesCount: 0,
+          deletedTagsCount: 0,
+          error: (err as Error).message,
+        };
+      }
     }
     if (options.onTaxonomySync && taxonomiesResult) {
       options.onTaxonomySync(taxonomiesResult);
@@ -318,14 +355,29 @@ export async function pullBatch(options: PullBatchOptions): Promise<PullBatchRes
   );
   const canPruneTaxonomies = !options.postsOnly && !taxonomiesFailed;
 
-  // Synchronize remote bylines into local SQLite cache before pulling articles
-  const bylineMaps = await syncRemoteBylines({
-    origin: options.origin,
-    token: options.token,
-    refreshToken: options.refreshToken,
-    cache: options.cache,
-    fetchFn: options.fetchFn,
-  }).catch(() => options.cache.getBylineMaps());
+  // Synchronize remote bylines into local SQLite cache before pulling articles (or reuse within TTL)
+  const bylineMeta = options.cache.getSyncMetadata(bylineMetaKey);
+  const cachedBylines = options.cache.getBylineMaps();
+  const bylineCacheFresh =
+    !options.refreshTaxonomies &&
+    ttl > 0 &&
+    Boolean(bylineMeta && nowSec - bylineMeta.updatedAt < ttl) &&
+    Object.keys(cachedBylines.idToSlug).length > 0;
+
+  const bylineMaps = bylineCacheFresh
+    ? cachedBylines
+    : await syncRemoteBylines({
+        origin: options.origin,
+        token: options.token,
+        refreshToken: options.refreshToken,
+        cache: options.cache,
+        fetchFn: options.fetchFn,
+      })
+        .then((maps) => {
+          options.cache.setSyncMetadata(bylineMetaKey, '1', nowSec);
+          return maps;
+        })
+        .catch(() => cachedBylines);
 
   const candidates = loadLocalTaxonomyCandidates(options.workspaceRoot);
 
@@ -414,6 +466,7 @@ export async function pullBatch(options: PullBatchOptions): Promise<PullBatchRes
         limit: options.all ? undefined : limit,
         all: options.all,
         status: options.status,
+        cache: options.cache,
         fetchFn: options.fetchFn,
       });
     } else {
@@ -432,6 +485,7 @@ export async function pullBatch(options: PullBatchOptions): Promise<PullBatchRes
           all: options.all,
           status: options.status,
           locale: loc,
+          cache: options.cache,
           onLocaleFilterFallback: (reason) => {
             if (!locFallbackReason) {
               locFallbackReason = reason;
@@ -682,6 +736,8 @@ export interface PushAllOptions extends Omit<PushOptions, 'rawItem'> {
   workspaceRoot: string;
   cache: CacheDatabase;
   collection?: string;
+  taxonomyCacheTtlSeconds?: number;
+  refreshTaxonomies?: boolean;
 }
 
 export interface PushAllResult {
@@ -713,16 +769,35 @@ export async function pushAll(options: PushAllOptions): Promise<PushAllResult> {
   const results: PushResult[] = [];
   let pushed = 0;
 
-  // Refresh remote taxonomies once upfront (preserving drafts/ and partial-failure protection),
+  // Refresh remote taxonomies once upfront unless within TTL cache,
   // then load taxonomyMaps & candidates once and inject across all pushArticle() calls.
   if (toPush.length > 0) {
-    await pullTaxonomies({
-      workspaceRoot: options.workspaceRoot,
-      origin: options.origin,
-      token: options.token,
-      refreshToken: options.refreshToken,
-      fetchFn: options.fetchFn,
-    }).catch(() => null);
+    const ttl = options.taxonomyCacheTtlSeconds ?? DEFAULT_TAXONOMY_CACHE_TTL_SECONDS;
+    const normalizedOrigin = options.origin.trim().replace(/\/+$/, '');
+    const taxMetaKey = `taxonomies_synced_at:${normalizedOrigin}`;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const hasLocalTaxDirs =
+      fs.existsSync(path.join(options.workspaceRoot, 'categories')) ||
+      fs.existsSync(path.join(options.workspaceRoot, 'tags'));
+    const taxMeta = options.cache.getSyncMetadata(taxMetaKey);
+    const taxCacheFresh =
+      !options.refreshTaxonomies &&
+      ttl > 0 &&
+      hasLocalTaxDirs &&
+      Boolean(taxMeta && nowSec - taxMeta.updatedAt < ttl);
+
+    if (!taxCacheFresh) {
+      const taxRes = await pullTaxonomies({
+        workspaceRoot: options.workspaceRoot,
+        origin: options.origin,
+        token: options.token,
+        refreshToken: options.refreshToken,
+        fetchFn: options.fetchFn,
+      }).catch(() => null);
+      if (taxRes && !taxRes.categoriesFailed && !taxRes.tagsFailed) {
+        options.cache.setSyncMetadata(taxMetaKey, '1', nowSec);
+      }
+    }
   }
   const sharedTaxonomyMaps =
     toPush.length > 0 ? loadLocalTaxonomyMaps(options.workspaceRoot) : undefined;

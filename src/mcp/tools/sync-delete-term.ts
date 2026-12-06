@@ -72,6 +72,11 @@ export function registerSyncDeleteTermTool(
           refreshToken: ctx.auth?.refreshToken,
           cache: ctx.cache,
         });
+        if (!result.dryRun && !result.isDraft) {
+          ctx.cache.deleteSyncMetadata(
+            `taxonomies_synced_at:${ctx.origin.trim().replace(/\/+$/, '')}`,
+          );
+        }
         return formatToolSuccess(result as unknown as Record<string, unknown>, ctx.meta);
       }),
   );

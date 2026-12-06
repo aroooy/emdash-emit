@@ -74,7 +74,7 @@ describe('Custom Fields Support (v0.2.0 Part 2: Opaque Pass-Through & Simple fie
       `);
       rawDb.close();
 
-      expect(CURRENT_CACHE_SCHEMA_VERSION).toBe(10);
+      expect(CURRENT_CACHE_SCHEMA_VERSION).toBe(11);
       const upgraded = new CacheDatabase(dbPath);
       try {
         const fm: Frontmatter = {

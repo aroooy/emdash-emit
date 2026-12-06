@@ -159,6 +159,12 @@ export interface SnapshotMediaRecord {
   capturedAt: number;
 }
 
+export interface SyncMetadataRecord {
+  key: string;
+  value: string;
+  updatedAt: number;
+}
+
 export class CacheDatabase {
   private db: DatabaseSync;
   private dbPath: string;
@@ -530,6 +536,36 @@ export class CacheDatabase {
   public setTaxonomyApplyPending(id: string, pending: boolean): void {
     const stmt = this.db.prepare('UPDATE sync_state SET taxonomy_apply_pending = ? WHERE id = ?');
     stmt.run(pending ? 1 : 0, id);
+  }
+
+  public getSyncMetadata(key: string): SyncMetadataRecord | null {
+    return this.selectOne(
+      'SELECT key, value, updated_at FROM sync_metadata WHERE key = ?',
+      (r) => ({
+        key: String(r.key),
+        value: String(r.value),
+        updatedAt: Number(r.updated_at),
+      }),
+      key,
+    );
+  }
+
+  public setSyncMetadata(
+    key: string,
+    value: string,
+    updatedAt = Math.floor(Date.now() / 1000),
+  ): void {
+    this.db
+      .prepare(
+        `INSERT INTO sync_metadata (key, value, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      )
+      .run(key, value, updatedAt);
+  }
+
+  public deleteSyncMetadata(key: string): void {
+    this.db.prepare('DELETE FROM sync_metadata WHERE key = ?').run(key);
   }
 
   private selectOne<T>(

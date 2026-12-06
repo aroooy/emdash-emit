@@ -103,18 +103,18 @@ describe('taxonomy term hints (v0.2.6 R3)', () => {
     expect(ja.tags.map((t) => t.slug)).toEqual(['tag-ja']);
   });
 
-  it('sync_new hint is locale-scoped by default and drops entirely with termHints: false', async () => {
+  it('sync_new returns 1-line locale-scoped taxonomy summary and drops with termHints: false', async () => {
     const syncNew = (
       server as unknown as { _registeredTools: Record<string, { handler: Handler }> }
     )._registeredTools.sync_new.handler;
 
     const scoped = await syncNew({ slug: 'hinted-post', title: 'Hinted Post' });
     const scopedText = scoped.content[0].text;
-    expect(scopedText).toContain('Available Categories:');
-    expect(scopedText).toContain('ja-only');
-    expect(scopedText).not.toContain('EN Shared');
-    expect(scopedText).toContain('tag-ja');
-    expect(scopedText).not.toContain('tag-en');
+    expect(scopedText).toContain(
+      'Taxonomies: 2 categories, 1 tags (see categories/<locale>/ and tags/<locale>/)',
+    );
+    expect(scopedText).not.toContain('Available Categories:');
+    expect(scopedText).not.toContain('Available Tags:');
 
     const optOut = await syncNew({
       slug: 'quiet-post',
@@ -123,8 +123,7 @@ describe('taxonomy term hints (v0.2.6 R3)', () => {
     });
     const quietText = optOut.content[0].text;
     expect(quietText).toContain('Created new draft article');
-    expect(quietText).not.toContain('Available Categories:');
-    expect(quietText).not.toContain('Available Tags:');
+    expect(quietText).not.toContain('Taxonomies:');
 
     const enScaffold = await syncNew({
       slug: 'en-only-hint',
@@ -132,8 +131,24 @@ describe('taxonomy term hints (v0.2.6 R3)', () => {
       locale: 'en',
     });
     const enText = enScaffold.content[0].text;
-    expect(enText).toContain('Available Categories:');
-    expect(enText).toContain('EN Shared');
-    expect(enText).not.toContain('JA Only');
+    expect(enText).toContain(
+      'Taxonomies: 1 categories, 1 tags (see categories/<locale>/ and tags/<locale>/)',
+    );
+  });
+
+  it('sync_new shows 0-term setup guidance when no local taxonomies exist for locale', async () => {
+    const syncNew = (
+      server as unknown as { _registeredTools: Record<string, { handler: Handler }> }
+    )._registeredTools.sync_new.handler;
+
+    const frScaffold = await syncNew({
+      slug: 'fr-empty-hint',
+      title: 'FR Empty Hint',
+      locale: 'fr',
+    });
+    const frText = frScaffold.content[0].text;
+    expect(frText).toContain('Taxonomies: 0 terms cached locally');
+    expect(frText).toContain('emit pull');
+    expect(frText).toContain('emit new-term');
   });
 });
