@@ -42,11 +42,8 @@ import {
   carriesPrunedTaxonomies,
   pruneNonexistentTaxonomies,
 } from '../taxonomies.js';
-import {
-  calculateHash,
-  commitArticleSnapshot,
-  resolveCanonicalArticlePath,
-} from '../workspace/index.js';
+import { calculateHash, resolveCanonicalArticlePath } from '../workspace/index.js';
+import { commitArticleSnapshot } from '../workspace/commit.js';
 import { extractCanonicalRemoteTitle } from './list.js';
 import { mirrorArticleReferencedMedia } from './media_stage.js';
 import type { FastPathContext, PullOptions, PullResult } from './types.js';

@@ -31,7 +31,8 @@ import { pullArticle } from '../src/sync/pull/index.js';
 import { pullBatch } from '../src/sync/orchestrator.js';
 import { pushArticle } from '../src/sync/push/index.js';
 import { inspectArticleDiff } from '../src/sync/diff.js';
-import { calculateHash, commitArticleSnapshot } from '../src/sync/workspace/index.js';
+import { calculateHash } from '../src/sync/workspace/index.js';
+import { commitArticleSnapshot } from '../src/sync/workspace/commit.js';
 import { computeTaxonomyHash } from '../src/sync/terms.js';
 import { parseMarkdown, serializeMarkdown } from '../src/utils/frontmatter.js';
 

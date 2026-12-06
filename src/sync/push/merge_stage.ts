@@ -35,7 +35,8 @@ import {
 } from '../../utils/frontmatter.js';
 import { hybrid3WayMerge, type MergeResult } from '../merge.js';
 import { fetchAssignedTaxonomies, computeTaxonomyHash } from '../terms.js';
-import { calculateHash, quarantineLocalCopy, commitArticleSnapshot } from '../workspace/index.js';
+import { calculateHash, quarantineLocalCopy } from '../workspace/index.js';
+import { commitArticleSnapshot } from '../workspace/commit.js';
 import { hasUncommittedDraftRevision } from '../../utils/draft-revision.js';
 import { resolveDiskSpelling, renderForDisk } from '../../utils/disk-spelling.js';
 import { throwRemoteArticleDeleted } from './transport.js';

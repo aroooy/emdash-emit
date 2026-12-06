@@ -26,7 +26,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { CacheDatabase } from '../src/db/cache.js';
 import { readBaseline } from '../src/db/baseline.js';
-import { calculateHash, commitArticleSnapshot } from '../src/sync/workspace/index.js';
+import { calculateHash } from '../src/sync/workspace/index.js';
+import { commitArticleSnapshot } from '../src/sync/workspace/commit.js';
 import type { Frontmatter } from '../src/utils/frontmatter.js';
 
 describe('commitArticleSnapshot (Phase 0 Centralized Commit)', () => {

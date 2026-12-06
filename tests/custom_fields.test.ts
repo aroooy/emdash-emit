@@ -39,7 +39,7 @@ import { apiResponseToLocal, localToApiPayload } from '../src/client/mapper.js';
 import { mergeFrontmatter } from '../src/sync/merge.js';
 import { runPreflightChecks } from '../src/sync/preflight.js';
 import { GUARD_REGISTRY, remediationFor } from '../src/sync/guards.js';
-import { commitArticleSnapshot } from '../src/sync/workspace/index.js';
+import { commitArticleSnapshot } from '../src/sync/workspace/commit.js';
 import { publishArticle } from '../src/sync/orchestrator.js';
 
 describe('Custom Fields Support (v0.2.0 Part 2: Opaque Pass-Through & Simple fields:)', () => {

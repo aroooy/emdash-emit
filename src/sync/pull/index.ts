@@ -44,12 +44,12 @@ import { CONTENT_DIR } from '../../utils/workspace.js';
 import {
   CONFLICTS_SUBDIR,
   calculateHash,
-  commitArticleSnapshot,
   findLocalFilesByUlid,
   isQuarantinedRelativePath,
   quarantineLocalCopy,
   resolveCanonicalArticlePath,
 } from '../workspace/index.js';
+import { commitArticleSnapshot } from '../workspace/commit.js';
 import { loadLocalTaxonomyCandidates, loadLocalTaxonomyMaps } from '../taxonomies.js';
 import { syncRemoteBylines, extractRemoteBylineIds } from '../bylines.js';
 import { updateConfigSyncedVersion } from '../../utils/config.js';

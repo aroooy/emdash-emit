@@ -213,6 +213,7 @@ export function findLayer2SiblingViolations(options: {
   layer2Dirs: readonly string[];
   allowedSiblingImports: Record<string, ReadonlySet<string>>;
   sharedContractDirs?: readonly string[];
+  sharedContractExcludeStems?: readonly string[];
   listFiles?: (dirPath: string) => string[];
   readFile?: (filePath: string) => string;
 }): { file: string; line: number; source: string }[] {
@@ -223,6 +224,11 @@ export function findLayer2SiblingViolations(options: {
   );
   const sharedPrefixes = (options.sharedContractDirs ?? []).map((d) =>
     path.normalize(path.join(options.srcRoot, d)),
+  );
+  const sharedExcludeStems = new Set(
+    (options.sharedContractExcludeStems ?? []).map((s) =>
+      path.normalize(path.join(options.srcRoot, s)),
+    ),
   );
 
   const stripExt = (p: string) => path.normalize(p).replace(/\.(ts|js)$/, '');
@@ -245,6 +251,7 @@ export function findLayer2SiblingViolations(options: {
   }
 
   const isSharedContract = (resolvedStem: string): boolean =>
+    !sharedExcludeStems.has(resolvedStem) &&
     sharedPrefixes.some(
       (prefix) => resolvedStem === prefix || resolvedStem.startsWith(prefix + path.sep),
     );
@@ -370,8 +377,18 @@ describe('Architectural Layering Invariants', () => {
       path.join(SRC_ROOT, 'sync', 'snapshot'),
     ];
     const ALLOWED_LAYER_2_SIBLING_IMPORTS: Record<string, ReadonlySet<string>> = {
-      'sync/orchestrator.ts': new Set(['./pull/index.js', './push/index.js', './media/index.js']),
+      'sync/orchestrator.ts': new Set([
+        './pull/index.js',
+        './push/index.js',
+        './media/index.js',
+        './workspace/commit.js',
+      ]),
       'sync/doctor.ts': new Set(['./conflicts.js', './media/index.js']),
+      'sync/pull/index.ts': new Set(['../workspace/commit.js']),
+      'sync/pull/fast_path.ts': new Set(['../workspace/commit.js']),
+      'sync/pull/snapshot_pull.ts': new Set(['../workspace/commit.js']),
+      'sync/push/commit.ts': new Set(['../workspace/commit.js']),
+      'sync/push/merge_stage.ts': new Set(['../workspace/commit.js']),
       'sync/push/media_stage.ts': new Set(['../media/index.js']),
       'sync/pull/media_stage.ts': new Set(['../media/index.js']),
       'sync/snapshot/index.ts': new Set(['../media/index.js', '../pull/index.js']),
@@ -385,8 +402,9 @@ describe('Architectural Layering Invariants', () => {
       layer1Files: LAYER_1_FILES,
       layer2Dirs,
       allowedSiblingImports: ALLOWED_LAYER_2_SIBLING_IMPORTS,
-      // `sync/workspace/` is a Cross-Layer Workspace Contract (AGENTS.md §2): read-only helpers are shared by Layer 1 & 2, while `workspace/commit` is Layer 2-only (Axis 1).
+      // `sync/workspace/` read-only helpers are shared contracts, while `sync/workspace/commit` is Layer 2-only.
       sharedContractDirs: ['sync/workspace'],
+      sharedContractExcludeStems: ['sync/workspace/commit'],
     });
 
     expect(
@@ -405,14 +423,18 @@ describe('Architectural Layering Invariants', () => {
         `${fakeRoot}/sync/pull/list.ts`,
       ],
       [`${fakeRoot}/sync/media`]: [`${fakeRoot}/sync/media/index.ts`],
-      [`${fakeRoot}/sync/workspace`]: [`${fakeRoot}/sync/workspace/index.ts`],
+      [`${fakeRoot}/sync/workspace`]: [
+        `${fakeRoot}/sync/workspace/index.ts`,
+        `${fakeRoot}/sync/workspace/commit.ts`,
+      ],
     };
     const fakeContents: Record<string, string> = {
-      [`${fakeRoot}/sync/delete.ts`]: `import { pullMedia } from './media/index.js';\nimport { iterWorkspaceArticles } from './workspace/index.js';`,
+      [`${fakeRoot}/sync/delete.ts`]: `import { pullMedia } from './media/index.js';\nimport { iterWorkspaceArticles } from './workspace/index.js';\nimport { commitArticleSnapshot } from './workspace/commit.js';`,
       [`${fakeRoot}/sync/pull/index.ts`]: `import { listRemoteArticles } from './list.js';\nimport { foo } from '../media';`,
       [`${fakeRoot}/sync/pull/list.ts`]: `import { something } from '../../utils/naming.js';`,
       [`${fakeRoot}/sync/media/index.ts`]: ``,
       [`${fakeRoot}/sync/workspace/index.ts`]: ``,
+      [`${fakeRoot}/sync/workspace/commit.ts`]: ``,
     };
 
     const violations = findLayer2SiblingViolations({
@@ -421,12 +443,14 @@ describe('Architectural Layering Invariants', () => {
       layer2Dirs: Object.keys(fakeFilesByDir),
       allowedSiblingImports: {},
       sharedContractDirs: ['sync/workspace'],
+      sharedContractExcludeStems: ['sync/workspace/commit'],
       listFiles: (d) => fakeFilesByDir[d] ?? [],
       readFile: (f) => fakeContents[f] ?? '',
     });
 
     expect(violations).toEqual([
       { file: 'sync/delete.ts', line: 1, source: './media/index.js' },
+      { file: 'sync/delete.ts', line: 3, source: './workspace/commit.js' },
       { file: 'sync/pull/index.ts', line: 2, source: '../media' },
     ]);
   });

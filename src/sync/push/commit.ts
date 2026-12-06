@@ -41,7 +41,7 @@ import { carriesDepthFreeMediaRef, localizeArticleMediaRefs } from '../../utils/
 import { hasUncommittedDraftRevision } from '../../utils/draft-revision.js';
 import { updateConfigSyncedVersion } from '../../utils/config.js';
 import { computeTaxonomyHash } from '../terms.js';
-import { commitArticleSnapshot } from '../workspace/index.js';
+import { commitArticleSnapshot } from '../workspace/commit.js';
 import type { DraftImageReference } from '../preflight.js';
 import { finalizePromotedDraftImages } from './media_stage.js';
 import { transitionContentStatus } from './transport.js';

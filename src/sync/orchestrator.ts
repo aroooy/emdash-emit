@@ -34,9 +34,9 @@ import {
 import {
   findLocalFilesByUlid,
   quarantineLocalCopy,
-  commitArticleSnapshot,
   resolveCanonicalArticlePath,
 } from './workspace/index.js';
+import { commitArticleSnapshot } from './workspace/commit.js';
 import { pushArticle, type PushResult, type PushOptions } from './push/index.js';
 import {
   checkDeletePendingGuard,

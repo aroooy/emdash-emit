@@ -38,10 +38,10 @@ import { loadLocalTaxonomyCandidates } from '../taxonomies.js';
 import { computeTaxonomyHash } from '../terms.js';
 import {
   calculateHash,
-  commitArticleSnapshot,
   findLocalFilesByUlid,
   resolveCanonicalArticlePath,
 } from '../workspace/index.js';
+import { commitArticleSnapshot } from '../workspace/commit.js';
 import { quarantineDivergentLocalCopies } from './quarantine.js';
 import { restoreSnapshotReferencedMedia } from './media_stage.js';
 import type { PullOptions, QuarantinedLocalCopy } from './types.js';
