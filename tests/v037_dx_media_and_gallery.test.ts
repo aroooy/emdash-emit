@@ -222,6 +222,37 @@ describe('v0.3.7 DX, media search/diff, core:gallery G9, and lock diagnostics', 
       `---\nid: 01M94ART000000000000000001\ntitle: Art\nslug: art\nstatus: draft\nlocale: ja\n---\n\n![u](/_emdash/api/media/file/${usedKey})\n`,
     );
 
+    // Also verify custom collection (e.g. "docs") references are excluded from unusedOnly
+    const customColKey = '01M94DC0000000000000000001.jpg';
+    cache.upsertSnapshotMediaBatch({
+      walkComplete: false,
+      records: [
+        {
+          mediaId: '01M94MEDDC0000000000000001',
+          storageKey: customColKey,
+          filename: 'docs.jpg',
+          mimeType: 'image/jpeg',
+          size: 100,
+          alt: 'docs',
+          caption: null,
+          createdAt: '2026-12-04T00:00:00.000Z',
+          cachedAt: null,
+          cachePath: null,
+          contentHash: null,
+          capturedAt: Date.now(),
+        },
+      ],
+    });
+    const customArtPath = path.join(
+      tempDir,
+      'content/docs/ja/published/20261206_01M94DCART0000000000000001-guide.md',
+    );
+    fs.mkdirSync(path.dirname(customArtPath), { recursive: true });
+    fs.writeFileSync(
+      customArtPath,
+      `---\nid: 01M94DCART0000000000000001\ntitle: Guide\nslug: guide\nstatus: published\nlocale: ja\n---\n\n![d](/_emdash/api/media/file/${customColKey})\n`,
+    );
+
     const mirrorIndex = collectLocalMirrorIndex(tempDir, cache);
     const res = searchLocalMirrorMedia({
       mirrorIndex,
@@ -368,6 +399,11 @@ describe('v0.3.7 DX, media search/diff, core:gallery G9, and lock diagnostics', 
     const colChangedMd =
       '<!--ec:block {"_type":"core:gallery","_key":"g1","columns":2,"images":[{"_key":"k1","asset":{"url":"/_emdash/api/media/file/01KEY1.jpg"}}]} -->';
     expect(inspectOpaqueBlockChanges(baseMd, colChangedMd).tampered).toHaveLength(1);
+
+    // Duplicate _key inside core:gallery.images -> blocked!
+    const dupKeyMd =
+      '<!--ec:block {"_type":"core:gallery","_key":"g1","columns":3,"images":[{"_key":"k1","asset":{"url":"/_emdash/api/media/file/01KEY1.jpg"}},{"_key":"k1","asset":{"url":"/_emdash/api/media/file/01KEY1.jpg"}}]} -->';
+    expect(inspectOpaqueBlockChanges(baseMd, dupKeyMd).tampered).toHaveLength(1);
   });
 
   it('S4: ENTRY_LOCKED includes remaining time, optional acquiredAt, and tab-close guidance', async () => {

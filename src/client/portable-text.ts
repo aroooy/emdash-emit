@@ -1316,6 +1316,7 @@ function inspectGalleryBlockEdit(
   }
 
   const matchedBaseIndices = new Set<number>();
+  const seenLocalKeys = new Set<string>();
   let addedCount = 0;
 
   for (const localItem of localImages) {
@@ -1324,6 +1325,12 @@ function inspectGalleryBlockEdit(
     }
     const localKey =
       typeof localItem._key === 'string' && localItem._key.length > 0 ? localItem._key : null;
+    if (localKey) {
+      if (seenLocalKeys.has(localKey)) {
+        return { reason: `Duplicate _key "${localKey}" in core:gallery.images.` };
+      }
+      seenLocalKeys.add(localKey);
+    }
     if (localKey && baseByKey.has(localKey)) {
       const baseEntry = baseByKey.get(localKey)!;
       if (!stableEqual(baseEntry.val, localItem)) {

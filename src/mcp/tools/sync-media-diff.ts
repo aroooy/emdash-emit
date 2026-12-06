@@ -34,7 +34,7 @@ export function registerSyncMediaDiffTool(
 ): void {
   server.tool(
     'sync_media_diff',
-    'Compare image alt texts in local Markdown article(s) against mirrored media YAML / snapshot_media alt and caption metadata (0-HTTP, read-only). Reports only mismatched images. Defaults to offload:"auto" (.emit/queries/).',
+    'Compare Tier 1 Markdown image alt texts in local article(s) against mirrored media YAML / snapshot_media alt and caption metadata (0-HTTP, read-only; skips opaque ec:block fences). Reports only mismatched images. Defaults to offload:"auto" (.emit/queries/).',
     {
       filePath: z
         .string()

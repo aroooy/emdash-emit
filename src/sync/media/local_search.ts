@@ -31,6 +31,7 @@ import { storageKeyToMarkdownRef } from '../../utils/naming.js';
 import { iterWorkspaceArticles } from '../workspace/index.js';
 import { collectArticleStorageKeys, collectArticleReferencedMediaIds } from './body_scan.js';
 import { DEFAULT_COLLECTION } from '../../utils/config.js';
+import { discoverLocalCollections } from '../../utils/workspace.js';
 import type {
   LocalMirrorIndex,
   MediaSearchHit,
@@ -95,16 +96,21 @@ export function searchLocalMirrorMedia(options: {
   if (wantUnusedOnly) {
     usedMediaIds = new Set<string>();
     usedStorageKeys = new Set<string>();
+    const collections = options.workspaceRoot
+      ? discoverLocalCollections(options.workspaceRoot, { defaultCollection: DEFAULT_COLLECTION })
+      : [DEFAULT_COLLECTION];
     if (options.workspaceRoot) {
-      for (const art of iterWorkspaceArticles(options.workspaceRoot, DEFAULT_COLLECTION)) {
-        try {
-          const content = fs.readFileSync(art.fullPath, 'utf8');
-          for (const id of collectArticleReferencedMediaIds(content)) usedMediaIds.add(id);
-          for (const desc of collectArticleStorageKeys(content)) {
-            usedStorageKeys.add(desc.storageKey);
+      for (const col of collections) {
+        for (const art of iterWorkspaceArticles(options.workspaceRoot, col)) {
+          try {
+            const content = fs.readFileSync(art.fullPath, 'utf8');
+            for (const id of collectArticleReferencedMediaIds(content)) usedMediaIds.add(id);
+            for (const desc of collectArticleStorageKeys(content)) {
+              usedStorageKeys.add(desc.storageKey);
+            }
+          } catch {
+            // Ignore unreadable file
           }
-        } catch {
-          // Ignore unreadable file
         }
       }
     }
@@ -121,17 +127,19 @@ export function searchLocalMirrorMedia(options: {
       articleSnapshotStatus = 'fresh';
     }
     if (options.cache && latestSnap) {
-      const snapRows = options.cache.listSnapshotArticles(latestSnap.collection);
-      for (const row of snapRows) {
-        if (row.featuredImage) {
-          for (const id of collectArticleReferencedMediaIds(
-            `featuredImage: ${row.featuredImage}`,
-          )) {
-            usedMediaIds.add(id);
+      const snapCollections = new Set([latestSnap.collection, ...collections]);
+      for (const col of snapCollections) {
+        for (const row of options.cache.listSnapshotArticles(col)) {
+          if (row.featuredImage) {
+            for (const id of collectArticleReferencedMediaIds(
+              `featuredImage: ${row.featuredImage}`,
+            )) {
+              usedMediaIds.add(id);
+            }
           }
-        }
-        for (const desc of collectArticleStorageKeys(row.bodyMarkdown)) {
-          usedStorageKeys.add(desc.storageKey);
+          for (const desc of collectArticleStorageKeys(row.bodyMarkdown)) {
+            usedStorageKeys.add(desc.storageKey);
+          }
         }
       }
     }

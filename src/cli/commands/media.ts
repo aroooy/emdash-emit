@@ -334,7 +334,7 @@ export function registerPruneMediaCommand(
   program
     .command('media-diff [filePath]')
     .description(
-      'Compare image alt texts in local Markdown article(s) against mirrored media YAML / snapshot_media alt and caption metadata (0-HTTP)',
+      'Compare Tier 1 Markdown image alt texts in local article(s) against mirrored media YAML / snapshot_media alt and caption metadata (0-HTTP; skips opaque ec:block fences)',
     )
     .option('-i, --id <ulid>', 'Article ULID to inspect')
     .option(
