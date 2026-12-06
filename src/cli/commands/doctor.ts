@@ -55,6 +55,7 @@ export function registerDoctorCommand(program: Command, resolveContext: CliConte
       '--check-featured-images',
       'Opt-in (0 HTTP): audit every local article featuredImage against local mirrors and snapshot_media to detect storageKey landmines',
     )
+    .option('--details', 'Print full check details JSON (e.g. full missing media lists)')
     .action(async (options) => {
       try {
         const ctx = resolveContext(options.profile, { optionalAuth: true });
@@ -95,6 +96,9 @@ export function registerDoctorCommand(program: Command, resolveContext: CliConte
           console.log(`  ${badge} ${check.name}: ${check.message}`);
           if (check.suggestion) {
             console.log(`       💡 Suggestion: ${check.suggestion}`);
+          }
+          if (options.details && check.details) {
+            console.log(`       📋 Details: ${JSON.stringify(check.details)}`);
           }
         }
 

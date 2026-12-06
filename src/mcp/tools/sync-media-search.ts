@@ -80,6 +80,18 @@ export function registerSyncMediaSearchTool(
         .describe(
           'Include 0-HTTP pre-limit counts (byMimeType, byMirrored, byYear); auto-enabled on offload',
         ),
+      sort: z
+        .enum(['createdAt:desc', 'createdAt:asc'])
+        .optional()
+        .describe(
+          'Sort results by createdAt ("createdAt:desc" for newest first, or "createdAt:asc")',
+        ),
+      unusedOnly: z
+        .boolean()
+        .optional()
+        .describe(
+          'Return only media not referenced by local articles or snapshot_articles (0-HTTP, with snapshotStatus framing)',
+        ),
       detail: z
         .enum(['compact', 'full'])
         .optional()
@@ -111,6 +123,9 @@ export function registerSyncMediaSearchTool(
           cache: ctx.cache,
           mirroredOnly: Boolean(args.mirroredOnly),
           facets: wantFacets,
+          sort: args.sort,
+          unusedOnly: Boolean(args.unusedOnly),
+          workspaceRoot: ctx.root,
         });
 
         const framing = buildSnapshotSearchFraming({
@@ -158,6 +173,12 @@ export function registerSyncMediaSearchTool(
         if (args.since) payload.since = args.since;
         if (args.until) payload.until = args.until;
         if (tagHints) payload.tagHints = tagHints;
+        if (result.articleSnapshotStatus) {
+          payload.articleSnapshotStatus = result.articleSnapshotStatus;
+        }
+        if (result.unusedCoverageWarning) {
+          payload.unusedCoverageWarning = result.unusedCoverageWarning;
+        }
 
         const offloaded = applyJsonOffload({
           workspaceRoot: ctx.root,
@@ -178,6 +199,12 @@ export function registerSyncMediaSearchTool(
             offloadBytes,
             hint: `Full results (${formattedHits.length} hits) written to ${offloadPath}. Narrow filters or read the file.`,
             ...framing,
+            ...(result.articleSnapshotStatus
+              ? { articleSnapshotStatus: result.articleSnapshotStatus }
+              : {}),
+            ...(result.unusedCoverageWarning
+              ? { unusedCoverageWarning: result.unusedCoverageWarning }
+              : {}),
             ...(result.snapshot ? { snapshotCount: result.snapshot.mediaCount } : {}),
           }),
         });

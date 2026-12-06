@@ -840,6 +840,14 @@ export function runPreflightChecks(
         `Updated safe image attributes (${editedKeys}) on ${inspection.safeImageEdits.length} <!--ec:block ... --> block(s).`,
       );
     }
+
+    if (inspection.safeGalleryEdits && inspection.safeGalleryEdits.length > 0) {
+      const totalAdded = inspection.safeGalleryEdits.reduce((sum, e) => sum + e.addedCount, 0);
+      const totalRemoved = inspection.safeGalleryEdits.reduce((sum, e) => sum + e.removedCount, 0);
+      warnings.push(
+        `Updated core:gallery images (+${totalAdded}/-${totalRemoved} image(s)) on ${inspection.safeGalleryEdits.length} <!--ec:block ... --> block(s).`,
+      );
+    }
   }
 
   // Unsupported Markdown syntax warning (tables, raw block HTML tags)

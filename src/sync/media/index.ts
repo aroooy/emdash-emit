@@ -33,3 +33,4 @@ export * from './local_search.js';
 export * from './target_resolve.js';
 export * from './push_media.js';
 export * from './delete_media.js';
+export * from './media_diff.js';

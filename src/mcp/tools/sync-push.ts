@@ -245,6 +245,10 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
         .describe(
           'Opt-in post-publish smoke check: GET liveUrl and verify og:image when live-published (non-blocking; default false)',
         ),
+      verbose: z
+        .boolean()
+        .optional()
+        .describe('Expand full lists in push warnings (e.g. all reused media asset paths)'),
       profile: z.string().optional().describe('Target profile name for multi-site setups'),
     },
     async (args) =>
@@ -324,6 +328,7 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
               args.localMediaRefs === undefined ? ctx.config.localMediaRefs : args.localMediaRefs,
             taxonomyCacheTtlSeconds: ctx.config.taxonomyCacheTtlSeconds,
             refreshTaxonomies: args.refreshTaxonomies,
+            verbose: args.verbose,
           });
           return formatToolSuccess(
             buildPushBatchSummary(batch, ctx.root, ctx.cache, ctx.config.defaultCollection),
@@ -381,6 +386,7 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
                 revive: args.revive,
                 force: args.force,
                 verifyLive: Boolean(args.verifyLive),
+                verbose: args.verbose,
                 localMediaRefs:
                   args.localMediaRefs === undefined
                     ? ctx.config.localMediaRefs
@@ -423,6 +429,7 @@ export function registerSyncPushTool(server: McpServer, resolveContext: ContextR
           revive: args.revive,
           force: args.force,
           verifyLive: Boolean(args.verifyLive),
+          verbose: args.verbose,
           localMediaRefs:
             args.localMediaRefs === undefined ? ctx.config.localMediaRefs : args.localMediaRefs,
         });

@@ -116,8 +116,17 @@ export async function acquireLock(
   const json = (await res.json()) as LockResponse;
 
   if (json.holder && !json.heldByCaller) {
+    const expiresMs = Date.parse(json.holder.expiresAt);
+    const remainingSec = Number.isFinite(expiresMs)
+      ? Math.max(0, Math.floor((expiresMs - Date.now()) / 1000))
+      : null;
+    const remainingLabel =
+      remainingSec !== null
+        ? `, expires in ${Math.floor(remainingSec / 60)}m ${remainingSec % 60}s`
+        : '';
+    const acquiredLabel = json.holder.acquiredAt ? `, acquired at ${json.holder.acquiredAt}` : '';
     throw new EntryLockError(
-      `Entry '${id}' is currently locked by ${json.holder.userName} (expires at ${json.holder.expiresAt}).`,
+      `Entry '${id}' is currently locked by ${json.holder.userName} (expires at ${json.holder.expiresAt}${remainingLabel}${acquiredLabel}). Close any open EmDash admin tab for this entry and retry.`,
       'ENTRY_LOCKED',
       json.holder,
     );

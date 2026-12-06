@@ -68,9 +68,13 @@ const MEDIA_SECTION = `
                     out-of-window assets; normal "emit pull" mirrors referenced assets on demand.
   - Oversized Reset: Run "emit prune-media" (sync_prune_media; 0-HTTP, clean tree required) to
                     quarantine unreferenced mirrors into media/_trash/.
-  - Two ULID Spaces: featuredImage uses the media record id, while body URLs and
+  - Two ULID Spaces: featuredImage uses the media record id (local paths or snapshot
+                    storageKeys are auto-normalized on push when unambiguous), while body URLs and
                     local mirrors use the storageKey. They never match — see sync_guide(topic: "media")
-                    or https://github.com/aroooy/emdash-emit/blob/main/docs/media-id-spaces.md.`;
+                    or https://github.com/aroooy/emdash-emit/blob/main/docs/media-id-spaces.md.
+  - Gallery Blocks: Use <!--ec:block {"_type":"core:gallery","_key":"<key>","images":[{"_key":"<k1>","asset":{"url":"/_emdash/api/media/file/<storageKey>"}}]} -->.
+                    Upload local images via "emit push-media" first to obtain canonical storageKeys.
+                    Adding/removing/reordering canonical images in core:gallery.images is safe under G9.`;
 
 const SEARCH_VISIBILITY_SECTION = `
 ■ 3-Universe Data Visibility Map & Offline Search (0-HTTP)

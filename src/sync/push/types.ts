@@ -73,6 +73,8 @@ export interface PushOptions extends MapperOptions {
   fetchPreviewUrl?: boolean;
   /** Opt-in post-publish smoke check against `liveUrl` and its `og:image` (default false). */
   verifyLive?: boolean;
+  /** Expand full lists in push warnings (e.g. reused already-promoted media paths). */
+  verbose?: boolean;
 }
 
 export interface ResolvedTaxonomyItem {

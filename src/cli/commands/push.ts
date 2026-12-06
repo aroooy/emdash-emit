@@ -137,6 +137,7 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
       '--refresh-taxonomies',
       'Force remote taxonomy sync before pushing even within cache TTL',
     )
+    .option('--verbose', 'Print full lists in push warnings (e.g. all reused media asset paths)')
     .option('--revive', 'Intentionally revive and push a delete-pending article')
     .option('-f, --force', 'Force push and overwrite conflicting taxonomy states')
     .option('--verify-live', 'Opt-in smoke check on liveUrl and og:image after live publish')
@@ -195,6 +196,7 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
             localMediaRefs,
             taxonomyCacheTtlSeconds: ctx.config.taxonomyCacheTtlSeconds,
             refreshTaxonomies: options.refreshTaxonomies === true,
+            verbose: options.verbose === true,
           });
 
           if (pushResult.invalid > 0) {
@@ -348,6 +350,7 @@ export function registerPushCommand(program: Command, resolveContext: CliContext
           force: options.force,
           localMediaRefs,
           verifyLive: Boolean(options.verifyLive),
+          verbose: options.verbose === true,
         });
 
         if (res.conflict) {

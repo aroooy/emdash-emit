@@ -470,9 +470,16 @@ export function finalizePromotedDraftImages(
     );
   }
   if (reusedRelPaths.length > 0) {
-    warnings.push(
-      `[LOCAL_IMAGE_AUTO_UPLOAD] Reused ${reusedRelPaths.length} already-promoted media asset(s): ${reusedRelPaths.join(', ')}`,
-    );
+    if (options.verbose || reusedRelPaths.length <= 3) {
+      warnings.push(
+        `[LOCAL_IMAGE_AUTO_UPLOAD] Reused ${reusedRelPaths.length} already-promoted media asset(s): ${reusedRelPaths.join(', ')}`,
+      );
+    } else {
+      const preview = reusedRelPaths.slice(0, 3).join(', ');
+      warnings.push(
+        `[LOCAL_IMAGE_AUTO_UPLOAD] Reused ${reusedRelPaths.length} already-promoted media asset(s) (first 3: ${preview}; ...and ${reusedRelPaths.length - 3} more — pass --verbose for full list).`,
+      );
+    }
   }
   if (unverifiedAssets.length > 0) {
     warnings.push(

@@ -72,13 +72,13 @@ export function registerSyncDoctorTool(server: McpServer, resolveContext: Contex
         .enum(['auto', 'never', 'always'])
         .optional()
         .describe(
-          'Offload large ok check details to .emit/queries/: "never" (default, keeps warnings/errors inline), "auto", or "always"',
+          'Offload large report details to .emit/queries/: "auto" (default, keeps summarized non-ok checks inline), "never", or "always"',
         ),
     },
     async (args) =>
       withResolvedContext(resolveContext, args, async (ctx) => {
         const collection = args.collection || ctx.config.defaultCollection || DEFAULT_COLLECTION;
-        const offloadMode: OffloadMode = args.offload ?? 'never';
+        const offloadMode: OffloadMode = args.offload ?? 'auto';
         const report = await runWorkspaceDoctor({
           workspaceRoot: ctx.root,
           cache: ctx.cache,
@@ -102,7 +102,27 @@ export function registerSyncDoctorTool(server: McpServer, resolveContext: Contex
           mode: offloadMode,
           fullPayload,
           buildSummary: (offloadPath, offloadBytes) => {
-            const warningsAndErrors = report.checks.filter((c) => c.status !== 'ok');
+            const truncateArrayDetails = (
+              details: unknown[] | Record<string, unknown> | undefined,
+            ): unknown[] | Record<string, unknown> | undefined => {
+              if (!details) return undefined;
+              if (Array.isArray(details)) {
+                return details.length > 10 ? details.slice(0, 10) : details;
+              }
+              const out: Record<string, unknown> = {};
+              for (const [k, v] of Object.entries(details)) {
+                if (Array.isArray(v) && v.length > 10) {
+                  out[k] = v.slice(0, 10);
+                  out[`${k}Truncated`] = { total: v.length, omitted: v.length - 10 };
+                } else {
+                  out[k] = v;
+                }
+              }
+              return out;
+            };
+            const warningsAndErrors = report.checks
+              .filter((c) => c.status !== 'ok')
+              .map((c) => (c.details ? { ...c, details: truncateArrayDetails(c.details) } : c));
             const okCount = report.checks.length - warningsAndErrors.length;
             return {
               overallStatus: report.overallStatus,
@@ -114,7 +134,7 @@ export function registerSyncDoctorTool(server: McpServer, resolveContext: Contex
               warningsAndErrors,
               offloadPath,
               offloadBytes,
-              hint: `Full doctor report (${report.checks.length} checks) written to ${offloadPath}. All non-ok checks are shown inline above.`,
+              hint: `Full doctor report (${report.checks.length} checks, un-truncated details) written to ${offloadPath}. Non-ok checks are summarized inline above (arrays capped at 10).`,
             };
           },
         });

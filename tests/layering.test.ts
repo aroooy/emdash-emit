@@ -123,6 +123,7 @@ const ALLOWED_LAYER_2_SYMBOLS: Record<string, ReadonlySet<string>> = {
     'LOCAL_REFERENCE_SCAN_ONLY_WARNING',
     'collectLocalMirrorIndex',
     'searchLocalMirrorMedia',
+    'runMediaDiff',
   ]),
   article_search: new Set([
     'searchRemoteArticles',

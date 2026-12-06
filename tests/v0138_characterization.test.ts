@@ -313,6 +313,7 @@ describe('v0.1.38 characterization: doctor check sequence', () => {
         "--check-media-library",
         "--check-media-urls",
         "--collection",
+        "--details",
         "--profile",
         "--strict-media",
       ]

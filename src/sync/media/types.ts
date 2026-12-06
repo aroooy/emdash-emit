@@ -300,6 +300,8 @@ export interface MediaSearchFacets {
   byYear: Record<string, number>;
 }
 
+export type MediaSearchSort = 'createdAt:desc' | 'createdAt:asc';
+
 export interface MediaSearchResult {
   hits: MediaSearchHit[];
   /** Records inspected across local mirrors and cached snapshot. */
@@ -316,6 +318,27 @@ export interface MediaSearchResult {
   snapshot?: MediaSearchSnapshotInfo;
   /** Present when `facets: true` was requested (computed across all matched items before limit). */
   facets?: MediaSearchFacets;
+  /** Present when `unusedOnly: true` was requested: article snapshot coverage status. */
+  articleSnapshotStatus?: 'fresh' | 'stale' | 'missing';
+  /** Present when `unusedOnly: true` was requested: Epistemic warning framing non-exhaustiveness. */
+  unusedCoverageWarning?: string;
+}
+
+export interface MediaAltMismatch {
+  filePath: string;
+  line: number;
+  storageKey: string;
+  mediaId: string | null;
+  articleAlt: string;
+  mediaAlt: string | null;
+  mediaCaption: string | null;
+}
+
+export interface MediaDiffResult {
+  scannedArticles: number;
+  checkedImages: number;
+  mismatchCount: number;
+  mismatches: MediaAltMismatch[];
 }
 
 export interface LocalMirrorEntry {

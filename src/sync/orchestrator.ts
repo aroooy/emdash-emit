@@ -820,6 +820,7 @@ export async function pushAll(options: PushAllOptions): Promise<PushAllResult> {
       // Batch push must honor the same setting single push does, or a workspace that spells mirrored images as
       // local references gets every one of them rewritten to canonical URLs on disk.
       localMediaRefs: options.localMediaRefs,
+      verbose: options.verbose,
     });
     results.push(res);
     pushed++;

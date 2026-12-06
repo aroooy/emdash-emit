@@ -1184,10 +1184,17 @@ export interface OpaqueBlockTamperDetail {
   reason: string;
 }
 
+export interface OpaqueBlockSafeGalleryEdit {
+  index: number;
+  addedCount: number;
+  removedCount: number;
+}
+
 export interface OpaqueBlockInspection {
   removedCount: number;
   reorderedCount: number;
   safeImageEdits: OpaqueBlockSafeImageEdit[];
+  safeGalleryEdits?: OpaqueBlockSafeGalleryEdit[];
   tampered: OpaqueBlockTamperDetail[];
 }
 
@@ -1269,6 +1276,86 @@ function validateAddedImageBlock(payload: Record<string, unknown>): string | nul
 }
 
 /**
+ * Validates an edit to a paired `_type === 'core:gallery'` opaque block.
+ * Allows adding/removing/reordering `images` elements that carry a valid canonical asset,
+ * while blocking any structural key changes outside `images` or tampering with existing items.
+ */
+function inspectGalleryBlockEdit(
+  basePayload: Record<string, unknown>,
+  localPayload: Record<string, unknown>,
+): { addedCount: number; removedCount: number } | { reason: string } {
+  const allKeys = new Set([...Object.keys(basePayload), ...Object.keys(localPayload)]);
+  for (const key of allKeys) {
+    if (key === 'images') continue;
+    if (!stableEqual(basePayload[key], localPayload[key])) {
+      return {
+        reason: `Structural key "${key}" on core:gallery opaque block cannot be modified.`,
+      };
+    }
+  }
+
+  const baseImages = basePayload.images;
+  const localImages = localPayload.images;
+  if (!Array.isArray(baseImages) || !Array.isArray(localImages)) {
+    return { reason: 'Opaque block "core:gallery" requires an array "images" field.' };
+  }
+
+  const baseByKey = new Map<string, { idx: number; val: Record<string, unknown> }>();
+  const unkeyedBaseIndices: number[] = [];
+  for (let i = 0; i < baseImages.length; i++) {
+    const item = baseImages[i];
+    if (!isPlainObject(item)) {
+      return { reason: 'Base core:gallery images must be plain objects.' };
+    }
+    const k = typeof item._key === 'string' && item._key.length > 0 ? item._key : null;
+    if (k) {
+      baseByKey.set(k, { idx: i, val: item });
+    } else {
+      unkeyedBaseIndices.push(i);
+    }
+  }
+
+  const matchedBaseIndices = new Set<number>();
+  let addedCount = 0;
+
+  for (const localItem of localImages) {
+    if (!isPlainObject(localItem)) {
+      return { reason: 'Added core:gallery image entry must be a plain object.' };
+    }
+    const localKey =
+      typeof localItem._key === 'string' && localItem._key.length > 0 ? localItem._key : null;
+    if (localKey && baseByKey.has(localKey)) {
+      const baseEntry = baseByKey.get(localKey)!;
+      if (!stableEqual(baseEntry.val, localItem)) {
+        return {
+          reason: `Existing core:gallery image "${localKey}" cannot be structurally modified.`,
+        };
+      }
+      matchedBaseIndices.add(baseEntry.idx);
+      continue;
+    }
+
+    const unkeyedMatch = unkeyedBaseIndices.find(
+      (idx) => !matchedBaseIndices.has(idx) && stableEqual(baseImages[idx], localItem),
+    );
+    if (unkeyedMatch !== undefined) {
+      matchedBaseIndices.add(unkeyedMatch);
+      continue;
+    }
+
+    // Newly added element: must carry a valid canonical asset (no local media/drafts/ paths)
+    const invalidReason = validateAddedImageBlock(localItem);
+    if (invalidReason) {
+      return { reason: invalidReason };
+    }
+    addedCount++;
+  }
+
+  const removedCount = baseImages.length - matchedBaseIndices.size;
+  return { addedCount, removedCount };
+}
+
+/**
  * Inspects changes to `<!--ec:block ... -->` opaque fences between baseMarkdown and localMarkdown.
  * Classifies edits into:
  *   - Class 1: Safe layout/caption attribute edits on `_type === 'image'` blocks
@@ -1287,6 +1374,7 @@ export function inspectOpaqueBlockChanges(
 
   const tampered: OpaqueBlockTamperDetail[] = [];
   const safeImageEdits: OpaqueBlockSafeImageEdit[] = [];
+  const safeGalleryEdits: OpaqueBlockSafeGalleryEdit[] = [];
   const matchedBase = new Set<number>();
   const matchedLocal = new Set<number>();
   const matchedPairs: Array<{ baseIndex: number; localIndex: number }> = [];
@@ -1410,6 +1498,24 @@ export function inspectOpaqueBlockChanges(
       continue;
     }
 
+    if (localPayload._type === 'core:gallery') {
+      const galleryCheck = inspectGalleryBlockEdit(basePayload, localPayload);
+      if ('reason' in galleryCheck) {
+        tampered.push({
+          index: localIndex,
+          rawFence: localFences[localIndex]!,
+          reason: galleryCheck.reason,
+        });
+      } else {
+        safeGalleryEdits.push({
+          index: localIndex,
+          addedCount: galleryCheck.addedCount,
+          removedCount: galleryCheck.removedCount,
+        });
+      }
+      continue;
+    }
+
     if (localPayload._type !== 'image') {
       tampered.push({
         index: localIndex,
@@ -1484,6 +1590,7 @@ export function inspectOpaqueBlockChanges(
     removedCount,
     reorderedCount,
     safeImageEdits,
+    ...(safeGalleryEdits.length > 0 ? { safeGalleryEdits } : {}),
     tampered,
   };
 }

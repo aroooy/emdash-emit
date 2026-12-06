@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.7] - 2026-12-06
+
+### Added & Changed
+
+- **Context Compression & `config.json` Missing Diagnostics**:
+  - Summarized `[LOCAL_IMAGE_AUTO_UPLOAD] Reused N already-promoted media asset(s)` warnings in `src/sync/push/media_stage.ts` to count + first 3 items by default; added `--verbose` / `verbose: true` on `push` (single & `pushAll`) for full lists.
+  - Changed MCP `sync_doctor` default `offload` to `'auto'`, summarizing non-ok `details` arrays inline at 10 items while preserving full un-truncated payloads in `.emit/queries/`; added `--details` to CLI `emit doctor`.
+  - Updated `doctor` `origin_consistency` check (`src/sync/doctor.ts`) to detect missing `.emit/config.json` and suggest `emit init` instead of diffing against `https://example.com`.
+- **Media Search Sorting, Unused Filter & `media-diff` (26th MCP Tool)**:
+  - Added `sort: 'createdAt:desc' | 'createdAt:asc'` and `unusedOnly: true` (0-HTTP with Epistemic `articleSnapshotStatus` / `unusedCoverageWarning` framing) to `emit media-search` / `sync_media_search`.
+  - Added independent `emit media-diff` / MCP `sync_media_diff` (`runMediaDiff` in `src/sync/media/media_diff.ts`) to compare article `![alt]` against mirrored media YAML / `snapshot_media` `alt` & `caption` metadata (0-HTTP).
+- **`core:gallery` Safe G9 Edits & Guide Enhancements**:
+  - Updated `inspectOpaqueBlockChanges()` (`src/client/portable-text.ts`) and `preflight.ts` to allow adding/removing/reordering canonical `asset` items in `core:gallery.images` while keeping existing items and top-level structural keys protected by Guard G9.
+  - Updated `src/presentation/guide.ts` with a minimal `core:gallery` block example and `featuredImage` auto-normalization note.
+- **`ENTRY_LOCKED` Lock Diagnostics (`src/client/lock.ts`)**:
+  - Included remaining lease duration (`expires in Xm Ys`), optional `acquiredAt`, and tab-close retry guidance in `ENTRY_LOCKED` errors.
+
+---
+
 ## [0.3.6] - 2026-12-06
 
 ### Added & Changed

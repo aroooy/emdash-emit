@@ -84,6 +84,7 @@ describe('Emit MCP Server', () => {
     // Post revision history Declared Non-Scope policy (aligned with emit guide)
     expect(instructions).toContain('/_emdash/api/mcp');
     expect(instructions).toContain('revision_list');
+    expect(instructions).toContain('sync_media_diff');
 
     // Expected tools
     const expectedTools = [
@@ -100,6 +101,7 @@ describe('Emit MCP Server', () => {
       'sync_conflicts',
       'sync_doctor',
       'sync_media_search',
+      'sync_media_diff',
       'sync_push_media',
       'sync_delete_media',
       'sync_prune_media',
@@ -113,9 +115,9 @@ describe('Emit MCP Server', () => {
       }
     )._registeredTools;
 
-    // All 25 MCP tools must stay concise and uniform
+    // All 26 MCP tools must stay concise and uniform
     const allRegisteredNames = Object.keys(registered);
-    expect(allRegisteredNames).toHaveLength(25);
+    expect(allRegisteredNames).toHaveLength(26);
     expect(allRegisteredNames).toContain('sync_delete_term');
     for (const toolName of allRegisteredNames) {
       const desc = registered[toolName]?.description;

@@ -28,6 +28,7 @@ import {
   deleteMedia,
   pullMedia,
   pushMedia,
+  runMediaDiff,
   searchLocalMirrorMedia,
 } from '../../sync/media/index.js';
 import { getLocalTaxonomiesSummary } from '../../sync/taxonomies.js';
@@ -62,6 +63,11 @@ export function registerMediaSearchCommand(
     .option('--until <date>', 'Only assets created on or before this date (same formats)')
     .option('--suggest-keywords', 'Append the top local tag slugs as search hints')
     .option('--facets', 'Include 0-HTTP pre-limit facet counts (byMimeType, byMirrored, byYear)')
+    .option('--sort <order>', 'Sort results by createdAt: "createdAt:desc" or "createdAt:asc"')
+    .option(
+      '--unused-only',
+      'Return only media not referenced by any local article or snapshot article (0-HTTP)',
+    )
     .option(
       '--out <path>',
       'Write full JSON search result to a file (relative to workspace or absolute)',
@@ -74,6 +80,13 @@ export function registerMediaSearchCommand(
         const ctx = resolveContext(options.profile, { optionalAuth: true });
         const mirrorIndex = collectLocalMirrorIndex(ctx.root, ctx.cache);
 
+        const sortOption = options.sort as 'createdAt:desc' | 'createdAt:asc' | undefined;
+        if (sortOption && sortOption !== 'createdAt:desc' && sortOption !== 'createdAt:asc') {
+          throw new Error(
+            `Invalid --sort value "${options.sort}". Use "createdAt:desc" or "createdAt:asc".`,
+          );
+        }
+
         const result = searchLocalMirrorMedia({
           query,
           since: options.since,
@@ -83,6 +96,9 @@ export function registerMediaSearchCommand(
           cache: ctx.cache,
           mirroredOnly: Boolean(options.mirroredOnly),
           facets: Boolean(options.facets),
+          sort: sortOption,
+          unusedOnly: Boolean(options.unusedOnly),
+          workspaceRoot: ctx.root,
         });
 
         const rangeLabel = [
@@ -131,6 +147,9 @@ export function registerMediaSearchCommand(
           fs.mkdirSync(path.dirname(outPath), { recursive: true });
           fs.writeFileSync(outPath, JSON.stringify(result, null, 2), 'utf8');
           console.log(`\n💾 Full results written to ${options.out}`);
+        }
+        if (result.unusedCoverageWarning) {
+          console.log(`\n⚠️ ${result.unusedCoverageWarning}`);
         }
         if (framing.userNotice) {
           console.log(`\n⚠️ ${framing.userNotice}`);
@@ -310,4 +329,61 @@ export function registerPruneMediaCommand(
         reportActionFailure(err);
       }
     });
+
+  // emit media-diff [filePath]
+  program
+    .command('media-diff [filePath]')
+    .description(
+      'Compare image alt texts in local Markdown article(s) against mirrored media YAML / snapshot_media alt and caption metadata (0-HTTP)',
+    )
+    .option('-i, --id <ulid>', 'Article ULID to inspect')
+    .option(
+      '-c, --collection <collection>',
+      'Collection to scan when omitting filePath and --id (defaults to defaultCollection)',
+    )
+    .option('--out <path>', 'Write full JSON diff result to a file')
+    .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
+    .action(
+      (
+        filePath: string | undefined,
+        options: { id?: string; collection?: string; out?: string; profile?: string },
+      ) => {
+        try {
+          const ctx = resolveContext(options.profile, { optionalAuth: true });
+          const collection = options.collection || ctx.config.defaultCollection;
+          const result = runMediaDiff({
+            workspaceRoot: ctx.root,
+            cache: ctx.cache,
+            filePath,
+            id: options.id,
+            collection,
+          });
+
+          console.log(
+            `🔍 Media ALT diff (${result.scannedArticles} article(s), ${result.checkedImages} image(s) checked, ${result.mismatchCount} mismatch(es)):`,
+          );
+          if (result.mismatchCount === 0) {
+            console.log('✨ All checked article images match media library alt text.');
+          } else {
+            for (const m of result.mismatches) {
+              console.log(`  - ${m.filePath}:${m.line} (${m.storageKey})`);
+              console.log(`      article alt: ${JSON.stringify(m.articleAlt)}`);
+              console.log(`      media alt:   ${JSON.stringify(m.mediaAlt ?? '')}`);
+              if (m.mediaCaption) {
+                console.log(`      caption:     ${JSON.stringify(m.mediaCaption)}`);
+              }
+            }
+          }
+
+          if (options.out) {
+            const outPath = assertSafeCliOutPath(ctx.root, options.out);
+            fs.mkdirSync(path.dirname(outPath), { recursive: true });
+            fs.writeFileSync(outPath, JSON.stringify(result, null, 2), 'utf8');
+            console.log(`\n💾 Full results written to ${options.out}`);
+          }
+        } catch (err: unknown) {
+          reportActionFailure(err);
+        }
+      },
+    );
 }

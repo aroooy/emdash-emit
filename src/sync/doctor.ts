@@ -222,9 +222,19 @@ function runEnvironmentChecks(ctx: DoctorCheckContext, currentVersion: string): 
   });
 
   // 2. Origin & Profile Consistency Check
+  const configFileExists = fs.existsSync(path.join(options.workspaceRoot, '.emit', 'config.json'));
   const configOrigin = options.config.origin;
   const profileOrigin = options.profileOrigin;
-  if (profileOrigin && configOrigin && configOrigin !== profileOrigin) {
+  if (!configFileExists && profileOrigin && configOrigin !== profileOrigin) {
+    checks.push({
+      id: 'origin_consistency',
+      name: 'Origin Consistency',
+      status: 'warning',
+      message: `Workspace .emit/config.json not found — run "emit init" to initialize workspace config. (Using resolved profile origin: ${profileOrigin})`,
+      suggestion: 'Run "emit init" in this workspace directory to create .emit/config.json.',
+      details: { configFileExists: false, profileOrigin, profileName: options.profileName },
+    });
+  } else if (profileOrigin && configOrigin && configOrigin !== profileOrigin) {
     checks.push({
       id: 'origin_consistency',
       name: 'Origin Consistency',

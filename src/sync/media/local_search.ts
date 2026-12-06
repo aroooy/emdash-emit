@@ -20,6 +20,7 @@
  * SOFTWARE.
  */
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { ApiError } from '../../client/error.js';
 import type { CacheDatabase } from '../../db/cache.js';
@@ -27,11 +28,15 @@ import { isSnapshotStale, snapshotAgeDays } from '../../utils/snapshot-freshness
 import { resolveSearchDateBoundaries } from '../../utils/search-date.js';
 import { clampSearchLimit } from '../../utils/search-options.js';
 import { storageKeyToMarkdownRef } from '../../utils/naming.js';
+import { iterWorkspaceArticles } from '../workspace/index.js';
+import { collectArticleStorageKeys, collectArticleReferencedMediaIds } from './body_scan.js';
+import { DEFAULT_COLLECTION } from '../../utils/config.js';
 import type {
   LocalMirrorIndex,
   MediaSearchHit,
   MediaSearchResult,
   MediaSearchSnapshotInfo,
+  MediaSearchSort,
 } from './types.js';
 
 /**
@@ -51,6 +56,9 @@ export function searchLocalMirrorMedia(options: {
   cache?: CacheDatabase;
   mirroredOnly?: boolean;
   facets?: boolean;
+  sort?: MediaSearchSort;
+  unusedOnly?: boolean;
+  workspaceRoot?: string;
 }): MediaSearchResult {
   const { sinceBoundary, untilBoundary } = resolveSearchDateBoundaries({
     since: options.since,
@@ -58,7 +66,13 @@ export function searchLocalMirrorMedia(options: {
   });
 
   const trimmed = options.query?.trim();
-  if (trimmed !== undefined && !trimmed && sinceBoundary === null && untilBoundary === null) {
+  if (
+    trimmed !== undefined &&
+    !trimmed &&
+    sinceBoundary === null &&
+    untilBoundary === null &&
+    !options.unusedOnly
+  ) {
     throw new ApiError({
       message: 'A non-empty search query is required.',
       code: 'MEDIA_SEARCH_QUERY_REQUIRED',
@@ -70,6 +84,58 @@ export function searchLocalMirrorMedia(options: {
 
   const limit = clampSearchLimit(options.limit);
   const wantFacets = Boolean(options.facets);
+  const wantSort = options.sort;
+  const wantUnusedOnly = Boolean(options.unusedOnly);
+
+  let usedMediaIds: Set<string> | undefined;
+  let usedStorageKeys: Set<string> | undefined;
+  let articleSnapshotStatus: 'fresh' | 'stale' | 'missing' | undefined;
+  let unusedCoverageWarning: string | undefined;
+
+  if (wantUnusedOnly) {
+    usedMediaIds = new Set<string>();
+    usedStorageKeys = new Set<string>();
+    if (options.workspaceRoot) {
+      for (const art of iterWorkspaceArticles(options.workspaceRoot, DEFAULT_COLLECTION)) {
+        try {
+          const content = fs.readFileSync(art.fullPath, 'utf8');
+          for (const id of collectArticleReferencedMediaIds(content)) usedMediaIds.add(id);
+          for (const desc of collectArticleStorageKeys(content)) {
+            usedStorageKeys.add(desc.storageKey);
+          }
+        } catch {
+          // Ignore unreadable file
+        }
+      }
+    }
+    const latestSnap = options.cache?.getLatestSnapshotMeta() ?? null;
+    if (!latestSnap) {
+      articleSnapshotStatus = 'missing';
+      unusedCoverageWarning =
+        'Unreferenced within local articles only (article snapshot is missing; run "emit snapshot" before deleting any asset).';
+    } else if (isSnapshotStale(latestSnap.capturedAt)) {
+      articleSnapshotStatus = 'stale';
+      unusedCoverageWarning =
+        'Unreferenced within local articles + stale snapshot only (run "emit snapshot" to refresh before deleting any asset).';
+    } else {
+      articleSnapshotStatus = 'fresh';
+    }
+    if (options.cache && latestSnap) {
+      const snapRows = options.cache.listSnapshotArticles(latestSnap.collection);
+      for (const row of snapRows) {
+        if (row.featuredImage) {
+          for (const id of collectArticleReferencedMediaIds(
+            `featuredImage: ${row.featuredImage}`,
+          )) {
+            usedMediaIds.add(id);
+          }
+        }
+        for (const desc of collectArticleStorageKeys(row.bodyMarkdown)) {
+          usedStorageKeys.add(desc.storageKey);
+        }
+      }
+    }
+  }
   const byMimeType: Record<string, number> = {};
   const byMirrored = { mirrored: 0, snapshotOnly: 0 };
   const byYear: Record<string, number> = {};
@@ -128,10 +194,16 @@ export function searchLocalMirrorMedia(options: {
       matchedOn.push('mirrorStem');
     }
     if (matchedOn.length === 0) continue;
+    if (
+      wantUnusedOnly &&
+      (usedMediaIds?.has(entry.mediaId.toUpperCase()) || usedStorageKeys?.has(entry.storageKey))
+    ) {
+      continue;
+    }
 
     matchCount++;
     recordMediaFacet(null, true, entry.createdAt);
-    if (hits.length >= limit) continue;
+    if (!wantSort && hits.length >= limit) continue;
 
     hits.push({
       mediaId: entry.mediaId,
@@ -203,10 +275,17 @@ export function searchLocalMirrorMedia(options: {
         }
       }
       if (matchedOn.length === 0) continue;
+      if (
+        wantUnusedOnly &&
+        (usedMediaIds?.has(row.mediaId.toUpperCase()) ||
+          (row.storageKey ? usedStorageKeys?.has(row.storageKey) : false))
+      ) {
+        continue;
+      }
 
       matchCount++;
       recordMediaFacet(row.mimeType, false, row.createdAt);
-      if (hits.length >= limit) continue;
+      if (!wantSort && hits.length >= limit) continue;
 
       hits.push({
         mediaId: row.mediaId,
@@ -226,18 +305,36 @@ export function searchLocalMirrorMedia(options: {
     }
   }
 
+  let finalHits = hits;
+  if (wantSort) {
+    finalHits = [...hits].sort((a, b) => {
+      const ta = a.createdAt ? Date.parse(a.createdAt) : NaN;
+      const tb = b.createdAt ? Date.parse(b.createdAt) : NaN;
+      const validA = Number.isFinite(ta);
+      const validB = Number.isFinite(tb);
+      if (validA && validB) {
+        return wantSort === 'createdAt:desc' ? tb - ta : ta - tb;
+      }
+      if (validA !== validB) return validA ? -1 : 1;
+      return a.mediaId.localeCompare(b.mediaId);
+    });
+    finalHits = finalHits.slice(0, limit);
+  }
+
   const totalLocalCount = index.size + snapshotOnlyCount;
 
   // Every mirrored asset (and cached snapshot row, when present) was examined, so coverage of the local set is
   // complete. What is NOT complete is live remote truth, and `source` / `snapshot` on the consumer side says so.
   return {
-    hits,
+    hits: finalHits,
     scannedCount: totalLocalCount,
     walkComplete: true,
     totalCount: totalLocalCount,
-    truncated: matchCount > hits.length,
+    truncated: matchCount > finalHits.length,
     normalizedQuery,
     ...(snapshotInfo ? { snapshot: snapshotInfo } : {}),
     ...(wantFacets ? { facets: { byMimeType, byMirrored, byYear } } : {}),
+    ...(articleSnapshotStatus ? { articleSnapshotStatus } : {}),
+    ...(unusedCoverageWarning ? { unusedCoverageWarning } : {}),
   };
 }
