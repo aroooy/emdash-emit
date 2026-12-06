@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.4] - 2026-12-06
+
+### Added
+
+- **`modifiedReason` & Zero-Line `Modified` Diff Clarity**:
+  - Added `ModifiedReason` (`'content' | 'pending-flag' | 'whitespace-only' | 'equivalent-after-normalization'`) and `classifyModifiedReason()` in `src/sync/diff.ts` with fail-safe priority (`additions + deletions > 0` always wins as `'content'`; conservative `'content'` fallback for unknown 0-line differences).
+  - Updated `inspectArticleDiff()` to inspect `syncState` pending flags (`conflictPending`, `taxonomyConflictPending`, `taxonomyApplyPending`) and display clear, actionable `Status:` guidance when `Modified` with `+0 / -0 lines`.
+  - Updated `getWorkspaceStatus()` (`src/sync/status.ts`) to classify `modifiedReason` within the 30-item `actionRequired` cap and surface compact CLI tokens (`[equiv]`, `[ws]`, `[pending:taxonomy]`, `[pending:conflict]`) in `emit status`.
+
+### Fixed & Refactored
+
+- **P0 Integrity Fixes**:
+  - Fixed `findLayer2SiblingViolations()` in `tests/layering.test.ts` to strip both `.ts` and `.js`, resolve directory `/index` targets, isolate `sync/workspace/commit` as Layer 2-only (with `commitArticleSnapshot` removed from `sync/workspace/index.ts` barrel re-exports), and verify violations via a hermetic synthetic fixture.
+  - Replaced non-existent `emit snapshot capture` CLI suggestions with `emit snapshot` across guards, snapshot pull, and presentation reports.
+  - Fixed `sync_article_search` instructions in `src/mcp/server.ts` (snapshot-first 0-HTTP by default, `live: true` for FTS, removed non-existent `offline: true` mention).
+  - Promoted `legacy_flat_layout` `suggestion` to top-level on `DoctorCheck` (`src/sync/doctor.ts`) so CLI `emit doctor` displays it.
+  - Mapped legacy `syncLimit` in `loadConfig()` (`src/utils/config.ts`) so `resolvePostsSyncLimit` fallback is reachable.
+- **P1/P2/P3 Alignment & Deduplication**:
+  - Extracted shared Layer 0 `resolveWorkspaceContext()` kernel (`src/utils/workspace-context.ts`) for CLI and MCP, shared G15–17 pending guards (`src/sync/pending-guards.ts`), forwarded `config.concurrency` in MCP `sync_pull`, extracted `formatLocalFirstMediaSummary()`, `CacheDatabase.selectOne/selectAll`, `DEFAULT_COLLECTION`, and `isLegacyCompanionName()`, removed dead presentation exports, fixed G17 `--allow-unapplied-taxonomies` flag name, and aligned CLI/MCP/architecture/guardrails documentation.
+
+---
+
 ## [0.3.3] - 2026-12-04
 
 ### Added

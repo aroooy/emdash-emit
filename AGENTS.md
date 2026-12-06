@@ -24,7 +24,7 @@ Before modifying any subsystem or debugging domain behavior, consult the corresp
 | **Local-First Media Pipeline, Mirror Naming & Pruning**        | **[docs/media-pipeline.md](docs/media-pipeline.md)**                               | Modifying `src/sync/media/*`, `media/drafts/` auto-upload & promotion, `localMediaRefs` relative path rewriting, `storageKeyToMarkdownRef` naming, or media pruning.                     |
 | **Taxonomies (Two-Layer Representation) & Bylines**            | **[docs/taxonomies-and-bylines.md](docs/taxonomies-and-bylines.md)**               | Modifying category/tag sync, percent-encoded (Layer A) vs decoded CJK (Layer B) slugs, collision resolution, 0-GET deleted term auto-healing, or remote taxonomy audit.                  |
 | **Safety Guardrails (G1–G25), Doctor, Search & FAQ**           | **[docs/safety-guards-and-diagnostics.md](docs/safety-guards-and-diagnostics.md)** | Modifying `GUARD_REGISTRY` (`src/sync/guards.ts`), `emit doctor` checks, or `article-search` / `media-search` (`snapshotStatus` / `--live` FTS).                                         |
-| **CLI Commands & MCP Tools Complete Reference**                | **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)**                 | Inspecting or updating CLI flags (25 top-level commands + 9 subcommands) or MCP tool schemas (25 tools).                                                                                 |
+| **CLI Commands & MCP Tools Complete Reference**                | **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)**                 | Inspecting or updating CLI flags (26 top-level commands + 9 subcommands) or MCP tool schemas (25 tools).                                                                                 |
 
 ---
 
@@ -189,6 +189,6 @@ Before finalizing any commit, verify all 7 items:
 - [ ] **Doc & Code Consistency**: Implementation matches `AGENTS.md` and the authoritative specifications in `docs/`.
 - [ ] **Non-CLI Clean Logging**: Zero `console.log` or `console.debug` calls in non-CLI modules (Axis 5 PASS).
 - [ ] **Zero Circular Dependencies**: `npm run check:cycles` reports 0 circular dependencies.
-- [ ] **Layering & Guard Invariants**: `tests/layering.test.ts` (Axes 0–5) and `tests/guards.test.ts` (Rules 1–5) PASS without unapproved allowlist additions.
+- [ ] **Layering & Guard Invariants**: `tests/layering.test.ts` (Axes 0–9) and `tests/guards.test.ts` (Rules 1–5) PASS without unapproved allowlist additions.
 - [ ] **Comprehensive Test Coverage**: All new features and bug fixes include unit tests under `tests/` (Vitest, hermetic via `tests/setup/env-isolation.ts`).
 - [ ] **Static Quality Gate**: `npm run check` (`format:check`, `typecheck`, `check:cycles`, `test`) exits 100% green.

@@ -34,7 +34,7 @@
 - **✈️ True Offline Authoring & Media Staging**:
   Web editors struggle on flights or unstable Wi-Fi, especially with image uploads. With Emit, place new images in `media/drafts/`, write Markdown in VS Code or Obsidian with relative image preview (`../../../../media/...`), and push when back online—Emit handles the upload → confirm → promote R2 pipeline and URL rewrite automatically. You can even cache existing remote media binaries (`emit snapshot --include-media`) for full offline restoration via `emit pull --from-snapshot`.
 - **🛡️ Deterministic Preflight Validation, Not Prompt Rules (G1–G25)**:
-  Asking an AI agent _"don't do X"_ in a prompt adds cognitive load and eventually fails over long sessions. Emit's 24 guardrails are not a list of prohibitions for the AI to memorize—they are **code-level validation gates** that inspect payload integrity at the system boundary before any network request runs. Agents can edit Markdown freely without worrying about rules, while Emit deterministically rejects malformed data or unintended state changes: blocking unapproved live publishing without `--allow-publish` / `allowPublish: true` (**G3**), non-existent taxonomy terms (**G4**), broken file paths from manual `mv` (**G2**), and deletion of referenced media (**G20**).
+  Asking an AI agent _"don't do X"_ in a prompt adds cognitive load and eventually fails over long sessions. Emit's 25 guardrails are not a list of prohibitions for the AI to memorize—they are **code-level validation gates** that inspect payload integrity at the system boundary before any network request runs. Agents can edit Markdown freely without worrying about rules, while Emit deterministically rejects malformed data or unintended state changes: blocking unapproved live publishing without `--allow-publish` / `allowPublish: true` (**G3**), non-existent taxonomy terms (**G4**), broken file paths from manual `mv` (**G2**), and deletion of referenced media (**G20**).
 
 ---
 
@@ -273,7 +273,7 @@ Emit supports two primary entry flows—**Workflow A (One-Shot New Draft)** and 
   [2. OFFLINE AUTHORING & MEDIA STAGING]
    • Edit Markdown body in VS Code / Obsidian / Cursor (images preview offline via ../../../../media/)
    • New local images: drop in media/drafts/<file> & reference as ![alt](../../../../media/drafts/<file>)
-   • Existing remote images: find via "emit media-search [--since today | --offline]"
+   • Existing remote images: find via "emit [--offline] media-search [--since today]" (set EMDASH_WORKSPACE=/path/to/ws to target a workspace outside cwd)
    • Preserved blocks: keep <!--ec:block {...} --> lines intact (layout/styling protected by G9)
                                  │
                                  ▼
@@ -353,7 +353,7 @@ Articles migrated from older CMSes can carry pre-existing corruption — e.g. re
 
 ## 🛠 CLI Commands Overview
 
-Emit provides **25 top-level CLI commands** (plus **9 subcommands** under `profile` and `conflicts`). For all flags, parameters, and output examples, see **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)**.
+Emit provides **26 top-level CLI commands** (plus **9 subcommands** under `profile` and `conflicts`). For all flags, parameters, and output examples, see **[docs/cli-and-mcp-reference.md](docs/cli-and-mcp-reference.md)**.
 
 | Command                        | Summary                                                                                                                            | Common Example                                                                                             |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -441,7 +441,7 @@ Every tool attaches structured `_meta` (`profile`, `workspace`, `origin`, `resol
 
 Detailed specifications, subsystem designs, and troubleshooting guides are organized by domain boundary under **[docs/](docs/README.md)**:
 
-1. **[Architecture, Layering & Infrastructure (`docs/architecture-and-layers.md`)](docs/architecture-and-layers.md)** — 4-tier layering rules (Axes 0–9), Workspace Contracts, Profile/Auth/Origin resolution precedence, SQLite `cache.db` schema (v9), and CLI/MCP presentation symmetry.
+1. **[Architecture, Layering & Infrastructure (`docs/architecture-and-layers.md`)](docs/architecture-and-layers.md)** — 4-tier layering rules (Axes 0–9), Workspace Contracts, Profile/Auth/Origin resolution precedence, SQLite `cache.db` schema (v10, 8 tables), and CLI/MCP presentation symmetry.
 2. **[Sync Engine, Revisions & 3-Way Merge (`docs/sync-engine-and-revisions.md`)](docs/sync-engine-and-revisions.md)** — Modular Pull (6 stages) & Push (10 modules), Two-Track Revision model (`revForTransport` vs `revForComparison`), `published*` draft revisions, distributed locks, Hybrid 3-Way Merge, and `content/<collection>/conflicts/` quarantine lifecycle.
 3. **[Markdown, Frontmatter & Portable Text AST (`docs/markdown-and-ast.md`)](docs/markdown-and-ast.md)** — `FrontmatterSchema`, `parseMarkdownLenient` self-healing, YAML scalar quoting, baseline reconstruction, Portable Text conversion, and Dual-Track Image Model (Tier 1 vs Tier 3 `<!--ec:block ... -->`).
 4. **[Local-First Media Pipeline (`docs/media-pipeline.md`)](docs/media-pipeline.md)** — `media/drafts/` auto-upload & promotion, `localMediaRefs` relative path localization, `storageKeyToMarkdownRef` mirror naming, and remote-authoritative media pruning.

@@ -31,7 +31,7 @@ flowchart TD
 
     subgraph L1 ["LAYER 1: Sync Upstream (Pure Computation & Guards)"]
         Up["baseline-reconstruction.ts, status.ts, diff.ts, merge.ts"]
-        Guards["preflight.ts, preflight/image_probe.ts, guards.ts (G1–G19)"]
+        Guards["preflight.ts, preflight/image_probe.ts, guards.ts (G1–G25)"]
         Tax["taxonomies.ts, terms.ts, bylines.ts"]
     end
 
@@ -191,4 +191,4 @@ Emit uses Node.js 22+ built-in `node:sqlite` (`DatabaseSync` in `src/db/cache.ts
   1. `npm run format:check` — Prettier formatting check across `src/**/*.ts` and `tests/**/*.ts`.
   2. `npm run typecheck` — `tsc --noEmit && tsc -p tsconfig.test.json`.
   3. `npm run check:cycles` — `npx --yes madge@8.0.0 --circular --extensions ts src/` (asserts 0 circular dependencies).
-  4. `npm test` — Full Vitest suite including `tests/layering.test.ts` (Axes 0–5) and `tests/guards.test.ts` (Rules 1–5).
+  4. `npm test` — Full Vitest suite including `tests/layering.test.ts` (Axes 0–9) and `tests/guards.test.ts` (Rules 1–5).
