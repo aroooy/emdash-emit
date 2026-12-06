@@ -302,7 +302,7 @@ export function preserveOrResolveFeaturedImage(
             );
           } else {
             warnings.push(
-              `featuredImage ${targetUlid} was not found in the mirrored media under media/ nor in the local media snapshot. Emit sends it as a media record id without confirming it exists — if the value is actually an R2 storageKey or wrong ID, the hero image will 404 (see docs/media-id-spaces.md). Run "emit pull-media" to mirror remote media locally.`,
+              `featuredImage ${targetUlid} was not found in the mirrored media under media/ nor in the local media snapshot. Emit sends it as a media record id without confirming it exists — if the value is actually an R2 storageKey or wrong ID, the hero image will 404 (see sync_guide(topic: "media") or https://github.com/aroooy/emdash-emit/blob/main/docs/media-id-spaces.md). Run "emit pull-media" to mirror remote media locally.`,
             );
           }
         }

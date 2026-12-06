@@ -427,6 +427,8 @@ function runContentIntegrityChecks(
       name: 'Frontmatter Integrity',
       status: 'error',
       message: `${invalidFiles.length} article(s) have unrecoverable frontmatter syntax errors.`,
+      suggestion:
+        'Open the listed file(s) and fix the YAML syntax between the opening and closing --- frontmatter fences.',
       details: invalidFiles,
     });
   } else if (healableFiles.length > 0) {
@@ -450,11 +452,19 @@ function runContentIntegrityChecks(
   if (conflictItems.length > 0) {
     const conflictCount = conflictItems.filter((i) => i.type === 'conflict').length;
     const deletedCount = conflictItems.filter((i) => i.type === 'deleted').length;
+    const droppedCount = conflictItems.filter((i) => i.type === 'dropped').length;
+    const unknownCount = conflictItems.length - conflictCount - deletedCount - droppedCount;
+    const breakdownParts = [
+      `${conflictCount} sync conflicts`,
+      `${deletedCount} deletion rescue copies`,
+      ...(droppedCount > 0 ? [`${droppedCount} force-dropped copies`] : []),
+      ...(unknownCount > 0 ? [`${unknownCount} other`] : []),
+    ];
     checks.push({
       id: 'conflicts_quarantine',
       name: 'Conflicts & Quarantine',
       status: 'warning',
-      message: `${conflictItems.length} quarantined file(s) found in ${collection}/conflicts/ (${conflictCount} sync conflicts, ${deletedCount} deletion rescue copies). Run "emit conflicts list" to inspect.`,
+      message: `${conflictItems.length} quarantined file(s) found in ${CONTENT_DIR}/${collection}/conflicts/ (${breakdownParts.join(', ')}). Run "emit conflicts list" to inspect.`,
       details: conflictItems.map((c) => ({
         filePath: c.filePath,
         type: c.type,
@@ -466,7 +476,7 @@ function runContentIntegrityChecks(
       id: 'conflicts_quarantine',
       name: 'Conflicts & Quarantine',
       status: 'ok',
-      message: `No unresolved conflicts or rescue backups in ${collection}/conflicts/.`,
+      message: `No unresolved conflicts or rescue backups in ${CONTENT_DIR}/${collection}/conflicts/.`,
     });
   }
 
@@ -1041,7 +1051,7 @@ async function runMediaIntegrityChecks(ctx: DoctorCheckContext): Promise<void> {
         `${missingMedia.length} referenced media file(s) are missing from disk.${coverage} ` +
         `Run "emit pull-media --article <id>" for the specific article, or "emit doctor --check-media-library" ` +
         `to size the remote library (metadata-only walk). Reserve "emit pull-media --all" for deliberate full offline backups. ` +
-        `Body URLs carry R2 storage keys, so a missing local file does not mean the remote asset is broken: see docs/media-id-spaces.md.`,
+        `Body URLs carry R2 storage keys, so a missing local file does not mean the remote asset is broken: see sync_guide(topic: "media") or https://github.com/aroooy/emdash-emit/blob/main/docs/media-id-spaces.md.`,
       suggestion: options.checkMediaUrls
         ? 'These keys are R2 storage keys, not media record ids, so a file-route hit proves only that the object exists. The full library index is reachable without binary downloads through "emit doctor --check-media-library" (or "emit pull-media --all" for complete offline backup), which reports every storageKey the server holds without any server-side query. Confirm by storageKey before registering anything — a blind INSERT can duplicate an existing record. Emit mirrors records, never repairs server data.'
         : cacheAvailableKeys.size > 0
@@ -1310,7 +1320,7 @@ async function runMediaIntegrityChecks(ctx: DoctorCheckContext): Promise<void> {
       status: 'ok',
       message: messages.join(' '),
       suggestion:
-        'These files exist in media/ with valid metadata or in media/drafts/ for staging, but are not currently embedded in any article body or frontmatter featuredImage. Emit never removes unreferenced files automatically.',
+        'These files exist in media/ with valid metadata or in media/drafts/ for staging, but are not currently embedded in any article body or frontmatter featuredImage. Emit never removes unreferenced files automatically; run "emit prune-media" (0-HTTP, clean tree required) to quarantine unreferenced mirrors into media/_trash/.',
       details: {
         unreferenced: isolatedMedia,
         ...(unattributableFiles.length > 0 ? { unattributable: unattributableFiles } : {}),

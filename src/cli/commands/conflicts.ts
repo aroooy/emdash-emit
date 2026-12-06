@@ -41,11 +41,13 @@ export function registerConflictsCommand(
       const items = listConflicts(ctx.root, collection);
 
       if (items.length === 0) {
-        console.log(`✅ No conflicts or rescue backups found in ${collection}/conflicts/.`);
+        console.log(`✅ No conflicts or rescue backups found in content/${collection}/conflicts/.`);
         return;
       }
 
-      console.log(`📁 Quarantined Files in ${collection}/conflicts/ (${items.length} total):\n`);
+      console.log(
+        `📁 Quarantined Files in content/${collection}/conflicts/ (${items.length} total):\n`,
+      );
       for (const item of items) {
         const typeLabel =
           item.type === 'conflict'
@@ -181,7 +183,7 @@ export function registerConflictsCommand(
     )
     .option('--older-than <duration>', 'Prune copies older than specified duration (e.g. 7d, 24h)')
     .option('--dry-run', 'Preview files that would be pruned without deleting')
-    .option('-y, --yes', 'Confirm pruning without interactive prompt')
+    .option('-y, --yes', 'Confirm pruning (runs immediately unless --dry-run is passed)')
     .option(
       '--allow-orphan-rescues',
       'Allow pruning orphan rescue backups that have no canonical article (e.g. .deleted.md)',
@@ -204,7 +206,7 @@ export function registerConflictsCommand(
 
         const prefix = result.dryRun ? '🔍 [DRY-RUN] Would prune' : '🗑️  Pruned';
         if (result.pruned.length === 0 && result.skipped.length === 0) {
-          console.log(`✅ No conflict copies found to prune in ${collection}/conflicts/.`);
+          console.log(`✅ No conflict copies found to prune in content/${collection}/conflicts/.`);
           return;
         }
 

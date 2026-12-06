@@ -78,7 +78,7 @@ describe('Presentation Layer & CLI/MCP Symmetry (C2)', () => {
         );
       }
       if (tc.referencedUnmirroredStorageKeys && tc.referencedUnmirroredStorageKeys.length > 0) {
-        expect(fromPresentation).toContain('⚠️ [UNREFERENCED_REMOTE_MEDIA]');
+        expect(fromPresentation).toContain('⚠️ [UNRESOLVED_MEDIA_ASSET]');
         expect(fromPresentation).toContain(tc.referencedUnmirroredStorageKeys[0]);
       }
     }

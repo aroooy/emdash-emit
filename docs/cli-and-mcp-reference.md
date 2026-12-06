@@ -302,7 +302,7 @@ emit article-search [query] [--id <ulid>] [-t, --tag <slug>] [-c, --category <sl
 - `--since` / `--until`: Accepts `today`, `yesterday`, or `YYYY-MM-DD`. Malformed values fail with `DATE_BOUNDARY_INVALID`.
 - `--live`: Query EmDash `/_emdash/api/search` (FTS) directly. Requires a non-empty keyword query and rejects `--id`, `--tag`, `--category`, `--status`, `--locale`, `--missing-locale`, `--ungrouped`, `--translation-group`, `--show-body`, `--since`, and `--until` (`LIVE_SEARCH_UNSUPPORTED_FILTER`). Enriches hits with `snapshot_articles` status/dates when available (`[enriched: snapshot (unverified)]` when rev cannot be verified).
 - `-l, --limit <n>`: Max hits to return (default: `20`, max: `50`). When more matches exist, `truncatedHint` advises raising `--limit`.
-- Freshness & coverage framing (`buildSnapshotSearchFraming`): Reports `snapshotStatus` (`fresh` < 7d, `stale` >= 7d, or `missing`), `absenceGuaranteed`, and actionable next steps (`emit snapshot capture` or `--live`).
+- Freshness & coverage framing (`buildSnapshotSearchFraming`): Reports `snapshotStatus` (`fresh` < 7d, `stale` >= 7d, or `missing`), `absenceGuaranteed`, and actionable next steps (`emit snapshot` or `--live`).
 
 ---
 

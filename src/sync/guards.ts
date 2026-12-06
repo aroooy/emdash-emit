@@ -24,7 +24,7 @@
  * Canonical registry of preflight guards, authoring safety checks, and known error codes.
  *
  * This file is the single source of truth for:
- * 1. Numbered safety guards (G1 through G19).
+ * 1. Numbered safety guards (G1 through G25).
  * 2. Operational ApiErrors emitted by network/push/media transport layers.
  * 3. Standing protection errors raised by dedicated error classes.
  *
@@ -43,7 +43,7 @@ export type GuardStage =
 export type GuardSeverity = 'error' | 'warning' | 'info';
 
 export interface GuardMeta {
-  /** Canonical numeric identifier (G1..G19). */
+  /** Canonical numeric identifier (G1..G25). */
   id: number;
   /** Primary canonical name / label of the guard. */
   name: string;
@@ -426,13 +426,13 @@ const REMEDIATION_MAP: Record<string, string> = {
     'Specify a valid quarantined conflict copy path under content/<collection>/conflicts/ to perform conflict operations.',
   // G15
   DELETE_PENDING_ARTICLE:
-    'The article is marked as pending deletion on remote. Pull the latest workspace state or resolve deletion status before pushing.',
+    'The article is marked as pending deletion on remote. Pull the latest workspace state or pass "--force" (force: true) if you intend to override deletion status.',
   // G16
   TAXONOMY_CONFLICT_PENDING:
-    'Local taxonomy conflict is pending. Resolve conflicting taxonomy assignments or run "emit pull" to synchronize.',
+    'Local taxonomy conflict is pending. Resolve conflicting taxonomy assignments, run "emit pull", or pass "--force" (force: true) to override.',
   // G17
   TAXONOMY_APPLY_PENDING:
-    'Remote taxonomy updates are pending application. Run "emit pull" to synchronize local taxonomy definitions.',
+    'Remote taxonomy updates are pending application. Run "emit pull" to synchronize local taxonomy definitions, or pass "--allow-apply-taxonomies" / "--force".',
   // G18
   DUPLICATE_SLUG_CONFLICT:
     'An article with this slug already exists in the same collection and locale. Choose a unique slug or specify a different --locale.',
@@ -456,9 +456,9 @@ const REMEDIATION_MAP: Record<string, string> = {
     'Remove reserved keys (title, content, body, featured_image, featuredImage) from frontmatter.fields and use the corresponding top-level frontmatter field or Markdown body instead.',
   // Standing protections
   UNPUSHED_CHANGES_PROTECTION:
-    'The article has unpushed modifications. Push changes first with "emit push" or specify force if deletion is intentional.',
+    'The article has unpushed modifications. Push changes first with "emit push" or pass "--discard-local-edits" (discardLocalEdits: true) if deletion is intentional.',
   PUBLISHED_ARTICLE_PROTECTION:
-    'Deleting a published article is forbidden by default. Unpublish or unpublish remotely before deleting.',
+    'Deleting a published article is forbidden by default. Pass "--allow-delete-published" (allowDeletePublished: true) or unpublish remotely before deleting.',
   FRONTMATTER_PARSE_ERROR:
     'Fix YAML frontmatter syntax errors between the opening and closing --- fences.',
   // Operational errors

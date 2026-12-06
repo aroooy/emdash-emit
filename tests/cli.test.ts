@@ -1263,7 +1263,7 @@ describe('Emit CLI (Commander)', () => {
       expect(exitCode).toBe(1);
       expect(errLines.join('\n')).toContain('❌ Push blocked by Preflight Guards (1 error(s)):');
       expect(errLines.join('\n')).toContain('[INVALID_TAXONOMY_ERROR] Unknown category "ghost"');
-      expect(errLines.join('\n')).toContain('👉 Suggestion: Run emit pull first.');
+      expect(errLines.join('\n')).toContain('💡 Suggestion: Run emit pull first.');
 
       // 5. SyncPruneConflictError formats window prune conflict message (v0.1.28 H3)
       const { SyncPruneConflictError } = await import('../src/sync/orchestrator.js');

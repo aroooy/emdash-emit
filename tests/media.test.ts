@@ -1562,7 +1562,7 @@ locale: ja
     });
     expect(line).toContain('remote library holds 4008 record(s)');
     expect(line).toContain('this run walked 4008');
-    expect(line).toContain('[UNREFERENCED_REMOTE_MEDIA]');
+    expect(line).toContain('[UNRESOLVED_MEDIA_ASSET]');
     expect(line).toContain(`${NOWHERE_KEY}.jpg`);
     // Coverage output must stay epistemic about what an absent key proves.
     expect(line).toContain('not proof that a record is absent');

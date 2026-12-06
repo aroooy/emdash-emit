@@ -35,7 +35,7 @@ export function registerDeleteCommand(program: Command, resolveContext: CliConte
       'Confirm deleting local article even with unpushed modifications',
     )
     .option('--dry-run', 'Preview deletion metadata without deleting anything')
-    .option('-y, --yes', 'Confirm deletion without interactive prompt')
+    .option('-y, --yes', 'Confirm deletion (without --yes, runs as dry-run preview)')
     .option('-c, --collection <collection>', 'Target collection (defaults to "posts")')
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
     .action(async (target, options) => {

@@ -159,7 +159,7 @@ export function registerProfileCommands(program: Command): void {
         return findProfileByDirectory(cwd)?.name === name;
       });
       console.log(
-        '\nConfigured profiles (a registered workspace matching the current directory always wins):',
+        '\nConfigured profiles (a registered workspace matching the current directory is auto-selected unless overridden by --profile or EMDASH_ORIGIN):',
       );
       for (const name of names) {
         const p = data.profiles[name];

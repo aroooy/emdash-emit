@@ -585,7 +585,7 @@ export function registerPullCommands(program: Command, resolveContext: CliContex
             }
             if (batchRes.preserved > 0) {
               console.log(
-                `🛡️  ${batchRes.preserved} article(s) had unpushed local edits: Emit kept your local version.`,
+                `🛡️  ${batchRes.preserved} article(s) had unpushed local edits: Emit kept your local version. Push them with "emit push <filePath>", or re-run with --force to accept the snapshot version.`,
               );
             }
 

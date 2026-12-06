@@ -438,11 +438,11 @@ export function runPreflightChecks(
             if (taxItems.length > 0) {
               const suggestions = findClosestTaxonomySuggestions(term, taxItems, 3);
               const formattedList = suggestions.map((s) => `  - ${s}`).join('\n');
-              suggestion = `Did you mean:\n${formattedList}\n\nRun sync_pull_taxonomies to refresh, or create it via official MCP first.`;
+              suggestion = `Did you mean:\n${formattedList}\n\nRun "emit pull-taxonomies" / sync_pull_taxonomies to refresh, or create it with "emit new-term" / sync_new_term first.`;
             } else {
               const allowedPreview = allowed.slice(0, 20).join(', ');
               const moreSuffix = allowed.length > 20 ? ' ...' : '';
-              suggestion = `Use one of the allowed ${taxName}: [${allowedPreview}${moreSuffix}], run sync_pull_taxonomies to refresh, or create it via official MCP first.`;
+              suggestion = `Use one of the allowed ${taxName}: [${allowedPreview}${moreSuffix}], run "emit pull-taxonomies" / sync_pull_taxonomies to refresh, or create it with "emit new-term" / sync_new_term first.`;
             }
 
             errors.push({
@@ -553,7 +553,7 @@ export function runPreflightChecks(
           errors.push({
             code: 'MISSING_LOCAL_IMAGE_FILE',
             message: `Draft image file not found on disk: '${rawPath}' (resolved to '${resolved.candidateAbs}', and no promoted asset matching '${resolved.filename}' was found in media/).`,
-            suggestion: `Place "${resolved.filename}" inside "media/drafts/", or if it was already promoted, look for a "media/<storageKey-derived-name>-${resolved.filename}" mirror in "media/". If a media asset is already mirrored in this workspace, look it up with "emit media-search <keyword>" (or MCP "sync_media_search") and replace the local path with /_emdash/api/media/file/<storageKey> instead of re-uploading. Filename/alt lookup resolves only assets Emit already mirrored (media_state plus media/*.yaml); a remote-only asset must be uploaded via the official EmDash MCP or placed in media/drafts/.`,
+            suggestion: `Place "${resolved.filename}" inside "media/drafts/", or if it was already promoted, look up its "media/<storageKey>.<ext>" mirror with "emit media-search <keyword>" (or MCP "sync_media_search") and replace the local path with /_emdash/api/media/file/<storageKey> instead of re-uploading. Filename/alt lookup resolves only assets Emit already mirrored (media_state plus media/*.yaml); a remote-only asset must be uploaded via the official EmDash MCP or placed in media/drafts/.`,
           });
           continue;
         }

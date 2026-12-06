@@ -28,7 +28,7 @@ exports[`Doctor Characterization Snapshots (v0.1.37 Phase 1 Part B) > healthy si
     },
     {
       "id": "conflicts_quarantine",
-      "message": "No unresolved conflicts or rescue backups in posts/conflicts/.",
+      "message": "No unresolved conflicts or rescue backups in content/posts/conflicts/.",
       "name": "Conflicts & Quarantine",
       "status": "ok",
     },
@@ -92,7 +92,7 @@ exports[`Doctor Characterization Snapshots (v0.1.37 Phase 1 Part B) > media libr
     },
     {
       "id": "conflicts_quarantine",
-      "message": "No unresolved conflicts or rescue backups in posts/conflicts/.",
+      "message": "No unresolved conflicts or rescue backups in content/posts/conflicts/.",
       "name": "Conflicts & Quarantine",
       "status": "ok",
     },
@@ -156,6 +156,7 @@ exports[`Doctor Characterization Snapshots (v0.1.37 Phase 1 Part B) > mixed-defe
       "message": "1 article(s) have unrecoverable frontmatter syntax errors.",
       "name": "Frontmatter Integrity",
       "status": "error",
+      "suggestion": "Open the listed file(s) and fix the YAML syntax between the opening and closing --- frontmatter fences.",
     },
     {
       "details": [
@@ -169,7 +170,7 @@ exports[`Doctor Characterization Snapshots (v0.1.37 Phase 1 Part B) > mixed-defe
         },
       ],
       "id": "conflicts_quarantine",
-      "message": "2 quarantined file(s) found in posts/conflicts/ (1 sync conflicts, 1 deletion rescue copies). Run "emit conflicts list" to inspect.",
+      "message": "2 quarantined file(s) found in content/posts/conflicts/ (1 sync conflicts, 1 deletion rescue copies). Run "emit conflicts list" to inspect.",
       "name": "Conflicts & Quarantine",
       "status": "warning",
     },

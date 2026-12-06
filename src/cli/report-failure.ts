@@ -41,7 +41,7 @@ export function reportActionFailure(error: unknown): never {
     for (const e of error.errors) {
       console.error(`   - [${e.code}] ${e.message}`);
       if (e.suggestion) {
-        console.error(`     👉 Suggestion: ${e.suggestion}`);
+        console.error(`     💡 Suggestion: ${e.suggestion}`);
       }
     }
   } else if (error instanceof SyncPruneConflictError) {

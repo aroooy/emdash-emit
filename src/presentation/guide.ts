@@ -69,7 +69,8 @@ const MEDIA_SECTION = `
   - Oversized Reset: Run "emit prune-media" (sync_prune_media; 0-HTTP, clean tree required) to
                     quarantine unreferenced mirrors into media/_trash/.
   - Two ULID Spaces: featuredImage uses the media record id, while body URLs and
-                    local mirrors use the storageKey. They never match — see docs/media-id-spaces.md.`;
+                    local mirrors use the storageKey. They never match — see sync_guide(topic: "media")
+                    or https://github.com/aroooy/emdash-emit/blob/main/docs/media-id-spaces.md.`;
 
 const SEARCH_VISIBILITY_SECTION = `
 ■ 3-Universe Data Visibility Map & Offline Search (0-HTTP)
@@ -104,7 +105,7 @@ const SEARCH_VISIBILITY_SECTION = `
 
 const GUARDS_SECTION = `
 ■ Collaboration Rules & Key Guards (G1-G25)
-  - Strict prohibition against creating throwaway temporary files (e.g. temp.md, Guard G18).
+  - Strict prohibition against creating throwaway temporary files (e.g. temp.md); edit scaffolded files directly.
   - Never manually rename (mv) cached files; update frontmatter slug/status and push (Guard G2).
   - Guard G3: Explicit --allow-publish / allowPublish:true required to publish live.
   - Guard G9: Keep structural keys (_key, asset) intact on <!--ec:block ... --> opaque fences.
@@ -117,6 +118,7 @@ const TROUBLESHOOTING_SECTION = `
 ■ Handy Commands & Troubleshooting
   - emit status       ... View local editing status and diff against remote (--translation-group <ulid>)
   - emit pull [id]    ... Sync remote articles + taxonomies into local workspace (--from-snapshot offline)
+  - emit publish <id> ... Promote a staged draft or draft revision live (no re-upload)
   - emit preview [id] ... Display EmDash preview/live/admin URLs (MCP: sync_preview, since v0.2.12)
   - emit delete <id>  ... Safely delete article locally & remotely (saves .deleted.md rescue copy)
   - emit conflicts    ... List, diff, and resolve quarantined copies in content/<collection>/conflicts/
@@ -127,7 +129,10 @@ const TROUBLESHOOTING_SECTION = `
   - emit media-search ... Search local mirrors + snapshot media by keyword (--limit, --mirrored-only)
   - emit pull-media   ... Download remote media assets (--article <id> or --storage-key <key>;
                           --all is a maintenance/full-backup run, referenced media mirrors on pull)
+  - emit push-media   ... Upload standalone local images or update alt/caption metadata on media/*.yaml
   - emit prune-media  ... 0-HTTP reset of unreferenced local mirrors to media/_trash/
+  - emit new-term     ... Create a local category/tag term draft (0-HTTP) or sync via push
+  - emit update-term  ... Update an existing category/tag term name/slug/parent
   - emit mcp          ... Launch stdio MCP server for AI agents (Antigravity, Claude Code)
   - Timeout Recovery: If an MCP client timeout cuts sync_push, remote writes may still complete.
                       Always call sync_status({ search: "<ULID or slug>" }) before retrying.

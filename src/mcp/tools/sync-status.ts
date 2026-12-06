@@ -147,7 +147,7 @@ export function registerSyncStatusTool(server: McpServer, resolveContext: Contex
         if (ctx.originWarning) warnings.push(ctx.originWarning);
         if (status.summary.conflicts > 0) {
           warnings.push(
-            `⚠️ ${status.summary.conflicts} unreviewed quarantine copy(ies) in ${collection}/conflicts/`,
+            `⚠️ ${status.summary.conflicts} unreviewed quarantine copy(ies) in content/${collection}/conflicts/`,
           );
         }
         for (const sw of findSameUlidSiblingWarnings(status.items)) {

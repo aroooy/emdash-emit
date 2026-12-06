@@ -100,7 +100,7 @@ describe('v0.1.38 characterization: profile CLI output', () => {
     const output = await runCli(['profile', 'list']);
     expect(scrubTempDir(output, workspaceDir)).toMatchInlineSnapshot(`
       "
-      Configured profiles (a registered workspace matching the current directory always wins):
+      Configured profiles (a registered workspace matching the current directory is auto-selected unless overridden by --profile or EMDASH_ORIGIN):
         - alpha
             origin:    https://alpha.example.com
             workspace: @TMPDIR@/alpha-ws
@@ -127,7 +127,7 @@ describe('v0.1.38 characterization: profile CLI output', () => {
     const output = await runCli(['profile', 'list']);
     expect(scrubTempDir(output, workspaceDir)).toMatchInlineSnapshot(`
       "
-      Configured profiles (a registered workspace matching the current directory always wins):
+      Configured profiles (a registered workspace matching the current directory is auto-selected unless overridden by --profile or EMDASH_ORIGIN):
         * alpha (matches current directory)
             origin:    https://alpha.example.com
             workspace: @TMPDIR@/alpha-ws

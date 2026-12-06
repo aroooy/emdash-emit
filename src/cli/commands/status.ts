@@ -243,9 +243,12 @@ export function registerStatusInitCommands(
               `💡 Hint: Run "emit pull" to automatically repair cached invalid frontmatter (local body is strictly preserved). For ${uncachedInvalid.length} uncached file(s) outside the sync window, run "emit pull ${exampleId}".\n`,
             );
           } else if (unrecoverableInvalid.length > 0) {
+            const healablePart =
+              status.summary.healableInvalid > 0
+                ? `${status.summary.healableInvalid} invalid file(s) will be repaired automatically by "emit pull" (syntax-only re-quoting; local body is strictly preserved). `
+                : '';
             console.log(
-              `💡 Hint: ${status.summary.healableInvalid} invalid file(s) will be repaired automatically by "emit pull" (syntax-only re-quoting; local body is strictly preserved). ` +
-                `${unrecoverableInvalid.length} file(s) need manual frontmatter editing — "emit pull" cannot fix them.\n`,
+              `💡 Hint: ${healablePart}${unrecoverableInvalid.length} file(s) need manual frontmatter editing — "emit pull" cannot fix them.\n`,
             );
           } else {
             console.log(
@@ -255,7 +258,7 @@ export function registerStatusInitCommands(
         }
         if (status.summary.conflicts > 0) {
           console.log(
-            `🩹 ${status.summary.conflicts} preserved local copy(ies) in ${collection}/conflicts/ ` +
+            `🩹 ${status.summary.conflicts} preserved local copy(ies) in content/${collection}/conflicts/ ` +
               `(rescue copies created when a pull found divergent content).`,
           );
           console.log(

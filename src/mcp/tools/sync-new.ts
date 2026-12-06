@@ -31,7 +31,7 @@ import { formatFeaturedImageNormalizedNotice } from '../../presentation/article_
 export function registerSyncNewTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
     'sync_new',
-    'Create a new article draft scaffold in content/<collection>/<locale>/draft/ with complete frontmatter (0-HTTP). Supports translationOf (inherits slug and publishedAt by default), featuredImage, and custom fields:, returning available categories/tags hints. Never create throwaway files (G18); edit the returned path directly before sync_push.',
+    'Create a new article draft scaffold in content/<collection>/<locale>/draft/ with complete frontmatter (0-HTTP). Supports translationOf (inherits slug and publishedAt by default), featuredImage, and custom fields:, returning available categories/tags hints. Never create throwaway files; edit the returned path directly before sync_push.',
     {
       slug: z
         .string()

@@ -152,7 +152,7 @@ When drafting, reviewing, or updating blog articles using Emit, content-authorin
 
 1. **Pull Before Editing**: Run `sync_pull` (or `sync_status`) first. Batch `sync_pull` syncs the latest 30 published + 30 draft articles, refreshes `categories/` and `tags/`, and mirrors referenced media on demand.
    - **Targeting Older Articles Outside the 30-Post Window**: Use `sync_article_search` (by keyword, `tag`, `category`, `since`/`until`, `status`, or `live: true` for keyword-only FTS) to discover the article's 26-character ULID, then run `sync_pull(id: "<ulid>")`. Never guess ULIDs.
-2. **One-Shot Scaffolding (`sync_new`) & No Throwaway Files (Guard G18)**:
+2. **One-Shot Scaffolding (`sync_new`) & No Throwaway Files**:
    - Never create disposable files (`temp.md`, `draft.md`, `scratch.md`). Always use `sync_new` with `title`, `categories`, `tags`, `description`, and `featuredImage` to generate a complete, schema-valid file in one step.
 3. **Never Move or Rename Files with `mv` (Guard G2)**:
    - To change `title`, `slug`, or `status`, edit the YAML frontmatter and run `sync_push`. Emit relocates and renames the file automatically while keeping `cache.db` consistent.
