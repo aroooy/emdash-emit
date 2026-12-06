@@ -22,16 +22,9 @@
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { resolveAuth } from '../client/auth.js';
-import { CacheDatabase } from '../db/cache.js';
-import { resolveOriginPriority } from '../cli/context.js';
-import { DEFAULT_ORIGIN, getEnvOrigin, loadConfig } from '../utils/config.js';
-import { findWorkspaceRoot, getWorkspacePaths, requireWorkspaceRoot } from '../utils/workspace.js';
-import {
-  findProfileByDirectory,
-  loadProfilesFile,
-  AmbiguousProfileError,
-} from '../utils/profile.js';
+import type { CacheDatabase } from '../db/cache.js';
+import { AmbiguousProfileError } from '../utils/profile.js';
+import { NoAuthenticationError, resolveWorkspaceContext } from '../utils/workspace-context.js';
 import type { ServerContext, ContextResolver, McpMeta } from './context.js';
 import { registerProfileTools } from './tools/profile.js';
 import { registerSyncNewTool } from './tools/sync-new.js';
@@ -116,45 +109,22 @@ export function createMcpServer(options?: CreateMcpServerOptions): McpServer {
   // Helper to resolve workspace context based on optional profile
   const resolveContext: ContextResolver = (targetProfile?: string): ServerContext => {
     const profileToUse = targetProfile || activeProfileOverride;
-    const profilesData = loadProfilesFile(options?.profilesPath);
-    const explicitProf = profileToUse ? profilesData.profiles[profileToUse] : undefined;
-    const cwdProf = !profileToUse
-      ? findProfileByDirectory(process.cwd(), options?.profilesPath)
-      : null;
-    const nearestEmitRoot = !profileToUse ? findWorkspaceRoot(process.cwd()) : null;
-    const envOrigin = getEnvOrigin();
-
-    const preResolvedWorkspace =
-      options?.workspaceRoot ||
-      explicitProf?.workspace ||
-      cwdProf?.config.workspace ||
-      nearestEmitRoot ||
-      process.env.EMDASH_WORKSPACE;
-
-    const preConfig = preResolvedWorkspace ? loadConfig(preResolvedWorkspace) : undefined;
-    const preConfiguredOrigin =
-      preConfig && preConfig.origin !== DEFAULT_ORIGIN ? preConfig.origin : undefined;
-    // An explicit EMDASH_ORIGIN is also a valid disambiguation hint for multi-profile setups.
-    const preOriginHint = preConfiguredOrigin || envOrigin;
-
-    let auth;
+    let resolved;
     try {
-      auth = resolveAuth({
-        profile: profileToUse,
-        cwd: preResolvedWorkspace || process.cwd(),
-        origin: preOriginHint,
-        customProfilesPath: options?.profilesPath,
+      resolved = resolveWorkspaceContext({
+        profileName: profileToUse,
+        workspaceRootOverride: options?.workspaceRoot,
+        profilesPath: options?.profilesPath,
+        cacheOverride: options?.cache,
       });
-      if (!auth) {
+    } catch (err: unknown) {
+      if (err instanceof NoAuthenticationError) {
         throw new Error(
           'No authentication token found. Please run emit profile add or set EMDASH_TOKEN.',
         );
       }
-    } catch (err: unknown) {
       if (err instanceof AmbiguousProfileError) {
-        // v0.2.6 R11: name the cwd and the three real remedies; the old text told agents to
-        // "specify a profile" without saying the session switch or the directory fix exist.
-        const cwd = preResolvedWorkspace || process.cwd();
+        const cwd = options?.workspaceRoot || process.cwd();
         throw new Error(
           [
             `Multiple site profiles exist and the current directory (${cwd}) does not match any profile workspace.`,
@@ -168,37 +138,12 @@ export function createMcpServer(options?: CreateMcpServerOptions): McpServer {
       throw err;
     }
 
-    const resolvedProf =
-      explicitProf ||
-      (auth.profileName ? profilesData.profiles[auth.profileName] : undefined) ||
-      cwdProf?.config;
-    // An auto-resolved profile may only override the workspace config when none was requested.
-    const autoProf = profileToUse ? undefined : resolvedProf;
-
-    const workspaceRoot =
-      preResolvedWorkspace || resolvedProf?.workspace || auth.workspace || requireWorkspaceRoot();
-
-    const paths = getWorkspacePaths(workspaceRoot);
-    const cache = options?.cache || new CacheDatabase(paths.dbPath);
-    const config =
-      preConfig && preResolvedWorkspace === workspaceRoot ? preConfig : loadConfig(workspaceRoot);
-    const configuredOrigin = config.origin !== DEFAULT_ORIGIN ? config.origin : undefined;
-    const resolution = resolveOriginPriority({
-      explicitProfileName: profileToUse,
-      explicitProfileOrigin: explicitProf?.origin,
-      envOrigin,
-      configuredOrigin,
-      autoProfileOrigin: autoProf?.origin,
-      autoProfileName: auth.profileName || cwdProf?.name,
-      authOrigin: auth.origin,
-    });
+    const { auth, cwdProf, root: workspaceRoot, paths, cache, config } = resolved;
 
     let resolvedBy = 'default';
     if (auth.source === 'env') {
       resolvedBy = 'env';
     } else if (profileToUse) {
-      // v0.2.6 R10: name the true source — an explicit tool argument and a profile_switch session
-      // override are both explicit, but they are not the same thing.
       resolvedBy = targetProfile ? 'explicit-profile-argument' : 'mcp-session-profile-switch';
     } else if (cwdProf) {
       resolvedBy = 'workspace-directory-match';
@@ -213,15 +158,19 @@ export function createMcpServer(options?: CreateMcpServerOptions): McpServer {
     const meta: McpMeta = {
       profile: auth.profileName || activeProfileOverride || 'default',
       workspace: workspaceRoot,
-      origin: resolution.origin,
+      origin: resolved.origin,
       resolvedBy,
     };
 
     recordMcpHeartbeat({
-      origin: resolution.origin,
+      origin: resolved.origin,
       profile: auth.profileName,
       workspaceRoot,
     });
+
+    const combinedWarnings = [resolved.originWarning, resolved.driftWarning].filter(
+      (w): w is string => Boolean(w),
+    );
 
     return {
       root: workspaceRoot,
@@ -229,8 +178,8 @@ export function createMcpServer(options?: CreateMcpServerOptions): McpServer {
       cache,
       config,
       auth,
-      origin: resolution.origin,
-      originWarning: resolution.warning || undefined,
+      origin: resolved.origin,
+      originWarning: combinedWarnings.length > 0 ? combinedWarnings.join('\n') : undefined,
       meta,
     };
   };
