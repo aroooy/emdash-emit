@@ -38,6 +38,7 @@ import {
 } from '../../utils/media-id.js';
 import { MEDIA_FILE_ROUTE_PREFIX } from '../../utils/media-refs.js';
 import { toMediaCacheFileName } from '../../utils/media-cache.js';
+import { isLegacyCompanionName } from '../../utils/media-companion.js';
 import { storageKeyToMarkdownRef } from '../../utils/naming.js';
 import {
   collectArticleStorageKeys,
@@ -116,7 +117,7 @@ function findLocalBinaryForStorageKey(
   }
 
   for (const file of fs.readdirSync(mediaDir)) {
-    if (file.endsWith('.yaml') || file.startsWith('legacy_')) continue;
+    if (file.endsWith('.yaml') || isLegacyCompanionName(file)) continue;
     const fileStem = file.replace(/\.[^.]+$/, '');
     if (fileStem === ref) {
       return { binaryPath: path.join(mediaDir, file), stem: ref };
@@ -151,7 +152,7 @@ function findLocalBinaryForMediaId(
   if (!fs.existsSync(mediaDir)) return null;
 
   for (const file of fs.readdirSync(mediaDir)) {
-    if (!file.endsWith('.yaml') || file.startsWith('legacy_')) continue;
+    if (!file.endsWith('.yaml') || isLegacyCompanionName(file)) continue;
     const stem = file.replace(/\.yaml$/, '');
     if (mediaRecordIdForStem(mediaDir, stem) === wanted) {
       for (const ext of MEDIA_BINARY_EXTENSIONS) {

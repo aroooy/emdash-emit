@@ -29,6 +29,7 @@ import {
 } from '../../sync/conflicts.js';
 import type { CliContextResolver } from '../context.js';
 import { reportActionFailure } from '../report-failure.js';
+import { DEFAULT_COLLECTION } from '../../utils/config.js';
 
 export function registerConflictsCommand(
   program: Command,
@@ -37,7 +38,7 @@ export function registerConflictsCommand(
   const runList = async (options: { collection?: string; profile?: string } = {}) => {
     try {
       const ctx = resolveContext(options.profile, { optionalAuth: true });
-      const collection = options.collection || ctx.config.defaultCollection || 'posts';
+      const collection = options.collection || ctx.config.defaultCollection || DEFAULT_COLLECTION;
       const items = listConflicts(ctx.root, collection);
 
       if (items.length === 0) {
@@ -106,7 +107,7 @@ export function registerConflictsCommand(
     .action(async (filePath, options) => {
       try {
         const ctx = resolveContext(options.profile, { optionalAuth: true });
-        const collection = options.collection || ctx.config.defaultCollection || 'posts';
+        const collection = options.collection || ctx.config.defaultCollection || DEFAULT_COLLECTION;
         const result = diffConflict({
           workspaceRoot: ctx.root,
           filePath,
@@ -153,7 +154,7 @@ export function registerConflictsCommand(
 
         const strategy = options.acceptLocal ? 'accept-local' : 'accept-canonical';
         const ctx = resolveContext(options.profile, { optionalAuth: true });
-        const collection = options.collection || ctx.config.defaultCollection || 'posts';
+        const collection = options.collection || ctx.config.defaultCollection || DEFAULT_COLLECTION;
 
         const result = resolveConflict({
           workspaceRoot: ctx.root,
@@ -193,7 +194,7 @@ export function registerConflictsCommand(
     .action(async (options) => {
       try {
         const ctx = resolveContext(options.profile, { optionalAuth: true });
-        const collection = options.collection || ctx.config.defaultCollection || 'posts';
+        const collection = options.collection || ctx.config.defaultCollection || DEFAULT_COLLECTION;
 
         const result = pruneConflicts({
           workspaceRoot: ctx.root,

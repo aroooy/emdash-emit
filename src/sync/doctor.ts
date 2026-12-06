@@ -25,7 +25,7 @@ import path from 'node:path';
 import yaml from 'js-yaml';
 import type { CacheDatabase } from '../db/cache.js';
 import { readBaselineFrontmatter } from '../db/baseline.js';
-import type { EmitConfig } from '../utils/config.js';
+import { DEFAULT_COLLECTION, type EmitConfig } from '../utils/config.js';
 import { CONTENT_DIR } from '../utils/workspace.js';
 import { getPackageVersion } from '../utils/version.js';
 import { parseMarkdown, parseMarkdownLenient } from '../utils/frontmatter.js';
@@ -33,7 +33,7 @@ import { storageKeyToMarkdownRef } from '../utils/naming.js';
 import { listConflicts } from './conflicts.js';
 import { getWorkspaceStatus } from './status.js';
 import { isLocalFileUnmodified } from './baseline-reconstruction.js';
-import { storageKeyFromMediaMeta } from '../utils/media-companion.js';
+import { isLegacyCompanionName, storageKeyFromMediaMeta } from '../utils/media-companion.js';
 import { mediaFileEndpoint, articleContentEndpoint } from '../client/endpoints.js';
 import { createAuthedFetch } from '../client/http.js';
 import { calculateHash, iterWorkspaceArticles } from './workspace/index.js';
@@ -141,7 +141,7 @@ function countMirroredMedia(mediaDir: string): number {
   if (!fs.existsSync(mediaDir)) return 0;
   let count = 0;
   for (const file of fs.readdirSync(mediaDir)) {
-    if (isReservedMediaSubdir(file) || file.endsWith('.yaml') || file.startsWith('legacy_')) {
+    if (isReservedMediaSubdir(file) || file.endsWith('.yaml') || isLegacyCompanionName(file)) {
       continue;
     }
     if (!fs.statSync(path.join(mediaDir, file)).isFile()) continue;
@@ -722,7 +722,7 @@ async function runMediaIntegrityChecks(ctx: DoctorCheckContext): Promise<void> {
     for (const f of mediaFiles) {
       knownLocalFiles.add(f);
       knownLocalFiles.add(path.posix.join('media', f));
-      if (f.startsWith('legacy_')) {
+      if (isLegacyCompanionName(f)) {
         // Leftover mirrors from the removed file-route fallback must never feed the known-storageKey
         // or known-media-id sets: they back no real media record, so a body referencing them stays a
         // missing-file warning and `--check-media-urls` can still downgrade it to a served note.
@@ -1351,7 +1351,7 @@ async function runMediaIntegrityChecks(ctx: DoctorCheckContext): Promise<void> {
 export async function runWorkspaceDoctor(
   options: RunWorkspaceDoctorOptions,
 ): Promise<DoctorReport> {
-  const collection = options.collection || options.config.defaultCollection || 'posts';
+  const collection = options.collection || options.config.defaultCollection || DEFAULT_COLLECTION;
   const currentVersion = getPackageVersion();
 
   const ctx: DoctorCheckContext = {

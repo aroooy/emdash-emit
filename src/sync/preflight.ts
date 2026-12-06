@@ -40,7 +40,7 @@ import {
 } from '../utils/frontmatter.js';
 import { storageKeyFromMirrorRef } from '../utils/media-body-refs.js';
 import { MEDIA_FILE_ROUTE_PREFIX } from '../utils/media-refs.js';
-import { storageKeyFromMediaMeta } from '../utils/media-companion.js';
+import { isLegacyCompanionName, storageKeyFromMediaMeta } from '../utils/media-companion.js';
 import { toMediaRecordId, toStorageKey } from '../utils/media-id.js';
 import type { MediaRecordId, StorageKey } from '../utils/media-id.js';
 import { CANONICAL_ULID_REGEX, CANONICAL_ULID_EXACT_REGEX } from '../utils/ulid.js';
@@ -230,7 +230,7 @@ function findAlreadyPromotedMedia(
   const files = fs.readdirSync(mediaDir);
   for (const file of files) {
     if (!file.endsWith('.yaml')) continue;
-    if (file.startsWith('legacy_')) continue;
+    if (isLegacyCompanionName(file)) continue;
     if (directUlid && !file.toUpperCase().includes(directUlid)) continue;
 
     try {
@@ -296,7 +296,7 @@ function confirmedStorageKeys(options?: PreflightOptions): Set<string> {
   const mediaDir = path.join(options.workspaceRoot, 'media');
   if (!fs.existsSync(mediaDir)) return keys;
   for (const file of fs.readdirSync(mediaDir)) {
-    if (!file.endsWith('.yaml') || file.startsWith('legacy_')) continue;
+    if (!file.endsWith('.yaml') || isLegacyCompanionName(file)) continue;
     try {
       const meta = yaml.load(fs.readFileSync(path.join(mediaDir, file), 'utf8')) as Record<
         string,

@@ -31,6 +31,7 @@ import {
 } from '../../sync/conflicts.js';
 import { applyJsonOffload, type OffloadMode } from '../../presentation/mcp_offload.js';
 import { formatToolError, formatToolSuccess, withResolvedContext } from '../tool-errors.js';
+import { DEFAULT_COLLECTION } from '../../utils/config.js';
 
 export function registerSyncConflictsTool(
   server: McpServer,
@@ -89,7 +90,7 @@ export function registerSyncConflictsTool(
     },
     async (args) =>
       withResolvedContext(resolveContext, args, (ctx) => {
-        const collection = args.collection || ctx.config.defaultCollection || 'posts';
+        const collection = args.collection || ctx.config.defaultCollection || DEFAULT_COLLECTION;
         const offloadMode: OffloadMode = args.offload ?? 'auto';
 
         if (args.action === 'list') {

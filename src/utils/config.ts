@@ -157,7 +157,10 @@ export function initWorkspace(
   )
     .trim()
     .toLowerCase();
-  const defaultCollectionRoot = collectionDir(workspaceRoot, defaultCollection || 'posts');
+  const defaultCollectionRoot = collectionDir(
+    workspaceRoot,
+    defaultCollection || DEFAULT_COLLECTION,
+  );
   const postsDraftDir = path.join(defaultCollectionRoot, defaultLocale, 'draft');
   const postsPublishedDir = path.join(defaultCollectionRoot, defaultLocale, 'published');
   fs.mkdirSync(postsDraftDir, { recursive: true });

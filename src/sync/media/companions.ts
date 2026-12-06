@@ -27,6 +27,7 @@ import { toRootRelativeMediaUrl } from '../../client/media.js';
 import type { CacheDatabase } from '../../db/cache.js';
 import { MEDIA_FILE_ROUTE_PREFIX } from '../../utils/media-refs.js';
 import { storageKeyToMarkdownRef } from '../../utils/naming.js';
+import { isLegacyCompanionName } from '../../utils/media-companion.js';
 import type { EmDashMediaItem, LocalMediaMirrorCandidate, LocalMirrorIndex } from './types.js';
 
 function parseCompanionDate(value: unknown): string | null {
@@ -110,7 +111,7 @@ export function collectLocalMediaMirrorCandidates(
   const byUlid = new Map<string, LocalMediaMirrorCandidate>();
   if (!fs.existsSync(mediaDir)) return byUlid;
   for (const file of fs.readdirSync(mediaDir)) {
-    if (!file.endsWith('.yaml') || file.startsWith('legacy_')) continue;
+    if (!file.endsWith('.yaml') || isLegacyCompanionName(file)) continue;
     let doc: Record<string, unknown> | null = null;
     try {
       doc = yaml.load(fs.readFileSync(path.join(mediaDir, file), 'utf8')) as Record<
@@ -211,7 +212,7 @@ export function collectLocalMirrorIndex(
       } else if (fs.existsSync(mediaDir)) {
         // Fallback: search for any companion that confirms this storageKey or mediaId
         for (const f of fs.readdirSync(mediaDir)) {
-          if (!f.endsWith('.yaml') || f.startsWith('legacy_')) continue;
+          if (!f.endsWith('.yaml') || isLegacyCompanionName(f)) continue;
           try {
             const candidate = yaml.load(fs.readFileSync(path.join(mediaDir, f), 'utf8')) as Record<
               string,
@@ -268,7 +269,7 @@ export function collectLocalMirrorIndex(
   if (fs.existsSync(mediaDir)) {
     const files = fs.readdirSync(mediaDir);
     for (const file of files) {
-      if (!file.endsWith('.yaml') || file.startsWith('legacy_')) continue;
+      if (!file.endsWith('.yaml') || isLegacyCompanionName(file)) continue;
       let doc: Record<string, unknown> | null = null;
       try {
         doc = yaml.load(fs.readFileSync(path.join(mediaDir, file), 'utf8')) as Record<

@@ -28,6 +28,7 @@ import {
 import { unwrapItem, extractRev } from './api.js';
 import type { CustomFieldScalar, Frontmatter, ParsedMarkdown } from '../utils/frontmatter.js';
 import { isCanonicalUlid, toCanonicalUlid } from '../utils/ulid.js';
+import { DEFAULT_COLLECTION } from '../utils/config.js';
 
 export const RESERVED_CUSTOM_FIELD_KEYS = new Set([
   'title',
@@ -303,7 +304,9 @@ export function apiResponseToLocal(
 
   const id = String(item.id || '');
   const slug = String(item.slug || '');
-  const collection = String(item.collection || item.type || options?.defaultCollection || 'posts');
+  const collection = String(
+    item.collection || item.type || options?.defaultCollection || DEFAULT_COLLECTION,
+  );
   const status = (item.status === 'published' ? 'published' : 'draft') as 'draft' | 'published';
   const locale = extractLocaleFromRaw(item);
   const publishedAt = item.publishedAt ? String(item.publishedAt) : null;

@@ -28,6 +28,7 @@ import {
   stripPreviewTokenFromUrl,
 } from './endpoints.js';
 import { assertNetworkAllowedAndCount } from '../utils/network-policy.js';
+import { DEFAULT_COLLECTION } from '../utils/config.js';
 
 export interface AuthenticatedFetchOptions extends RequestInit {
   auth?: ResolvedAuth;
@@ -376,7 +377,7 @@ export async function fetchRemoteCollections(options: {
   defaultCollection?: string;
   fetchFn?: typeof fetch;
 }): Promise<RemoteCollectionsResult> {
-  const fallback = options.defaultCollection || 'posts';
+  const fallback = options.defaultCollection || DEFAULT_COLLECTION;
   const authedFetch = createAuthedFetch({
     origin: options.origin,
     token: options.token,
@@ -481,7 +482,7 @@ export async function resolveRemoteTargetCollections(options: {
   refreshToken?: string;
   fetchFn?: typeof fetch;
 }): Promise<TargetCollectionsResolution> {
-  const defaultCollection = options.defaultCollection?.trim() || 'posts';
+  const defaultCollection = options.defaultCollection?.trim() || DEFAULT_COLLECTION;
 
   if (options.explicitCollection && options.explicitCollection.trim()) {
     return {

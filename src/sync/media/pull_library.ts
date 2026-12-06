@@ -26,6 +26,7 @@ import { ApiError } from '../../client/error.js';
 import { createAuthedFetch } from '../../client/http.js';
 import { DEFAULT_CONFIG } from '../../utils/config.js';
 import { isReservedMediaSubdir } from '../../utils/media-cache.js';
+import { isLegacyCompanionName } from '../../utils/media-companion.js';
 import { getWorkspaceStatus } from '../status.js';
 import { iterWorkspaceArticles } from '../workspace/index.js';
 import { collectArticleStorageKeys } from './body_scan.js';
@@ -102,7 +103,7 @@ export function forcePruneUnreferencedMirrors(options: PullMediaOptions): PullMe
     const filesByStem = new Map<string, string[]>();
     for (const entry of fs.readdirSync(mediaDir, { withFileTypes: true })) {
       if (entry.isDirectory() || isReservedMediaSubdir(entry.name)) continue;
-      if (entry.name.startsWith('legacy_')) continue;
+      if (isLegacyCompanionName(entry.name)) continue;
       const stem = entry.name.replace(/\.[^.]+$/, '');
       const list = filesByStem.get(stem) || [];
       list.push(entry.name);
@@ -383,7 +384,7 @@ export async function pullMedia(options: PullMediaOptions): Promise<PullMediaRes
     for (const file of files) {
       // Leftover `legacy_*` mirrors from the removed file-route fallback are never matched by the
       // mediaId pattern below, so they survive pruning and must be deleted by hand.
-      if (file.startsWith('legacy_')) continue;
+      if (isLegacyCompanionName(file)) continue;
       // A mirror is identified with its companion YAML: the stem names the storageKey, and the record id
       // lives inside the companion. Only a file Emit can attribute to a record may be pruned — an
       // unattributable migrated name is kept, because deleting an asset over a guess is unrecoverable.

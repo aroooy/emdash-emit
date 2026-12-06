@@ -37,6 +37,7 @@ import { ApiError } from '../../client/error.js';
 import type { CacheDatabase } from '../../db/cache.js';
 import { resolveDraftImagePath, type DraftImageReference } from '../preflight.js';
 import { CANONICAL_ULID_REGEX } from '../../utils/ulid.js';
+import { isLegacyCompanionName } from '../../utils/media-companion.js';
 import type { PushOptions } from './types.js';
 
 export interface FeaturedImageResolveOptions {
@@ -247,7 +248,7 @@ export function preserveOrResolveFeaturedImage(
       let mismatchedCompanion: { name: string; metaId: string } | null = null;
 
       for (const f of mirrored) {
-        if (!f.endsWith('.yaml') || f.startsWith('legacy_')) continue;
+        if (!f.endsWith('.yaml') || isLegacyCompanionName(f)) continue;
         try {
           const meta = yaml.load(fs.readFileSync(path.join(mediaDir, f), 'utf8')) as Record<
             string,

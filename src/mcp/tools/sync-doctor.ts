@@ -26,6 +26,7 @@ import type { ContextResolver } from '../context.js';
 import { runWorkspaceDoctor } from '../../sync/doctor.js';
 import { applyJsonOffload, type OffloadMode } from '../../presentation/mcp_offload.js';
 import { formatToolSuccess, withResolvedContext } from '../tool-errors.js';
+import { DEFAULT_COLLECTION } from '../../utils/config.js';
 
 export function registerSyncDoctorTool(server: McpServer, resolveContext: ContextResolver): void {
   server.tool(
@@ -76,7 +77,7 @@ export function registerSyncDoctorTool(server: McpServer, resolveContext: Contex
     },
     async (args) =>
       withResolvedContext(resolveContext, args, async (ctx) => {
-        const collection = args.collection || ctx.config.defaultCollection || 'posts';
+        const collection = args.collection || ctx.config.defaultCollection || DEFAULT_COLLECTION;
         const offloadMode: OffloadMode = args.offload ?? 'never';
         const report = await runWorkspaceDoctor({
           workspaceRoot: ctx.root,

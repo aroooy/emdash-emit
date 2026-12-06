@@ -54,7 +54,7 @@ import {
   type PullTaxonomiesResult,
 } from './taxonomies.js';
 import { pullMedia, type PullMediaResult } from './media/index.js';
-import { updateConfigSyncedVersion } from '../utils/config.js';
+import { DEFAULT_COLLECTION, updateConfigSyncedVersion } from '../utils/config.js';
 import {
   CONTENT_DIR,
   discoverCollectionLocales,
@@ -355,7 +355,7 @@ export async function pullBatch(options: PullBatchOptions): Promise<PullBatchRes
     ),
   );
   if (targetCollections.length === 0) {
-    targetCollections.push(options.collection || 'posts');
+    targetCollections.push(options.collection || DEFAULT_COLLECTION);
   }
 
   const shouldPrune = options.prune !== false;
@@ -880,7 +880,7 @@ export async function previewArticle(
     options.cache,
     target,
   );
-  const collection = parsed.frontmatter.collection || options.collection || 'posts';
+  const collection = parsed.frontmatter.collection || options.collection || DEFAULT_COLLECTION;
   const adminUrl = articleAdminEndpoint(options.origin, collection, id);
   const { previewUrl, liveUrl } =
     options.fetchPreviewUrl !== false && options.token
@@ -918,7 +918,7 @@ export async function publishArticle(
     options.cache,
     target,
   );
-  const collection = parsed.frontmatter.collection || options.collection || 'posts';
+  const collection = parsed.frontmatter.collection || options.collection || DEFAULT_COLLECTION;
   const syncState = options.cache.getSyncState(id);
   const baseSnapshot = options.cache.getBaseSnapshot(id);
   const rawContent = fs.readFileSync(fullPath, 'utf8');
@@ -1191,7 +1191,7 @@ export async function discardDraftArticle(
     options.cache,
     target,
   );
-  const collection = parsed.frontmatter.collection || options.collection || 'posts';
+  const collection = parsed.frontmatter.collection || options.collection || DEFAULT_COLLECTION;
   const syncState = options.cache.getSyncState(id);
   const rawContent = fs.readFileSync(fullPath, 'utf8');
   const adminUrl = articleAdminEndpoint(options.origin, collection, id);

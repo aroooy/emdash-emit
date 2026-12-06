@@ -25,6 +25,7 @@ import { runWorkspaceDoctor } from '../../sync/doctor.js';
 import type { CliContextResolver } from '../context.js';
 import { reportActionFailure } from '../report-failure.js';
 import { loadProfilesFile } from '../../utils/profile.js';
+import { DEFAULT_COLLECTION } from '../../utils/config.js';
 
 export function registerDoctorCommand(program: Command, resolveContext: CliContextResolver): void {
   program
@@ -57,7 +58,7 @@ export function registerDoctorCommand(program: Command, resolveContext: CliConte
     .action(async (options) => {
       try {
         const ctx = resolveContext(options.profile, { optionalAuth: true });
-        const collection = options.collection || ctx.config.defaultCollection || 'posts';
+        const collection = options.collection || ctx.config.defaultCollection || DEFAULT_COLLECTION;
 
         const report = await runWorkspaceDoctor({
           workspaceRoot: ctx.root,
