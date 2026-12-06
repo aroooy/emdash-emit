@@ -45,6 +45,16 @@ export function registerSyncMediaDiffTool(
         .string()
         .optional()
         .describe('Collection to scan when omitting filePath and id (defaults to "posts")'),
+      locale: z
+        .string()
+        .optional()
+        .describe('Filter mismatches to a specific article locale (e.g. "ja")'),
+      reason: z
+        .enum(['missing-media-alt', 'missing-article-alt', 'text-diff'])
+        .optional()
+        .describe(
+          'Filter mismatches by reason ("missing-media-alt", "missing-article-alt", or "text-diff")',
+        ),
       offload: z
         .enum(['auto', 'never', 'always'])
         .optional()
@@ -63,6 +73,8 @@ export function registerSyncMediaDiffTool(
           filePath: args.filePath,
           id: args.id,
           collection,
+          locale: args.locale,
+          reason: args.reason,
         });
 
         const offloaded = applyJsonOffload({
@@ -73,7 +85,10 @@ export function registerSyncMediaDiffTool(
           buildSummary: (offloadPath, offloadBytes) => ({
             scannedArticles: result.scannedArticles,
             checkedImages: result.checkedImages,
+            totalMismatchCount: result.totalMismatchCount,
             mismatchCount: result.mismatchCount,
+            byReason: result.byReason,
+            byLocale: result.byLocale,
             firstMismatches: result.mismatches.slice(0, 10),
             offloadPath,
             offloadBytes,

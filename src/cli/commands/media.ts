@@ -341,14 +341,39 @@ export function registerPruneMediaCommand(
       '-c, --collection <collection>',
       'Collection to scan when omitting filePath and --id (defaults to defaultCollection)',
     )
+    .option('-l, --locale <locale>', 'Filter mismatches to a specific article locale (e.g. "ja")')
+    .option(
+      '--reason <reason>',
+      'Filter mismatches by reason ("missing-media-alt" | "missing-article-alt" | "text-diff")',
+    )
     .option('--out <path>', 'Write full JSON diff result to a file')
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
     .action(
       (
         filePath: string | undefined,
-        options: { id?: string; collection?: string; out?: string; profile?: string },
+        options: {
+          id?: string;
+          collection?: string;
+          locale?: string;
+          reason?: string;
+          out?: string;
+          profile?: string;
+        },
       ) => {
         try {
+          const reason = options.reason as
+            'missing-media-alt' | 'missing-article-alt' | 'text-diff' | undefined;
+          if (
+            reason &&
+            reason !== 'missing-media-alt' &&
+            reason !== 'missing-article-alt' &&
+            reason !== 'text-diff'
+          ) {
+            throw new Error(
+              `Invalid --reason value "${options.reason}". Use "missing-media-alt", "missing-article-alt", or "text-diff".`,
+            );
+          }
+
           const ctx = resolveContext(options.profile, { optionalAuth: true });
           const collection = options.collection || ctx.config.defaultCollection;
           const result = runMediaDiff({
@@ -357,16 +382,26 @@ export function registerPruneMediaCommand(
             filePath,
             id: options.id,
             collection,
+            locale: options.locale,
+            reason,
           });
 
           console.log(
-            `🔍 Media ALT diff (${result.scannedArticles} article(s), ${result.checkedImages} image(s) checked, ${result.mismatchCount} mismatch(es)):`,
+            `🔍 Media ALT diff (${result.scannedArticles} article(s), ${result.checkedImages} image(s) checked, ${result.mismatchCount} shown / ${result.totalMismatchCount} total mismatch(es)):`,
           );
+          if (result.totalMismatchCount > 0) {
+            console.log(
+              `   By reason: missing-media-alt=${result.byReason['missing-media-alt']}, missing-article-alt=${result.byReason['missing-article-alt']}, text-diff=${result.byReason['text-diff']}`,
+            );
+            console.log(`   By locale: ${JSON.stringify(result.byLocale)}`);
+          }
           if (result.mismatchCount === 0) {
-            console.log('✨ All checked article images match media library alt text.');
+            console.log('✨ No matching alt text mismatches found.');
           } else {
             for (const m of result.mismatches) {
-              console.log(`  - ${m.filePath}:${m.line} (${m.storageKey})`);
+              console.log(
+                `  - [${m.reason}${m.locale ? ` | ${m.locale}` : ''}] ${m.filePath}:${m.line} (${m.storageKey})`,
+              );
               console.log(`      article alt: ${JSON.stringify(m.articleAlt)}`);
               console.log(`      media alt:   ${JSON.stringify(m.mediaAlt ?? '')}`);
               if (m.mediaCaption) {

@@ -359,7 +359,14 @@ export function registerStatusInitCommands(
       '-c, --collection <collection>',
       'Collection to check when omitting filePath (default: posts)',
     )
-    .option('--canonical', 'Compare canonical EmDash URLs instead of local media refs (read-only)')
+    .option(
+      '--canonical',
+      'Normalize local media refs to canonical EmDash URLs before diffing (default ON)',
+    )
+    .option(
+      '--no-canonical',
+      'Compare raw on-disk media ref spellings without canonicalizing (shows media path spelling diffs)',
+    )
     .option('-p, --profile <name>', 'Explicitly use a specific connection profile')
     .action(
       (
@@ -394,7 +401,7 @@ export function registerStatusInitCommands(
                 workspaceRoot: ctx.root,
                 cache: ctx.cache,
                 filePath: item.filePath,
-                canonical: Boolean(options.canonical),
+                canonical: options.canonical !== false,
               });
               if (inspection.ok) {
                 console.log(inspection.formattedOutput);
@@ -410,7 +417,7 @@ export function registerStatusInitCommands(
             cache: ctx.cache,
             filePath,
             id: options.id,
-            canonical: Boolean(options.canonical),
+            canonical: options.canonical !== false,
           });
 
           if (!inspection.ok) {

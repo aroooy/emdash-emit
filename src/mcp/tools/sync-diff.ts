@@ -42,7 +42,9 @@ export function registerSyncDiffTool(server: McpServer, resolveContext: ContextR
       canonical: z
         .boolean()
         .optional()
-        .describe('Compare canonical EmDash URLs instead of local media refs (read-only)'),
+        .describe(
+          'Normalize local media refs to canonical EmDash URLs before diffing (default true; pass false to inspect raw media path spelling differences)',
+        ),
       offload: z
         .enum(['auto', 'never', 'always'])
         .optional()

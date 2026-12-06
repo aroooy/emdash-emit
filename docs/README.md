@@ -26,6 +26,7 @@ Emit (`emdash-emit`) の公式ドキュメント・詳細設計書・過去計�
 
 各リリースごとの設計、レビュー、検証記録のアーカイブです（SemVer ゼロ埋め `v0.1.xxx-<topic>` / `v0.2.xxx-<topic>` 形式で時系列ソート可能。`v0.1.047` 以降は [`docs/plans/`](./plans/) を直接参照してください）。
 
+- [v0.3.008](./plans/v0.3.008-gallery-compat-canonical-diff-default-and-media-diff-filters.md) — `gallery` / `core:gallery` 両対応・`diff` メディア表記差の既定抑制・`media-diff` 分類フィルタ
 - [v0.3.007](./plans/v0.3.007-dx-context-media-search-and-gallery-polish.md) — コンテキスト圧縮（`push --verbose` / `doctor` 要約化）・`media-search` ソート/未使用フィルタ・`media-diff`・`core:gallery` G9 緩和・`ENTRY_LOCKED` 改善
 - [v0.3.006](./plans/v0.3.006-revision-history-non-scope-and-doc-sync.md) — 投稿リビジョン履歴の非対象ポリシー明記（Declared Non-Scope）& 正典ドキュメント同期
 

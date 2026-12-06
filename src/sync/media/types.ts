@@ -324,9 +324,13 @@ export interface MediaSearchResult {
   unusedCoverageWarning?: string;
 }
 
+export type MediaAltMismatchReason = 'missing-media-alt' | 'missing-article-alt' | 'text-diff';
+
 export interface MediaAltMismatch {
   filePath: string;
   line: number;
+  locale?: string;
+  reason: MediaAltMismatchReason;
   storageKey: string;
   mediaId: string | null;
   articleAlt: string;
@@ -337,7 +341,14 @@ export interface MediaAltMismatch {
 export interface MediaDiffResult {
   scannedArticles: number;
   checkedImages: number;
+  /** Unfiltered total mismatch count across all scanned articles. */
+  totalMismatchCount: number;
+  /** Filtered mismatch count (equals `mismatches.length`). */
   mismatchCount: number;
+  /** Breakdown by reason before `--reason` / `--locale` filtering. */
+  byReason: Record<MediaAltMismatchReason, number>;
+  /** Breakdown by locale (or `'unknown'`) before `--reason` / `--locale` filtering. */
+  byLocale: Record<string, number>;
   mismatches: MediaAltMismatch[];
 }
 

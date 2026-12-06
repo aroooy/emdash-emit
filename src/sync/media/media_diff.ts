@@ -32,7 +32,12 @@ import { DEFAULT_COLLECTION } from '../../utils/config.js';
 import { extractUlidFromFilename } from '../../utils/naming.js';
 import { iterWorkspaceArticles } from '../workspace/index.js';
 import { collectLocalMirrorIndex } from './companions.js';
-import type { LocalMirrorEntry, MediaAltMismatch, MediaDiffResult } from './types.js';
+import type {
+  LocalMirrorEntry,
+  MediaAltMismatch,
+  MediaAltMismatchReason,
+  MediaDiffResult,
+} from './types.js';
 
 export interface RunMediaDiffOptions {
   workspaceRoot: string;
@@ -40,13 +45,16 @@ export interface RunMediaDiffOptions {
   filePath?: string;
   id?: string;
   collection?: string;
+  locale?: string;
+  reason?: MediaAltMismatchReason;
 }
 
 const MARKDOWN_IMAGE_RE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
 
 /**
  * Compares image alt texts in local Markdown article(s) against mirrored media YAML /
- * snapshot_media alt & caption metadata (0-HTTP). Reports only mismatched entries.
+ * snapshot_media alt & caption metadata (0-HTTP). Reports only mismatched entries,
+ * classifying each into `missing-media-alt`, `missing-article-alt`, or `text-diff`.
  */
 export function runMediaDiff(options: RunMediaDiffOptions): MediaDiffResult {
   const mirrorIndex = collectLocalMirrorIndex(options.workspaceRoot, options.cache);
@@ -62,14 +70,14 @@ export function runMediaDiff(options: RunMediaDiffOptions): MediaDiffResult {
   const targetIdUpper = options.id?.trim().toUpperCase();
   const normalizedTargetPath = options.filePath?.trim().replace(/\\/g, '/');
 
-  const targets: Array<{ relPath: string; fullPath: string }> = articles
+  const targets: Array<{ relPath: string; fullPath: string; locale?: string }> = articles
     .filter((a) => {
       if (normalizedTargetPath && a.relPath !== normalizedTargetPath) return false;
       const artId = extractUlidFromFilename(a.fileName);
       if (targetIdUpper && artId?.toUpperCase() !== targetIdUpper) return false;
       return true;
     })
-    .map((a) => ({ relPath: a.relPath, fullPath: a.fullPath }));
+    .map((a) => ({ relPath: a.relPath, fullPath: a.fullPath, locale: a.locale }));
 
   // If an explicit filePath was passed that isn't in standard collection dirs, try reading it directly.
   if (targets.length === 0 && normalizedTargetPath) {
@@ -78,12 +86,18 @@ export function runMediaDiff(options: RunMediaDiffOptions): MediaDiffResult {
       : path.join(options.workspaceRoot, normalizedTargetPath);
     if (fs.existsSync(abs)) {
       const rel = path.relative(options.workspaceRoot, abs).split(path.sep).join('/');
-      targets.push({ relPath: rel, fullPath: abs });
+      targets.push({ relPath: rel, fullPath: abs, locale: undefined });
     }
   }
 
   let checkedImages = 0;
-  const mismatches: MediaAltMismatch[] = [];
+  const allMismatches: MediaAltMismatch[] = [];
+  const byReason: Record<MediaAltMismatchReason, number> = {
+    'missing-media-alt': 0,
+    'missing-article-alt': 0,
+    'text-diff': 0,
+  };
+  const byLocale: Record<string, number> = {};
 
   for (const article of targets) {
     let raw: string;
@@ -93,6 +107,11 @@ export function runMediaDiff(options: RunMediaDiffOptions): MediaDiffResult {
       continue;
     }
     const parsed = parseMarkdownLenient(raw);
+    const frontmatterLocale =
+      parsed && typeof parsed.frontmatter.locale === 'string' && parsed.frontmatter.locale.trim()
+        ? parsed.frontmatter.locale.trim()
+        : undefined;
+    const articleLocale = article.locale ?? frontmatterLocale;
     const body = parsed?.body ?? raw;
     const lines = body.split('\n');
     let inFence = false;
@@ -127,9 +146,20 @@ export function runMediaDiff(options: RunMediaDiffOptions): MediaDiffResult {
         const normArticleAlt = articleAlt.trim();
         const normMediaAlt = (mediaAlt ?? '').trim();
         if (normArticleAlt !== normMediaAlt) {
-          mismatches.push({
+          const reason: MediaAltMismatchReason =
+            normMediaAlt.length === 0
+              ? 'missing-media-alt'
+              : normArticleAlt.length === 0
+                ? 'missing-article-alt'
+                : 'text-diff';
+          byReason[reason] += 1;
+          const locKey = articleLocale ?? 'unknown';
+          byLocale[locKey] = (byLocale[locKey] ?? 0) + 1;
+          allMismatches.push({
             filePath: article.relPath,
             line: i + 1,
+            ...(articleLocale ? { locale: articleLocale } : {}),
+            reason,
             storageKey,
             mediaId,
             articleAlt,
@@ -141,10 +171,21 @@ export function runMediaDiff(options: RunMediaDiffOptions): MediaDiffResult {
     }
   }
 
+  const localeFilter = options.locale?.trim().toLowerCase();
+  const reasonFilter = options.reason;
+  const filteredMismatches = allMismatches.filter((m) => {
+    if (localeFilter && (m.locale ?? 'unknown').toLowerCase() !== localeFilter) return false;
+    if (reasonFilter && m.reason !== reasonFilter) return false;
+    return true;
+  });
+
   return {
     scannedArticles: targets.length,
     checkedImages,
-    mismatchCount: mismatches.length,
-    mismatches,
+    totalMismatchCount: allMismatches.length,
+    mismatchCount: filteredMismatches.length,
+    byReason,
+    byLocale,
+    mismatches: filteredMismatches,
   };
 }

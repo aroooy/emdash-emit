@@ -302,14 +302,20 @@ export function inspectArticleDiff(options: {
   const isModified = syncState
     ? (syncState.localHash !== currentHash && !reconstructed.matchesDisk) || hasPendingFlag
     : true;
-  const baseForCompare = options.canonical
+  const useCanonical = options.canonical !== false;
+  // Lightweight media_state lookup avoids walking companion YAMLs during diff; companion-only
+  // collision-suffixed stems fall back to raw local refs unless --no-canonical is requested.
+  const candidateStorageKeys = useCanonical
+    ? options.cache.listMediaStates().map((m) => m.storageKey)
+    : undefined;
+  const baseForCompare = useCanonical
     ? reconstructed.canonicalMarkdown
     : reconstructed.diskSpellingMarkdown === reconstructed.canonicalMarkdown ||
         reconstructed.matchesDisk
       ? reconstructed.diskSpellingMarkdown
       : reconstructed.canonicalMarkdown;
-  const localForCompare = options.canonical
-    ? canonicalizeArticleMediaRefs(localContent)
+  const localForCompare = useCanonical
+    ? canonicalizeArticleMediaRefs(localContent, candidateStorageKeys)
     : localContent;
   const displayRev = formatRevForDisplay(baseSnapshot.rev);
   const diffResult = computeContextDiff(baseForCompare, localForCompare, {
@@ -322,7 +328,7 @@ export function inspectArticleDiff(options: {
         deletions: diffResult.deletions,
         baseText: baseForCompare,
         canonicalText: reconstructed.canonicalMarkdown,
-        localText: localContent,
+        localText: localForCompare,
         matchesNormalized: reconstructed.matchesDisk,
         syncState,
       })

@@ -1184,8 +1184,13 @@ export interface OpaqueBlockTamperDetail {
   reason: string;
 }
 
+export type GalleryBlockType = 'gallery' | 'core:gallery';
+
+const GALLERY_BLOCK_TYPES = new Set<string>(['gallery', 'core:gallery']);
+
 export interface OpaqueBlockSafeGalleryEdit {
   index: number;
+  blockType: GalleryBlockType;
   addedCount: number;
   removedCount: number;
 }
@@ -1276,11 +1281,12 @@ function validateAddedImageBlock(payload: Record<string, unknown>): string | nul
 }
 
 /**
- * Validates an edit to a paired `_type === 'core:gallery'` opaque block.
+ * Validates an edit to a paired gallery opaque block (`_type === 'gallery' | 'core:gallery'`).
  * Allows adding/removing/reordering `images` elements that carry a valid canonical asset,
  * while blocking any structural key changes outside `images` or tampering with existing items.
  */
 function inspectGalleryBlockEdit(
+  blockType: GalleryBlockType,
   basePayload: Record<string, unknown>,
   localPayload: Record<string, unknown>,
 ): { addedCount: number; removedCount: number } | { reason: string } {
@@ -1289,7 +1295,7 @@ function inspectGalleryBlockEdit(
     if (key === 'images') continue;
     if (!stableEqual(basePayload[key], localPayload[key])) {
       return {
-        reason: `Structural key "${key}" on core:gallery opaque block cannot be modified.`,
+        reason: `Structural key "${key}" on ${blockType} opaque block cannot be modified.`,
       };
     }
   }
@@ -1297,7 +1303,7 @@ function inspectGalleryBlockEdit(
   const baseImages = basePayload.images;
   const localImages = localPayload.images;
   if (!Array.isArray(baseImages) || !Array.isArray(localImages)) {
-    return { reason: 'Opaque block "core:gallery" requires an array "images" field.' };
+    return { reason: `Opaque block "${blockType}" requires an array "images" field.` };
   }
 
   const baseByKey = new Map<string, { idx: number; val: Record<string, unknown> }>();
@@ -1305,7 +1311,7 @@ function inspectGalleryBlockEdit(
   for (let i = 0; i < baseImages.length; i++) {
     const item = baseImages[i];
     if (!isPlainObject(item)) {
-      return { reason: 'Base core:gallery images must be plain objects.' };
+      return { reason: `Base ${blockType} images must be plain objects.` };
     }
     const k = typeof item._key === 'string' && item._key.length > 0 ? item._key : null;
     if (k) {
@@ -1321,13 +1327,13 @@ function inspectGalleryBlockEdit(
 
   for (const localItem of localImages) {
     if (!isPlainObject(localItem)) {
-      return { reason: 'Added core:gallery image entry must be a plain object.' };
+      return { reason: `Added ${blockType} image entry must be a plain object.` };
     }
     const localKey =
       typeof localItem._key === 'string' && localItem._key.length > 0 ? localItem._key : null;
     if (localKey) {
       if (seenLocalKeys.has(localKey)) {
-        return { reason: `Duplicate _key "${localKey}" in core:gallery.images.` };
+        return { reason: `Duplicate _key "${localKey}" in ${blockType}.images.` };
       }
       seenLocalKeys.add(localKey);
     }
@@ -1335,7 +1341,7 @@ function inspectGalleryBlockEdit(
       const baseEntry = baseByKey.get(localKey)!;
       if (!stableEqual(baseEntry.val, localItem)) {
         return {
-          reason: `Existing core:gallery image "${localKey}" cannot be structurally modified.`,
+          reason: `Existing ${blockType} image "${localKey}" cannot be structurally modified.`,
         };
       }
       matchedBaseIndices.add(baseEntry.idx);
@@ -1505,8 +1511,9 @@ export function inspectOpaqueBlockChanges(
       continue;
     }
 
-    if (localPayload._type === 'core:gallery') {
-      const galleryCheck = inspectGalleryBlockEdit(basePayload, localPayload);
+    if (typeof localPayload._type === 'string' && GALLERY_BLOCK_TYPES.has(localPayload._type)) {
+      const blockType = localPayload._type as GalleryBlockType;
+      const galleryCheck = inspectGalleryBlockEdit(blockType, basePayload, localPayload);
       if ('reason' in galleryCheck) {
         tampered.push({
           index: localIndex,
@@ -1516,6 +1523,7 @@ export function inspectOpaqueBlockChanges(
       } else {
         safeGalleryEdits.push({
           index: localIndex,
+          blockType,
           addedCount: galleryCheck.addedCount,
           removedCount: galleryCheck.removedCount,
         });

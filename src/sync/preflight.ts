@@ -844,8 +844,11 @@ export function runPreflightChecks(
     if (inspection.safeGalleryEdits && inspection.safeGalleryEdits.length > 0) {
       const totalAdded = inspection.safeGalleryEdits.reduce((sum, e) => sum + e.addedCount, 0);
       const totalRemoved = inspection.safeGalleryEdits.reduce((sum, e) => sum + e.removedCount, 0);
+      const types = Array.from(new Set(inspection.safeGalleryEdits.map((e) => e.blockType))).join(
+        '/',
+      );
       warnings.push(
-        `Updated core:gallery images (+${totalAdded}/-${totalRemoved} image(s)) on ${inspection.safeGalleryEdits.length} <!--ec:block ... --> block(s).`,
+        `Updated ${types} images (+${totalAdded}/-${totalRemoved} image(s)) on ${inspection.safeGalleryEdits.length} <!--ec:block ... --> block(s).`,
       );
     }
   }

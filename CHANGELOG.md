@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.8] - 2026-12-06
+
+### Added & Changed
+
+- **`gallery` & `core:gallery` Dual Support under Guard G9**:
+  - Extended `inspectOpaqueBlockChanges()` (`src/client/portable-text.ts`) and `preflight.ts` to support both legacy `_type: "gallery"` and `_type: "core:gallery"` blocks for safe `images` additions, removals, and reorderings (interpolating the actual block `_type` in reasons/warnings; `gallery` ↔ `core:gallery` type changes remain blocked).
+  - Updated `src/presentation/guide.ts` gallery example to `_type: "gallery"` with an `emit preview` verification note.
+- **Canonical Media Diff Default-ON (`Changed`)**:
+  - Enabled `canonical` media-ref normalization by default in `inspectArticleDiff()` (`options.canonical !== false`), CLI `emit diff` (`--no-canonical` to opt out; `--canonical` kept as a compatible alias), and MCP `sync_diff` (`canonical: false` to inspect raw media path diffs), resolving `candidateStorageKeys` from `cache.listMediaStates()` and keeping `classifyModifiedReason()` aligned.
+- **`media-diff` / `sync_media_diff` Reason & Locale Classification**:
+  - Added `reason` (`'missing-media-alt' | 'missing-article-alt' | 'text-diff'`), `locale`, and pre-filter totals (`totalMismatchCount`, `byReason`, `byLocale`) to `MediaDiffResult`, plus `--reason` / `--locale` filters on CLI & MCP.
+
+---
+
 ## [0.3.7] - 2026-12-06
 
 ### Added & Changed

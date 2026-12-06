@@ -365,7 +365,9 @@ describe('v0.3.7 DX, media search/diff, core:gallery G9, and lock diagnostics', 
       '<!--ec:block {"_type":"core:gallery","_key":"g1","columns":3,"images":[{"_key":"k1","asset":{"url":"/_emdash/api/media/file/01KEY1.jpg"}},{"asset":{"url":"/_emdash/api/media/file/01KEY2.jpg"}}]} -->';
     const addedInsp = inspectOpaqueBlockChanges(baseMd, addedMd);
     expect(addedInsp.tampered).toEqual([]);
-    expect(addedInsp.safeGalleryEdits).toEqual([{ index: 0, addedCount: 1, removedCount: 0 }]);
+    expect(addedInsp.safeGalleryEdits).toEqual([
+      { index: 0, blockType: 'core:gallery', addedCount: 1, removedCount: 0 },
+    ]);
 
     const preflightRes = runPreflightChecks(
       'content/posts/ja/draft/20261206_01M94GAL000000000000000001-gal.md',
