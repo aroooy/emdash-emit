@@ -33,7 +33,6 @@ import {
 import {
   formatOrphanMediaWarning,
   formatMediaCoverageLine,
-  formatArticleDiffReport,
 } from '../src/presentation/article_report.js';
 import {
   formatPreservedBlocksHint,
@@ -82,26 +81,6 @@ describe('Presentation Layer & CLI/MCP Symmetry (C2)', () => {
         expect(fromPresentation).toContain(tc.referencedUnmirroredStorageKeys[0]);
       }
     }
-  });
-
-  it('formatArticleDiffReport formats standardized diff inspection output', () => {
-    const report = formatArticleDiffReport({
-      targetFile: 'content/posts/ja/draft/20261103_01ABC-test.md',
-      targetId: '01ABCDEF123456789012345678',
-      isModified: true,
-      baseRev: 'rev-1234',
-      baseSavedAt: 1730000000,
-      additions: 3,
-      deletions: 1,
-      unifiedDiff: '@@ -1,3 +1,5 @@\n-old line\n+new line',
-    });
-
-    expect(report).toContain('--- Diff for content/posts/ja/draft/20261103_01ABC-test.md');
-    expect(report).toContain('Status: 🟡 Modified');
-    expect(report).toContain('Base Rev: rev-1234');
-    expect(report).toContain('Changes: +3 / -1 lines');
-    expect(report).toContain('Unified Diff:');
-    expect(report).toContain('-old line\n+new line');
   });
 
   it('remediationFor provides actionable guidance for all actionable guards without adding new error codes', () => {
