@@ -38,6 +38,7 @@ const LAYER_1_FILES = [
   'sync/preflight.ts',
   'sync/preflight/image_probe.ts',
   'sync/guards.ts',
+  'sync/pending-guards.ts',
   'sync/taxonomies.ts',
   'sync/terms.ts',
   'sync/bylines.ts',

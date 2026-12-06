@@ -54,7 +54,11 @@ import { resolveArticleTarget } from '../../sync/diff.js';
 import { compareArticleFilenameDesc } from '../../utils/naming.js';
 import { formatToolError, formatToolTextWithMeta, withResolvedContext } from '../tool-errors.js';
 import { toStorageKey } from '../../utils/media-id.js';
-import { resolveMediaSyncLimit, resolvePostsSyncLimit } from '../../utils/sync-limit-precedence.js';
+import {
+  resolveConcurrency,
+  resolveMediaSyncLimit,
+  resolvePostsSyncLimit,
+} from '../../utils/sync-limit-precedence.js';
 import { resolveLocalMediaRefsOption } from '../../utils/media-ref-precedence.js';
 import { resolveRemoteTargetCollections } from '../../client/http.js';
 import { CONTENT_DIR } from '../../utils/workspace.js';
@@ -404,6 +408,7 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
           locale: args.locale,
           locales: ctx.config.locales,
           force: args.force,
+          concurrency: resolveConcurrency(ctx.config),
           prune: shouldPrune,
           localMediaRefs,
           postsOnly,

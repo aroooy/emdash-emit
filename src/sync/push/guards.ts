@@ -25,6 +25,13 @@ import type { BaseSnapshot, SyncState } from '../../db/cache.js';
 import { CONFLICTS_SUBDIR, isQuarantinedRelativePath } from '../workspace/index.js';
 import type { PreflightError } from '../preflight.js';
 import type { PushOptions } from './types.js';
+import {
+  checkDeletePendingGuard,
+  checkTaxonomyApplyGuard,
+  checkTaxonomyConflictGuard,
+} from '../pending-guards.js';
+
+export { checkDeletePendingGuard, checkTaxonomyApplyGuard, checkTaxonomyConflictGuard };
 
 export class PushValidationError extends Error {
   public errors: PreflightError[];
@@ -53,78 +60,6 @@ export function assertNotQuarantinedCopy(originalRelPath: string): void {
           'To intentionally replace the remote version, copy the rescue file over the canonical path and push that canonical path instead.',
       },
     ]);
-  }
-}
-
-/**
- * Guard G15: deletePending protection.
- */
-export function checkDeletePendingGuard(
-  syncState: SyncState | null | undefined,
-  options: PushOptions,
-  collection: string,
-  id: string,
-  targetFilePath: string,
-): void {
-  if (syncState?.deletePending === 1 && !options.revive && !options.force) {
-    throw new ApiError({
-      endpoint: `/_emdash/api/content/${collection}/${id}`,
-      code: 'DELETE_PENDING_ARTICLE',
-      status: 409,
-      message: `Article ${id} (${targetFilePath}) is marked as delete-pending (previous remote deletion was unconfirmed).`,
-      suggestion: `To intentionally revive and push this article to remote, pass --revive (or --force): "emit push ${targetFilePath} --revive"`,
-    });
-  }
-}
-
-/**
- * Guard G16: taxonomy conflict pending protection.
- */
-export function checkTaxonomyConflictGuard(
-  syncState: SyncState | null | undefined,
-  options: PushOptions,
-  collection: string,
-  id: string,
-  targetFilePath: string,
-): void {
-  const isTaxConflictPending =
-    syncState?.taxonomyConflictPending !== undefined
-      ? syncState.taxonomyConflictPending === 1
-      : syncState?.conflictPending === 1 && (syncState?.bodyConflictPending ?? 0) === 0;
-
-  if (isTaxConflictPending && !options.resolveTaxonomy && !options.force) {
-    throw new ApiError({
-      endpoint: `/_emdash/api/content/${collection}/${id}`,
-      code: 'TAXONOMY_CONFLICT_PENDING',
-      status: 409,
-      message: `Article ${id} (${targetFilePath}) has an unresolved taxonomy conflict from a previous sync.`,
-      suggestion: `Pass --resolve-taxonomy=union|local|remote (or --force) to explicitly resolve and confirm: "emit push ${targetFilePath} --resolve-taxonomy=union"`,
-    });
-  }
-}
-
-/**
- * Guard G17: taxonomy apply pending protection.
- */
-export function checkTaxonomyApplyGuard(
-  syncState: SyncState | null | undefined,
-  options: PushOptions,
-  collection: string,
-  id: string,
-  targetFilePath: string,
-): void {
-  if (
-    syncState?.taxonomyApplyPending === 1 &&
-    !options.allowUnappliedTaxonomies &&
-    !options.force
-  ) {
-    throw new ApiError({
-      endpoint: `/_emdash/api/content/${collection}/${id}`,
-      code: 'TAXONOMY_APPLY_PENDING',
-      status: 409,
-      message: `Article ${id} (${targetFilePath}) has an unconfirmed taxonomy assignment from a previous failed update.`,
-      suggestion: `Run "emit pull-taxonomies" to synchronize taxonomy definitions, then re-push (or pass --allow-unapplied-taxonomies / --force).`,
-    });
   }
 }
 

@@ -38,6 +38,11 @@ import {
   resolveCanonicalArticlePath,
 } from './workspace/index.js';
 import { pushArticle, type PushResult, type PushOptions } from './push/index.js';
+import {
+  checkDeletePendingGuard,
+  checkTaxonomyApplyGuard,
+  checkTaxonomyConflictGuard,
+} from './pending-guards.js';
 import { getWorkspaceStatus, selectPushCandidates } from './status.js';
 import { isLocalFileUnmodified } from './baseline-reconstruction.js';
 import { resolveArticleTarget } from './diff.js';
@@ -919,36 +924,20 @@ export async function publishArticle(
   const rawContent = fs.readFileSync(fullPath, 'utf8');
   const adminUrl = articleAdminEndpoint(options.origin, collection, id);
 
-  // Guard 1: Pending state checks (conflict, G15 deletePending, G16 taxConflict, G17 taxApply)
-  if (syncState?.deletePending === 1) {
+  // Guard 1: Pending state checks (G15 deletePending, G16 taxConflict, conflictPending, G17 taxApply)
+  const noBypassOptions = {} as PushOptions;
+  checkDeletePendingGuard(syncState, noBypassOptions, collection, id, relPath);
+  checkTaxonomyConflictGuard(syncState, noBypassOptions, collection, id, relPath);
+  if (syncState?.conflictPending === 1) {
     throw new ApiError({
       endpoint: `/_emdash/api/content/${collection}/${id}`,
-      code: 'DELETE_PENDING_ARTICLE',
-      status: 409,
-      message: `Article ${id} (${relPath}) is marked as delete-pending.`,
-      suggestion: `Run "emit push ${relPath} --revive" or "emit pull" to resolve deletion state first.`,
-    });
-  }
-  if (syncState?.conflictPending === 1 || syncState?.taxonomyConflictPending === 1) {
-    const isTaxOnly =
-      syncState?.taxonomyConflictPending === 1 && (syncState?.bodyConflictPending ?? 0) === 0;
-    throw new ApiError({
-      endpoint: `/_emdash/api/content/${collection}/${id}`,
-      code: isTaxOnly ? 'TAXONOMY_CONFLICT_PENDING' : 'UNPUSHED_CHANGES_PROTECTION',
+      code: 'UNPUSHED_CHANGES_PROTECTION',
       status: 409,
       message: `Article ${id} (${relPath}) has unresolved sync conflicts.`,
       suggestion: `Resolve conflicts first or run "emit push ${relPath} --allow-publish".`,
     });
   }
-  if (syncState?.taxonomyApplyPending === 1) {
-    throw new ApiError({
-      endpoint: `/_emdash/api/content/${collection}/${id}`,
-      code: 'TAXONOMY_APPLY_PENDING',
-      status: 409,
-      message: `Article ${id} (${relPath}) has pending remote taxonomy updates.`,
-      suggestion: 'Run "emit pull" to synchronize local taxonomy definitions before publishing.',
-    });
-  }
+  checkTaxonomyApplyGuard(syncState, noBypassOptions, collection, id, relPath);
 
   // Guard 2: Local must be unmodified and free of un-uploaded media/drafts/ references
   const hasLocalDraftMedia =
@@ -1006,8 +995,7 @@ export async function publishArticle(
     });
   }
 
-  const alreadyLiveNoDraft = rawItem.status === 'published' && !rawItem.draftRevisionId;
-  if (alreadyLiveNoDraft) {
+  const resolvePublishLiveInfo = async () => {
     const { liveUrl } =
       options.fetchPreviewUrl !== false
         ? await fetchPreviewAndLiveUrls({
@@ -1022,6 +1010,12 @@ export async function publishArticle(
     const liveCheck = options.verifyLive
       ? await verifyLivePageAndOgImage(liveUrl, { fetchFn: options.fetchFn })
       : undefined;
+    return { liveUrl, liveCheck };
+  };
+
+  const alreadyLiveNoDraft = rawItem.status === 'published' && !rawItem.draftRevisionId;
+  if (alreadyLiveNoDraft) {
+    const { liveUrl, liveCheck } = await resolvePublishLiveInfo();
     return {
       success: true,
       alreadyPublished: true,
@@ -1169,20 +1163,7 @@ export async function publishArticle(
   }
   updateConfigSyncedVersion(options.workspaceRoot);
 
-  const { liveUrl } =
-    options.fetchPreviewUrl !== false
-      ? await fetchPreviewAndLiveUrls({
-          origin: options.origin,
-          collection,
-          id,
-          token: options.token,
-          refreshToken: options.refreshToken,
-          fetchFn: options.fetchFn,
-        })
-      : {};
-  const liveCheck = options.verifyLive
-    ? await verifyLivePageAndOgImage(liveUrl, { fetchFn: options.fetchFn })
-    : undefined;
+  const { liveUrl, liveCheck } = await resolvePublishLiveInfo();
 
   return {
     success: true,
