@@ -154,3 +154,23 @@ export function formatSnapshotFallbackNotice(options: SnapshotFallbackNoticeOpti
   }
   return lines.join('\n');
 }
+
+export interface LocalFirstMediaSummary {
+  walkedCount: number;
+  remoteTotalCount: number | null;
+  complete: boolean;
+  mirroredStorageKeys: string[];
+  downloaded: number;
+  skipped: number;
+}
+
+/**
+ * Formats the local-first media mirror summary line shared between CLI `emit pull` and MCP `sync_pull`.
+ */
+export function formatLocalFirstMediaSummary(m: LocalFirstMediaSummary, prefix = ''): string {
+  const totalLabel =
+    typeof m.remoteTotalCount === 'number' && m.remoteTotalCount > 0
+      ? `${m.walkedCount}/${m.remoteTotalCount}`
+      : `${m.walkedCount}${m.complete ? '' : '+'}`;
+  return `${prefix}Media (local-first): walked ${totalLabel} record(s), mirrored ${m.mirroredStorageKeys.length} referenced asset(s) (${m.downloaded} downloaded, ${m.skipped} up-to-date).`;
+}

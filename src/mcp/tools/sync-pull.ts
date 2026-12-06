@@ -45,6 +45,7 @@ import {
 import { setNetworkOfflineSuggestion } from '../../utils/network-policy.js';
 import { isSnapshotStale } from '../../utils/snapshot-freshness.js';
 import {
+  formatLocalFirstMediaSummary,
   formatPreservedBlocksHint,
   formatSnapshotFallbackNotice,
   formatTaxonomySyncFailure,
@@ -476,13 +477,8 @@ export function registerSyncPullTools(server: McpServer, resolveContext: Context
         // 3. Pull media if includeMedia
         let mediaMsg = '';
         if (batchResult.media) {
-          const m = batchResult.media;
-          const totalLabel =
-            typeof m.remoteTotalCount === 'number' && m.remoteTotalCount > 0
-              ? `${m.walkedCount}/${m.remoteTotalCount}`
-              : `${m.walkedCount}${m.complete ? '' : '+'}`;
-          mediaMsg += `\nMedia (local-first): walked ${totalLabel} record(s), mirrored ${m.mirroredStorageKeys.length} referenced asset(s) (${m.downloaded} downloaded, ${m.skipped} up-to-date).`;
-          const orphanWarning = formatOrphanMediaWarning(m.orphanStorageKeys);
+          mediaMsg += `\n${formatLocalFirstMediaSummary(batchResult.media)}`;
+          const orphanWarning = formatOrphanMediaWarning(batchResult.media.orphanStorageKeys);
           if (orphanWarning) mediaMsg += `\n${orphanWarning}`;
         }
         if (includeMedia) {

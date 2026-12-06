@@ -39,3 +39,10 @@ export function storageKeyFromMediaMeta(doc: Record<string, unknown>): string | 
   const match = doc.url.match(/(?:^|\/)media\/file\/([^?#]+)/);
   return match ? match[1] : undefined;
 }
+
+/**
+ * Returns true when a companion YAML or media filename carries the `legacy_` backup prefix.
+ */
+export function isLegacyCompanionName(name: string): boolean {
+  return name.startsWith('legacy_');
+}

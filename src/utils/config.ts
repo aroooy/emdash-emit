@@ -88,6 +88,7 @@ export interface EmitConfig {
 }
 
 export const DEFAULT_ORIGIN = 'https://example.com';
+export const DEFAULT_COLLECTION = 'posts';
 
 /**
  * Returns the trimmed `EMDASH_ORIGIN` override, or undefined when unset.

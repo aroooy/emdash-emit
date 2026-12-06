@@ -532,31 +532,54 @@ export class CacheDatabase {
     stmt.run(pending ? 1 : 0, id);
   }
 
+  private selectOne<T>(
+    sql: string,
+    mapper: (row: Record<string, unknown>) => T,
+    ...params: Array<string | number | bigint | Uint8Array | null>
+  ): T | null {
+    const row = this.db.prepare(sql).get(...params) as Record<string, unknown> | undefined;
+    return row ? mapper(row) : null;
+  }
+
+  private selectAll<T>(
+    sql: string,
+    mapper: (row: Record<string, unknown>) => T,
+    ...params: Array<string | number | bigint | Uint8Array | null>
+  ): T[] {
+    const rows = this.db.prepare(sql).all(...params) as Array<Record<string, unknown>>;
+    return rows.map(mapper);
+  }
+
   public getSyncState(id: string): SyncState | null {
-    const stmt = this.db.prepare('SELECT * FROM sync_state WHERE id = ?');
-    const row = stmt.get(id) as Record<string, unknown> | undefined;
-    if (!row) return null;
-    return this.rowToSyncState(row);
+    return this.selectOne(
+      'SELECT * FROM sync_state WHERE id = ?',
+      (r) => this.rowToSyncState(r),
+      id,
+    );
   }
 
   public getSyncStateByPath(filePath: string): SyncState | null {
-    const stmt = this.db.prepare('SELECT * FROM sync_state WHERE local_file_path = ?');
-    const row = stmt.get(filePath) as Record<string, unknown> | undefined;
-    if (!row) return null;
-    return this.rowToSyncState(row);
+    return this.selectOne(
+      'SELECT * FROM sync_state WHERE local_file_path = ?',
+      (r) => this.rowToSyncState(r),
+      filePath,
+    );
   }
 
   public getSyncStateBySlug(slug: string): SyncState | null {
-    const stmt = this.db.prepare('SELECT * FROM sync_state WHERE slug = ? LIMIT 1');
-    const row = stmt.get(slug) as Record<string, unknown> | undefined;
-    if (!row) return null;
-    return this.rowToSyncState(row);
+    return this.selectOne(
+      'SELECT * FROM sync_state WHERE slug = ? LIMIT 1',
+      (r) => this.rowToSyncState(r),
+      slug,
+    );
   }
 
   public getSyncStatesBySlug(slug: string): SyncState[] {
-    const stmt = this.db.prepare('SELECT * FROM sync_state WHERE slug = ?');
-    const rows = stmt.all(slug) as Array<Record<string, unknown>>;
-    return rows.map((r) => this.rowToSyncState(r));
+    return this.selectAll(
+      'SELECT * FROM sync_state WHERE slug = ?',
+      (r) => this.rowToSyncState(r),
+      slug,
+    );
   }
 
   public deleteSyncState(id: string): void {
@@ -565,9 +588,7 @@ export class CacheDatabase {
   }
 
   public getAllSyncStates(): SyncState[] {
-    const stmt = this.db.prepare('SELECT * FROM sync_state');
-    const rows = stmt.all() as Array<Record<string, unknown>>;
-    return rows.map((r) => this.rowToSyncState(r));
+    return this.selectAll('SELECT * FROM sync_state', (r) => this.rowToSyncState(r));
   }
 
   public deleteEntry(id: string): void {
@@ -683,30 +704,27 @@ export class CacheDatabase {
   }
 
   public getMediaState(storageKey: string): MediaStateRecord | null {
-    const stmt = this.db.prepare(
+    return this.selectOne(
       'SELECT * FROM media_state WHERE storage_key = ? ORDER BY uploaded_at DESC LIMIT 1',
+      (r) => this.mapMediaStateRow(r),
+      storageKey,
     );
-    const row = stmt.get(storageKey) as Record<string, unknown> | undefined;
-    if (!row) return null;
-    return this.mapMediaStateRow(row);
   }
 
   public getMediaStateByContentHash(contentHash: string): MediaStateRecord | null {
-    const stmt = this.db.prepare(
+    return this.selectOne(
       'SELECT * FROM media_state WHERE local_content_hash = ? ORDER BY uploaded_at DESC LIMIT 1',
+      (r) => this.mapMediaStateRow(r),
+      contentHash,
     );
-    const row = stmt.get(contentHash) as Record<string, unknown> | undefined;
-    if (!row) return null;
-    return this.mapMediaStateRow(row);
   }
 
   public getMediaStateByMediaId(mediaId: string): MediaStateRecord | null {
-    const stmt = this.db.prepare(
+    return this.selectOne(
       'SELECT * FROM media_state WHERE media_id = ? ORDER BY uploaded_at DESC LIMIT 1',
+      (r) => this.mapMediaStateRow(r),
+      mediaId,
     );
-    const row = stmt.get(mediaId) as Record<string, unknown> | undefined;
-    if (!row) return null;
-    return this.mapMediaStateRow(row);
   }
 
   public getMediaStateByStorageKey(storageKey: string): MediaStateRecord | null {

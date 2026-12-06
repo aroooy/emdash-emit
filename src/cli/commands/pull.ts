@@ -63,6 +63,7 @@ import {
 } from '../../presentation/article_report.js';
 import {
   formatArticleMediaSummary,
+  formatLocalFirstMediaSummary,
   formatPreservedBlocksHint,
   formatPullStatusBreakdown,
   formatPullWindowLabel,
@@ -232,16 +233,9 @@ function printBatchPullSummary(
   // Local-first media mirror summary. The walk is JSON-only; only assets referenced by pulled
   // article bodies were downloaded. Report the coverage honestly and never claim a record is absent.
   if (result.media) {
-    const m = result.media;
-    const totalLabel =
-      typeof m.remoteTotalCount === 'number' && m.remoteTotalCount > 0
-        ? `${m.walkedCount}/${m.remoteTotalCount}`
-        : `${m.walkedCount}${m.complete ? '' : '+'}`;
-    console.log(
-      `\n🖼️  Media (local-first): walked ${totalLabel} record(s), mirrored ${m.mirroredStorageKeys.length} referenced asset(s) (${m.downloaded} downloaded, ${m.skipped} up-to-date).`,
-    );
-    if (m.orphanStorageKeys.length > 0) {
-      reportOrphanStorageKeys(m.orphanStorageKeys);
+    console.log(`\n${formatLocalFirstMediaSummary(result.media, '🖼️  ')}`);
+    if (result.media.orphanStorageKeys.length > 0) {
+      reportOrphanStorageKeys(result.media.orphanStorageKeys);
     }
   }
 }
