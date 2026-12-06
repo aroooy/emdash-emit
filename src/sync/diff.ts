@@ -39,6 +39,89 @@ export interface DiffResult {
   deletions: number;
 }
 
+export type ModifiedReason =
+  'content' | 'pending-flag' | 'whitespace-only' | 'equivalent-after-normalization';
+
+export interface PendingFlagsView {
+  conflictPending?: number;
+  taxonomyConflictPending?: number;
+  taxonomyApplyPending?: number;
+}
+
+const normalizeWhitespaceAndNewlines = (text: string): string => text.replace(/\r\n/g, '\n').trim();
+
+/**
+ * Classifies why an article is considered modified (Priority 1 -> 5 fail-safe invariant):
+ * 1. Any line additions/deletions > 0 -> 'content' (always wins).
+ * 2. Zero line changes + pending flag -> 'pending-flag'.
+ * 3. Zero line changes + normalized equivalence -> 'equivalent-after-normalization'.
+ * 4. Zero line changes + strict trim/CRLF equality -> 'whitespace-only'.
+ * 5. Unknown zero-line difference -> conservative fallback to 'content'.
+ */
+export function classifyModifiedReason(options: {
+  additions: number;
+  deletions: number;
+  baseText: string;
+  canonicalText?: string;
+  localText: string;
+  matchesNormalized: boolean;
+  syncState?: PendingFlagsView | null;
+}): { reason: ModifiedReason; pendingFlagName?: 'conflictPending' | 'taxonomyApplyPending' } {
+  if (options.additions + options.deletions > 0) {
+    return { reason: 'content' };
+  }
+
+  if (
+    options.syncState?.conflictPending === 1 ||
+    options.syncState?.taxonomyConflictPending === 1
+  ) {
+    return { reason: 'pending-flag', pendingFlagName: 'conflictPending' };
+  }
+  if (options.syncState?.taxonomyApplyPending === 1) {
+    return { reason: 'pending-flag', pendingFlagName: 'taxonomyApplyPending' };
+  }
+
+  if (options.matchesNormalized) {
+    return { reason: 'equivalent-after-normalization' };
+  }
+
+  const normLocal = normalizeWhitespaceAndNewlines(options.localText);
+  if (normalizeWhitespaceAndNewlines(options.baseText) === normLocal) {
+    return { reason: 'whitespace-only' };
+  }
+  if (
+    options.canonicalText !== undefined &&
+    normalizeWhitespaceAndNewlines(options.canonicalText) === normLocal
+  ) {
+    return { reason: 'equivalent-after-normalization' };
+  }
+
+  return { reason: 'content' };
+}
+
+/**
+ * Formats the human/agent-readable Status line for `emit diff` / `sync_diff`.
+ */
+export function formatModifiedStatusLine(
+  reason: ModifiedReason,
+  pendingFlagName?: 'conflictPending' | 'taxonomyApplyPending',
+): string {
+  switch (reason) {
+    case 'pending-flag':
+      if (pendingFlagName === 'taxonomyApplyPending') {
+        return '🟡 Modified (pending flag: taxonomyApplyPending — a previous push left taxonomies unsynced; re-push to apply)';
+      }
+      return '🟡 Modified (pending flag: conflictPending — resolve the pending conflict first, see content/<collection>/conflicts/)';
+    case 'equivalent-after-normalization':
+      return '🟡 Modified (nothing to push — content-equivalent; push will normalize local formatting and refresh the hash)';
+    case 'whitespace-only':
+      return '🟡 Modified (whitespace/newline only — nothing to push; push will normalize local formatting and refresh the hash)';
+    case 'content':
+    default:
+      return '🟡 Modified';
+  }
+}
+
 export interface ResolveArticleTargetOptions {
   workspaceRoot: string;
   cache?: CacheDatabase;
@@ -110,6 +193,7 @@ export function resolveArticleTarget(options: ResolveArticleTargetOptions): Reso
 export interface ArticleDiffInspection {
   ok: boolean;
   status: 'modified' | 'synced' | 'untracked' | 'missing_args' | 'not_found';
+  modifiedReason?: ModifiedReason;
   id?: string;
   filePath?: string;
   rev?: string;
@@ -207,8 +291,14 @@ export function inspectArticleDiff(options: {
       localHash: currentHash,
     });
   }
+  const hasPendingFlag = Boolean(
+    syncState &&
+    (syncState.conflictPending === 1 ||
+      syncState.taxonomyConflictPending === 1 ||
+      syncState.taxonomyApplyPending === 1),
+  );
   const isModified = syncState
-    ? syncState.localHash !== currentHash && !reconstructed.matchesDisk
+    ? (syncState.localHash !== currentHash && !reconstructed.matchesDisk) || hasPendingFlag
     : true;
   const baseForCompare =
     reconstructed.diskSpellingMarkdown === reconstructed.canonicalMarkdown ||
@@ -220,10 +310,25 @@ export function inspectArticleDiff(options: {
     baseLabel: `base [rev: ${displayRev}]`,
     localLabel: `local [${targetFile}]`,
   });
+  const classified = isModified
+    ? classifyModifiedReason({
+        additions: diffResult.additions,
+        deletions: diffResult.deletions,
+        baseText: baseForCompare,
+        canonicalText: reconstructed.canonicalMarkdown,
+        localText: localContent,
+        matchesNormalized: reconstructed.matchesDisk,
+        syncState,
+      })
+    : undefined;
 
   const formattedOutput = [
     `--- Diff for ${targetFile} (${targetId}) ---`,
-    `Status: ${isModified ? '🟡 Modified' : '🟢 In Sync with base snapshot'}`,
+    `Status: ${
+      isModified && classified
+        ? formatModifiedStatusLine(classified.reason, classified.pendingFlagName)
+        : '🟢 In Sync with base snapshot'
+    }`,
     `Base Rev: ${displayRev}`,
     `Base Saved At: ${new Date(baseSnapshot.savedAt * 1000).toISOString()}`,
     `Changes: +${diffResult.additions} / -${diffResult.deletions} lines`,
@@ -237,6 +342,7 @@ export function inspectArticleDiff(options: {
   return {
     ok: true,
     status: isModified ? 'modified' : 'synced',
+    ...(classified ? { modifiedReason: classified.reason } : {}),
     id: targetId,
     filePath: targetFile,
     rev: baseSnapshot.rev,

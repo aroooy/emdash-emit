@@ -186,11 +186,23 @@ export function registerStatusInitCommands(
           const cacheTag =
             item.syncStatus === 'invalid' && item.cached === false ? ' [uncached]' : '';
           const draftTag = item.hasUnpublishedDraft ? ' [has unpublished draft]' : '';
+          const reasonTag =
+            item.syncStatus === 'modified' &&
+            item.modifiedReason &&
+            item.modifiedReason !== 'content'
+              ? item.modifiedReason === 'equivalent-after-normalization'
+                ? ' [equiv]'
+                : item.modifiedReason === 'whitespace-only'
+                  ? ' [ws]'
+                  : item.taxonomyApplyPending
+                    ? ' [pending:taxonomy]'
+                    : ' [pending:conflict]'
+              : '';
           const errorDisplay = item.error ? ` — ${item.error}` : '';
           const statusDisplay = item.hasUnpublishedDraft ? 'published*' : item.status || '';
           const paddedStatus = statusDisplay.padEnd(9, ' ');
           console.log(
-            `  ${icon} [${label}] ${paddedStatus} ${item.filePath}${titleDisplay}${cacheTag}${draftTag}${errorDisplay}`,
+            `  ${icon} [${label}] ${paddedStatus} ${item.filePath}${titleDisplay}${cacheTag}${draftTag}${reasonTag}${errorDisplay}`,
           );
         }
 

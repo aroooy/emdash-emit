@@ -31,7 +31,8 @@ import {
 import { calculateHash, CONFLICTS_SUBDIR, iterWorkspaceArticles } from './workspace/index.js';
 import { CONTENT_DIR } from '../utils/workspace.js';
 import { hasUncommittedDraftRevision } from '../utils/draft-revision.js';
-import { isLocalFileUnmodified } from './baseline-reconstruction.js';
+import { isLocalFileUnmodified, reconstructBaseline } from './baseline-reconstruction.js';
+import { classifyModifiedReason, computeContextDiff, type ModifiedReason } from './diff.js';
 import { loadLocalTaxonomyTerms } from './taxonomies.js';
 import { formatRevForDisplay } from '../client/api.js';
 import {
@@ -46,6 +47,7 @@ export interface ArticleStatusItem {
   title: string;
   status: 'draft' | 'published';
   syncStatus: 'synced' | 'modified' | 'untracked' | 'invalid';
+  modifiedReason?: ModifiedReason;
   filePath: string;
   locale?: string;
   translationGroup?: string;
@@ -172,6 +174,7 @@ export function getWorkspaceStatus(
     fs.existsSync(path.join(workspaceRoot, CONTENT_DIR, col)),
   );
   const items: ArticleStatusItem[] = [];
+  let modifiedDetailedCount = 0;
 
   // Scan content/<collection>/<locale>/{draft,published}/ subdirectories via canonical workspace iterator
   for (const targetCollection of existingCollections)
@@ -197,6 +200,8 @@ export function getWorkspaceStatus(
         const taxonomyApplyPending = syncState?.taxonomyApplyPending === 1;
         const hasUnpublishedDraft = hasUncommittedDraftRevision(syncState);
 
+        let modifiedReason: ModifiedReason | undefined = undefined;
+
         if (syncState) {
           const unmodified = isLocalFileUnmodified({
             workspaceRoot,
@@ -211,6 +216,41 @@ export function getWorkspaceStatus(
             syncStatus = 'synced';
           } else {
             syncStatus = 'modified';
+            if (modifiedDetailedCount < 30) {
+              modifiedDetailedCount++;
+              const baseSnapshot = cache.getBaseSnapshot(parsed.frontmatter.id);
+              if (baseSnapshot) {
+                const reconstructed = reconstructBaseline({
+                  workspaceRoot,
+                  snapshot: baseSnapshot,
+                  localContent: content,
+                  currentHash,
+                  syncState,
+                  relPath,
+                  fs,
+                });
+                const baseForCompare =
+                  reconstructed.diskSpellingMarkdown === reconstructed.canonicalMarkdown ||
+                  reconstructed.matchesDisk
+                    ? reconstructed.diskSpellingMarkdown
+                    : reconstructed.canonicalMarkdown;
+                const diffResult = computeContextDiff(baseForCompare, content);
+                modifiedReason = classifyModifiedReason({
+                  additions: diffResult.additions,
+                  deletions: diffResult.deletions,
+                  baseText: baseForCompare,
+                  canonicalText: reconstructed.canonicalMarkdown,
+                  localText: content,
+                  matchesNormalized: reconstructed.matchesDisk,
+                  syncState,
+                }).reason;
+              } else {
+                modifiedReason =
+                  conflictPending || taxonomyApplyPending ? 'pending-flag' : 'content';
+              }
+            } else {
+              modifiedReason = conflictPending || taxonomyApplyPending ? 'pending-flag' : 'content';
+            }
           }
         }
 
@@ -220,6 +260,7 @@ export function getWorkspaceStatus(
           title: parsed.frontmatter.title,
           status: parsed.frontmatter.status,
           syncStatus,
+          ...(modifiedReason ? { modifiedReason } : {}),
           filePath: relPath,
           locale: parsed.frontmatter.locale || entryLocale || 'ja',
           ...(parsed.frontmatter.translationGroup
