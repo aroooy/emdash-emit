@@ -149,7 +149,7 @@ export function formatSnapshotFallbackNotice(options: SnapshotFallbackNoticeOpti
   const lines = [...options.warnings];
   if (options.degradedFields && options.degradedFields.length > 0) {
     lines.push(
-      `⚠️ Degraded snapshot fields (${options.degradedFields.join(', ')}): run "emit snapshot capture" online to upgrade.`,
+      `⚠️ Degraded snapshot fields (${options.degradedFields.join(', ')}): run "emit snapshot" online to upgrade.`,
     );
   }
   return lines.join('\n');

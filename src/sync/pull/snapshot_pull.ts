@@ -156,7 +156,7 @@ function restoreSnapshotArticle(
   const itemWarnings = [...globalWarnings];
   if (isV6LegacyRow) {
     itemWarnings.push(
-      'Schema v6 snapshot row: featuredImage, seo, locale, bylines unavailable (run "emit snapshot capture" to upgrade).',
+      'Schema v6 snapshot row: featuredImage, seo, locale, bylines unavailable (run "emit snapshot" to upgrade).',
     );
   }
 
@@ -435,7 +435,7 @@ export function pullFromSnapshot(
         status: 404,
         message: `Article "${options.id}" was not found in the local snapshot (captured at ${capturedIso}). Absence in the snapshot does not prove the article does not exist on remote.`,
         suggestion:
-          'Connect to the network and run "emit pull <id>" to fetch from remote, or run "emit snapshot capture" to refresh the snapshot.',
+          'Connect to the network and run "emit pull <id>" to fetch from remote, or run "emit snapshot" to refresh the snapshot.',
       });
     }
     return restoreSnapshotArticle(row, options, candidates, bylineIdToSlug, globalWarnings);

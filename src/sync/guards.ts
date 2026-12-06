@@ -463,9 +463,9 @@ const REMEDIATION_MAP: Record<string, string> = {
     'Fix YAML frontmatter syntax errors between the opening and closing --- fences.',
   // Operational errors
   SNAPSHOT_NOT_AVAILABLE:
-    'No captured snapshot exists for this collection. Run "emit snapshot capture" while online before using --from-snapshot.',
+    'No captured snapshot exists for this collection. Run "emit snapshot" while online before using --from-snapshot.',
   SNAPSHOT_MISS:
-    'The requested article was not found in the local snapshot. Connect to the network and run "emit pull <id>", or refresh with "emit snapshot capture".',
+    'The requested article was not found in the local snapshot. Connect to the network and run "emit pull <id>", or refresh with "emit snapshot".',
   PULL_REQUIRED_BEFORE_PUSH:
     'This article was restored from an offline snapshot and lacks a live Track 1 _rev token. Run "emit pull" online first (local edits will be preserved), then push.',
   FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE:

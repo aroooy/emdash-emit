@@ -200,6 +200,81 @@ function collectSourceFiles(dir: string, ext = '.ts'): string[] {
   return results;
 }
 
+/**
+ * Pure helper for Layer 2 -> Layer 2 sibling import checking (extracted for hermetic testing).
+ * Strips both `.ts` and `.js` extensions and resolves directory `/index` targets so sibling imports
+ * like `./media/index.js` or `../media` are matched reliably.
+ */
+export function findLayer2SiblingViolations(options: {
+  srcRoot: string;
+  layer1Files: readonly string[];
+  layer2Dirs: readonly string[];
+  allowedSiblingImports: Record<string, ReadonlySet<string>>;
+  sharedContractDirs?: readonly string[];
+  listFiles?: (dirPath: string) => string[];
+  readFile?: (filePath: string) => string;
+}): { file: string; line: number; source: string }[] {
+  const listFiles = options.listFiles ?? collectSourceFiles;
+  const readFile = options.readFile ?? ((p: string) => fs.readFileSync(p, 'utf8'));
+  const layer1Set = new Set(
+    options.layer1Files.map((f) => path.normalize(path.join(options.srcRoot, f))),
+  );
+  const sharedPrefixes = (options.sharedContractDirs ?? []).map((d) =>
+    path.normalize(path.join(options.srcRoot, d)),
+  );
+
+  const stripExt = (p: string) => path.normalize(p).replace(/\.(ts|js)$/, '');
+  const moduleNameForFile = (absFile: string): string => {
+    const rel = path.relative(path.join(options.srcRoot, 'sync'), absFile);
+    const parts = rel.split(path.sep);
+    return parts.length > 1 ? parts[0] : parts[0].replace(/\.(ts|js)$/, '');
+  };
+
+  const layer2Files: string[] = [];
+  const moduleByStem = new Map<string, string>();
+
+  for (const dir of options.layer2Dirs) {
+    for (const file of listFiles(dir)) {
+      const normFile = path.normalize(file);
+      if (layer1Set.has(normFile)) continue;
+      layer2Files.push(normFile);
+      moduleByStem.set(stripExt(normFile), moduleNameForFile(normFile));
+    }
+  }
+
+  const isSharedContract = (resolvedStem: string): boolean =>
+    sharedPrefixes.some(
+      (prefix) => resolvedStem === prefix || resolvedStem.startsWith(prefix + path.sep),
+    );
+
+  const violations: { file: string; line: number; source: string }[] = [];
+
+  for (const file of layer2Files) {
+    const sourceModule = moduleNameForFile(file);
+    const relFile = path.relative(options.srcRoot, file).split(path.sep).join('/');
+    const allowedSiblings = options.allowedSiblingImports[relFile] || new Set<string>();
+
+    const content = readFile(file);
+    const imports = parseImports(content);
+
+    for (const imp of imports) {
+      if (!imp.source.startsWith('.')) continue;
+      const resolvedStem = stripExt(path.join(path.dirname(file), imp.source));
+      if (isSharedContract(resolvedStem)) continue;
+
+      const targetModule =
+        moduleByStem.get(resolvedStem) ?? moduleByStem.get(path.join(resolvedStem, 'index'));
+      if (!targetModule) continue;
+      // Intra-module imports (same Layer 2 module directory or file) are not sibling coupling.
+      if (targetModule === sourceModule) continue;
+      if (allowedSiblings.has(imp.source)) continue;
+      violations.push({ file: relFile, line: imp.line, source: imp.source });
+    }
+  }
+
+  return violations;
+}
+
 describe('Architectural Layering Invariants', () => {
   it('Axis 1: Layer 1 (Upstream) files NEVER import Layer 2 (Downstream) modules', () => {
     const violations: { file: string; line: number; source: string }[] = [];
@@ -292,21 +367,6 @@ describe('Architectural Layering Invariants', () => {
       path.join(SRC_ROOT, 'sync', 'article_search'),
       path.join(SRC_ROOT, 'sync', 'snapshot'),
     ];
-    const layer2Files = new Set(
-      layer2Dirs
-        .flatMap((d) => collectSourceFiles(d))
-        .map((f) => path.normalize(f).replace(/\.js$/, '')),
-    );
-    const l2ModulePaths = LAYER_2_MODULE_NAMES.map((l2) =>
-      path.normalize(path.join(SRC_ROOT, 'sync', l2)),
-    );
-
-    // Layer 2 sibling coupling permitted on the current axis, recorded as an explicit snapshot so a NEW
-    // sibling dependency fails the gate. Each entry is resolved by name, never by wildcard: `orchestrator`
-    // is the designated coordinator of Layer 2 (pull/push/media), `doctor` reads the conflict inventory from
-    // `conflicts`, and both media stages reach each other's knowledge through the `sync/media/index.ts`
-    // implementation barrel. These edges target the directory `index.ts` entities, never the thin
-    // `src/sync/{pull,push,media}.ts` public façade barrels.
     const ALLOWED_LAYER_2_SIBLING_IMPORTS: Record<string, ReadonlySet<string>> = {
       'sync/orchestrator.ts': new Set(['./pull/index.js', './push/index.js', './media/index.js']),
       'sync/doctor.ts': new Set(['./conflicts.js', './media/index.js']),
@@ -318,33 +378,55 @@ describe('Architectural Layering Invariants', () => {
       'sync/new.ts': new Set(['./media/companions.js']),
     };
 
-    const violations: { file: string; line: number; source: string }[] = [];
-
-    for (const file of layer2Files) {
-      const normalizedFile = path.normalize(file).replace(/\.js$/, '');
-      const relFile = path.relative(SRC_ROOT, file);
-      const allowedSiblings = ALLOWED_LAYER_2_SIBLING_IMPORTS[relFile] || new Set<string>();
-
-      const content = fs.readFileSync(file, 'utf8');
-      const imports = parseImports(content);
-
-      for (const imp of imports) {
-        const resolved = path.normalize(
-          path.join(path.dirname(file), imp.source).replace(/\.js$/, ''),
-        );
-        if (!layer2Files.has(resolved) && !l2ModulePaths.includes(resolved)) continue;
-        // Importing one's own module is not sibling coupling.
-        if (resolved === normalizedFile) continue;
-        if (allowedSiblings.has(imp.source)) continue;
-        violations.push({ file: relFile, line: imp.line, source: imp.source });
-      }
-    }
+    const violations = findLayer2SiblingViolations({
+      srcRoot: SRC_ROOT,
+      layer1Files: LAYER_1_FILES,
+      layer2Dirs,
+      allowedSiblingImports: ALLOWED_LAYER_2_SIBLING_IMPORTS,
+      // `sync/workspace/` is shared workspace contract (P2-10 handles its formal Layer 1/2 classification).
+      sharedContractDirs: ['sync/workspace'],
+    });
 
     expect(
       violations,
       `Layer 2 -> Layer 2 sibling imports found:\n` +
         violations.map((v) => `  ${v.file}:${v.line} -> ${v.source}`).join('\n'),
     ).toHaveLength(0);
+  });
+
+  it('Layer 2 sibling gate catches unpermitted .ts/.js and directory /index sibling imports (hermetic)', () => {
+    const fakeRoot = '/virtual/src';
+    const fakeFilesByDir: Record<string, string[]> = {
+      [`${fakeRoot}/sync`]: [`${fakeRoot}/sync/delete.ts`],
+      [`${fakeRoot}/sync/pull`]: [
+        `${fakeRoot}/sync/pull/index.ts`,
+        `${fakeRoot}/sync/pull/list.ts`,
+      ],
+      [`${fakeRoot}/sync/media`]: [`${fakeRoot}/sync/media/index.ts`],
+      [`${fakeRoot}/sync/workspace`]: [`${fakeRoot}/sync/workspace/index.ts`],
+    };
+    const fakeContents: Record<string, string> = {
+      [`${fakeRoot}/sync/delete.ts`]: `import { pullMedia } from './media/index.js';\nimport { iterWorkspaceArticles } from './workspace/index.js';`,
+      [`${fakeRoot}/sync/pull/index.ts`]: `import { listRemoteArticles } from './list.js';\nimport { foo } from '../media';`,
+      [`${fakeRoot}/sync/pull/list.ts`]: `import { something } from '../../utils/naming.js';`,
+      [`${fakeRoot}/sync/media/index.ts`]: ``,
+      [`${fakeRoot}/sync/workspace/index.ts`]: ``,
+    };
+
+    const violations = findLayer2SiblingViolations({
+      srcRoot: fakeRoot,
+      layer1Files: [],
+      layer2Dirs: Object.keys(fakeFilesByDir),
+      allowedSiblingImports: {},
+      sharedContractDirs: ['sync/workspace'],
+      listFiles: (d) => fakeFilesByDir[d] ?? [],
+      readFile: (f) => fakeContents[f] ?? '',
+    });
+
+    expect(violations).toEqual([
+      { file: 'sync/delete.ts', line: 1, source: './media/index.js' },
+      { file: 'sync/pull/index.ts', line: 2, source: '../media' },
+    ]);
   });
 
   it('Axis 3: Layer 3 intra-layer isolation - MCP tools do not import from CLI commands', () => {

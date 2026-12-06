@@ -42,12 +42,12 @@ exports[`Doctor Characterization Snapshots (v0.1.37 Phase 1 Part B) > healthy si
       "details": {
         "count": 1,
         "staleCachePathCount": 1,
-        "suggestion": "Push any pending edits first, then wipe the legacy directory and .emit/cache.db (or create a fresh workspace) and run "emit init" followed by "emit pull".",
       },
       "id": "legacy_flat_layout",
       "message": "Detected v0.2.x or older workspace artifacts: 1 article(s) in legacy root directory (posts/) and 1 stale sync_state row(s) in .emit/cache.db lacking "content/" prefix. v<VERSION> stores articles under content/<collection>/<locale>/{draft,published}/.",
       "name": "Legacy Layout",
       "status": "warning",
+      "suggestion": "Push any pending edits first, then wipe the legacy directory and .emit/cache.db (or create a fresh workspace) and run "emit init" followed by "emit pull".",
     },
     {
       "id": "media_references",
@@ -218,12 +218,12 @@ exports[`Doctor Characterization Snapshots (v0.1.37 Phase 1 Part B) > mixed-defe
       "details": {
         "count": 1,
         "staleCachePathCount": 0,
-        "suggestion": "Push any pending edits first, then wipe the legacy directory and .emit/cache.db (or create a fresh workspace) and run "emit init" followed by "emit pull".",
       },
       "id": "legacy_flat_layout",
       "message": "Detected v0.2.x or older workspace artifacts: 1 article(s) in legacy root directory (posts/). v<VERSION> stores articles under content/<collection>/<locale>/{draft,published}/.",
       "name": "Legacy Layout",
       "status": "warning",
+      "suggestion": "Push any pending edits first, then wipe the legacy directory and .emit/cache.db (or create a fresh workspace) and run "emit init" followed by "emit pull".",
     },
     {
       "details": [

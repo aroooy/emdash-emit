@@ -358,8 +358,8 @@ export function buildSnapshotSearchFraming(options: {
         : 'Full-library snapshot has not been captured yet; only local workspace files were searched.';
     recommendedAction =
       options.kind === 'article'
-        ? 'Run sync_snapshot(action: "capture") / "emit snapshot capture" to index the full remote library (or pass live: true / --live for keyword-only FTS).'
-        : 'Run sync_snapshot(action: "capture") / "emit snapshot capture" to index the full remote media library.';
+        ? 'Run sync_snapshot(action: "capture") / "emit snapshot" to index the full remote library (or pass live: true / --live for keyword-only FTS).'
+        : 'Run sync_snapshot(action: "capture") / "emit snapshot" to index the full remote media library.';
   } else if (snapshotStatus === 'stale') {
     const age = options.snapshot!.ageDays;
     userNotice =
@@ -368,8 +368,8 @@ export function buildSnapshotSearchFraming(options: {
         : `Searched ${age}-day-old snapshot; items added or updated remotely since capture may not be reflected.`;
     recommendedAction =
       options.kind === 'article'
-        ? 'Run sync_snapshot(action: "capture") / "emit snapshot capture" to refresh the index (or pass live: true / --live for keyword-only FTS).'
-        : 'Run sync_snapshot(action: "capture") / "emit snapshot capture" to refresh the media index.';
+        ? 'Run sync_snapshot(action: "capture") / "emit snapshot" to refresh the index (or pass live: true / --live for keyword-only FTS).'
+        : 'Run sync_snapshot(action: "capture") / "emit snapshot" to refresh the media index.';
   }
 
   return {

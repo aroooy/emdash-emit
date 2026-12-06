@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { DEFAULT_CONFIG } from '../src/utils/config.js';
+import { DEFAULT_CONFIG, loadConfig } from '../src/utils/config.js';
 import {
   resolveConcurrency,
   resolveMediaSyncLimit,
@@ -95,6 +96,22 @@ describe('Sync limit / concurrency precedence resolver (v0.1.37 R-2)', () => {
             `${rel} must not inline a limit/concurrency fallback chain (${pattern})`,
           ).not.toMatch(pattern);
         }
+      }
+    });
+
+    it('preserves legacy syncLimit through loadConfig() when postsSyncLimit is absent', () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'emit-synclimit-test-'));
+      try {
+        fs.mkdirSync(path.join(tmpDir, '.emit'), { recursive: true });
+        fs.writeFileSync(
+          path.join(tmpDir, '.emit', 'config.json'),
+          JSON.stringify({ origin: 'https://example.com', syncLimit: 75 }),
+        );
+        const loaded = loadConfig(tmpDir);
+        expect(loaded.syncLimit).toBe(75);
+        expect(resolvePostsSyncLimit(loaded)).toBe(75);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
       }
     });
   });

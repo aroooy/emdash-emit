@@ -142,7 +142,7 @@ describe('CLI: emit media-search & targeted pull (v0.1.16)', () => {
     expect(exitCode).toBeNull();
     const stdout = stdoutLogs.join('\n');
     expect(stdout).toContain('local mirrors only — no snapshot');
-    expect(stdout).toContain('emit snapshot capture');
+    expect(stdout).toContain('emit snapshot');
   });
 
   // T3-3: stale snapshot (>7d) 警告表示
@@ -167,7 +167,7 @@ describe('CLI: emit media-search & targeted pull (v0.1.16)', () => {
     const stdout = stdoutLogs.join('\n');
     expect(stdout).toContain('[STALE_SNAPSHOT: 10d old]');
     expect(stdout).toContain('10-day-old snapshot');
-    expect(stdout).toContain('emit snapshot capture');
+    expect(stdout).toContain('emit snapshot');
   });
 
   // T3-4: --suggest-keywords
@@ -484,7 +484,7 @@ describe('CLI: emit media-search & targeted pull (v0.1.16)', () => {
         'Media search (local mirrors only — no snapshot): "missing-snap" (searched 0 asset(s))',
         '\nNo matching media found in local workspace (no snapshot captured yet).',
         '\n⚠️ No matching items found in local workspace files. Full-library snapshot has not been captured yet, so older remote items were not searched.',
-        '💡 Run sync_snapshot(action: "capture") / "emit snapshot capture" to index the full remote media library.',
+        '💡 Run sync_snapshot(action: "capture") / "emit snapshot" to index the full remote media library.',
       ]);
     });
   });

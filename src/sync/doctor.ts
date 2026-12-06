@@ -667,11 +667,11 @@ function runContentIntegrityChecks(
       name: 'Legacy Layout',
       status: 'warning',
       message: `Detected v0.2.x or older workspace artifacts: ${parts.join(' and ')}. v0.3.0 stores articles under ${CONTENT_DIR}/<collection>/<locale>/{draft,published}/.`,
+      suggestion:
+        'Push any pending edits first, then wipe the legacy directory and .emit/cache.db (or create a fresh workspace) and run "emit init" followed by "emit pull".',
       details: {
         count: legacyFlatCount,
         staleCachePathCount,
-        suggestion:
-          'Push any pending edits first, then wipe the legacy directory and .emit/cache.db (or create a fresh workspace) and run "emit init" followed by "emit pull".',
       },
     });
   }

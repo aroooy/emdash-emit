@@ -316,7 +316,14 @@ export function loadConfig(workspaceRoot?: string): EmitConfig {
         : {}),
       defaultLocale: parsed.defaultLocale || DEFAULT_CONFIG.defaultLocale,
       ...(normalizedLocales && normalizedLocales.length > 0 ? { locales: normalizedLocales } : {}),
-      postsSyncLimit: parsed.postsSyncLimit || DEFAULT_CONFIG.postsSyncLimit,
+      ...(typeof parsed.syncLimit === 'number' ? { syncLimit: parsed.syncLimit } : {}),
+      postsSyncLimit:
+        parsed.postsSyncLimit ||
+        (typeof parsed.syncLimit === 'number' &&
+        Number.isFinite(parsed.syncLimit) &&
+        parsed.syncLimit > 0
+          ? parsed.syncLimit
+          : DEFAULT_CONFIG.postsSyncLimit),
       mediaSyncLimit: parsed.mediaSyncLimit || DEFAULT_CONFIG.mediaSyncLimit,
       concurrency: parsed.concurrency || DEFAULT_CONFIG.concurrency,
       // Local-first media refs are default-ON: a mirrored body image is spelled as an article-relative
