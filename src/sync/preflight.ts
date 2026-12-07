@@ -851,6 +851,12 @@ export function runPreflightChecks(
         `Updated ${types} images (+${totalAdded}/-${totalRemoved} image(s)) on ${inspection.safeGalleryEdits.length} <!--ec:block ... --> block(s).`,
       );
     }
+
+    if (inspection.safeIframeEdits && inspection.safeIframeEdits.length > 0) {
+      warnings.push(
+        `Updated iframe src on ${inspection.safeIframeEdits.length} <!--ec:block ... --> block(s).`,
+      );
+    }
   }
 
   // Unsupported Markdown syntax warning (tables, raw block HTML tags)

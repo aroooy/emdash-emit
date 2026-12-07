@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.9] - 2026-12-07
+
+### Added & Changed
+
+- **`iframe` Safe G9 Edits & Authoring Guide (`src/client/portable-text.ts`, `src/sync/preflight.ts`, `src/presentation/guide.ts`)**:
+  - Added `validateAddedIframeBlock()` and `inspectIframeBlockEdit()` so adding or updating `_type: "iframe"` opaque blocks with a valid `https://` `src` (keeping `_type`, `_key`, and non-`src` structural keys unchanged) passes Guard G9 with a `warnings` notice and without `--allow-modified-opaque-blocks`. Invalid/non-`https://` URLs and structural key edits remain blocked.
+  - Updated `sync_guide` (`MEDIA_SECTION`) with `_type: "iframe"` (`embed/...` URL) instructions and `seo.image` authoring guidance (`null` recommended, or `/_emdash/api/media/file/<storageKey>`).
+- **`verifyLive` `og:image` Diagnostics (`src/client/http.ts`, `src/presentation/article_report.ts`)**:
+  - Added `ogImageMethod?: 'HEAD' | 'GET'` to `LiveVerificationResult` (omitted when timing out before the image request).
+  - Updated `formatLiveVerificationLine()` to include `ogImageUrl` and `[HEAD]`/`[GET]` on failure so `og:image 404` causes can be diagnosed immediately.
+- **`seo.image` Provenance Resolution & 404 Protection (`src/sync/media/companions.ts`, `src/sync/push/media_stage.ts`, `src/sync/push/index.ts`, `src/sync/guards.ts`)**:
+  - Added `resolveSeoImageProvenance()` and wired `resolveSeoImageValue()` across all 3 `pushArticle()` paths (create, update, and conflict-merge re-push).
+  - Automatically resolves bare ULIDs and local mirror paths (`media/...`, `../../../../media/...`) to `/_emdash/api/media/file/<storageKey>` via local companion YAML or fresh `snapshot_media` (stale snapshots >= 7 days emit a warning only without rewriting; unrelated non-ULID/non-path strings pass through unchanged).
+  - Added `SEO_IMAGE_AMBIGUOUS_MEDIA_REFERENCE` and `SEO_IMAGE_UNRESOLVED_MEDIA_ID` (`409`, bypassable only via `--force`) to `OPERATIONAL_ERROR_CODES` and `REMEDIATION_MAP`.
+- **Documentation Sync**:
+  - Updated `README.md` (`3-Tier AST Engine` section and `25 Preflight Checks` heading), `docs/markdown-and-ast.md` (Guard G9 Class 1/3 rules), and `docs/sync-engine-and-revisions.md` (`LiveVerificationResult` shape).
+
+---
+
 ## [0.3.8] - 2026-12-06
 
 ### Added & Changed

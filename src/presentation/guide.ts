@@ -72,11 +72,17 @@ const MEDIA_SECTION = `
                     storageKeys are auto-normalized on push when unambiguous), while body URLs and
                     local mirrors use the storageKey. They never match — see sync_guide(topic: "media")
                     or https://github.com/aroooy/emdash-emit/blob/main/docs/media-id-spaces.md.
+                    For seo.image, prefer null (automatically inherits featuredImage) or a canonical
+                    "/_emdash/api/media/file/<storageKey>" URL (never a bare media record id).
   - Gallery Blocks: Use <!--ec:block {"_type":"gallery","_key":"<key>","images":[{"_key":"<k1>","asset":{"url":"/_emdash/api/media/file/<storageKey>"}}]} -->.
                     (Some sites use "_type":"core:gallery" instead — run "emit preview" to verify
                     your site theme renders the gallery.) Upload local images via "emit push-media"
                     first to obtain canonical storageKeys. Adding/removing/reordering canonical
-                    images in gallery/core:gallery images is safe under G9.`;
+                    images in gallery/core:gallery images is safe under G9.
+  - Iframe Blocks:  Use <!--ec:block {"_type":"iframe","_key":"<key>","src":"https://www.youtube.com/embed/<id>"} -->
+                    (use "_type":"iframe", NOT "core:iframe"). For YouTube, use an https://.../embed/...
+                    URL rather than youtu.be/ or watch?v=. Adding an iframe block or editing its
+                    https:// src passes G9 without --allow-modified-opaque-blocks.`;
 
 const SEARCH_VISIBILITY_SECTION = `
 ■ 3-Universe Data Visibility Map & Offline Search (0-HTTP)

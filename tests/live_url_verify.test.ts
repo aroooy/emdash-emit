@@ -124,6 +124,7 @@ describe('v0.2.13: liveUrl, verifyLive, and MCP return completeness', () => {
       pageStatus: 200,
       ogImageUrl: 'https://cdn.example.test/og.png',
       ogImageStatus: 200,
+      ogImageMethod: 'HEAD',
     });
     expect(seenHeaders.every((h) => !h.has('authorization'))).toBe(true);
 
@@ -157,6 +158,7 @@ describe('v0.2.13: liveUrl, verifyLive, and MCP return completeness', () => {
       pageStatus: 200,
       ogImageUrl: 'https://cdn.example.test/missing.png',
       ogImageStatus: 404,
+      ogImageMethod: 'HEAD',
     });
 
     const timeoutRes = await verifyLivePageAndOgImage('https://example.test/posts/timeout', {

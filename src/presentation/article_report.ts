@@ -521,8 +521,15 @@ export function formatLiveVerificationLine(liveCheck: LiveVerificationResult): s
   }
   const parts: string[] = [];
   if (liveCheck.pageStatus !== undefined) parts.push(`page ${liveCheck.pageStatus}`);
-  if (liveCheck.ogImageStatus !== undefined) parts.push(`og:image ${liveCheck.ogImageStatus}`);
+  if (liveCheck.ogImageStatus !== undefined) {
+    const methodPart = liveCheck.ogImageMethod ? ` [${liveCheck.ogImageMethod}]` : '';
+    const urlPart = liveCheck.ogImageUrl ? ` (${liveCheck.ogImageUrl})` : '';
+    parts.push(`og:image ${liveCheck.ogImageStatus}${methodPart}${urlPart}`);
+  }
   if (liveCheck.error) parts.push(liveCheck.error);
+  if (liveCheck.ogImageStatus === undefined && liveCheck.ogImageUrl) {
+    parts.push(`og:image (${liveCheck.ogImageUrl})`);
+  }
   return `⚠️ Live check failed (${parts.join(', ') || 'unknown error'}).`;
 }
 

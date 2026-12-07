@@ -1195,11 +1195,16 @@ export interface OpaqueBlockSafeGalleryEdit {
   removedCount: number;
 }
 
+export interface OpaqueBlockSafeIframeEdit {
+  index: number;
+}
+
 export interface OpaqueBlockInspection {
   removedCount: number;
   reorderedCount: number;
   safeImageEdits: OpaqueBlockSafeImageEdit[];
   safeGalleryEdits?: OpaqueBlockSafeGalleryEdit[];
+  safeIframeEdits?: OpaqueBlockSafeIframeEdit[];
   tampered: OpaqueBlockTamperDetail[];
 }
 
@@ -1278,6 +1283,57 @@ function validateAddedImageBlock(payload: Record<string, unknown>): string | nul
     }
   }
   return null;
+}
+
+function validateIframeSrc(src: unknown): string | null {
+  if (typeof src !== 'string' || src.trim().length === 0) {
+    return 'iframe opaque block must specify "src" as a valid https:// URL.';
+  }
+  const trimmed = src.trim();
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') {
+      return `iframe opaque block "src" ("${trimmed}") must use the https:// protocol.`;
+    }
+    return null;
+  } catch {
+    return `iframe opaque block "src" ("${trimmed}") must be a valid https:// URL.`;
+  }
+}
+
+function validateAddedIframeBlock(payload: Record<string, unknown>): string | null {
+  return validateIframeSrc(payload.src);
+}
+
+function inspectIframeBlockEdit(
+  basePayload: Record<string, unknown>,
+  localPayload: Record<string, unknown>,
+  baseHasKey: boolean,
+): { changedSrc: boolean } | { reason: string } {
+  const allKeys = new Set([...Object.keys(basePayload), ...Object.keys(localPayload)]);
+  let changedSrc = false;
+
+  for (const key of allKeys) {
+    if (stableEqual(basePayload[key], localPayload[key])) continue;
+    if (
+      key === '_key' &&
+      !baseHasKey &&
+      typeof localPayload._key === 'string' &&
+      localPayload._key.length > 0
+    ) {
+      continue;
+    }
+    if (key !== 'src') {
+      return { reason: `Structural key "${key}" on iframe opaque block cannot be modified.` };
+    }
+    const srcError = validateIframeSrc(localPayload.src);
+    if (srcError) {
+      return { reason: srcError };
+    }
+    changedSrc = true;
+  }
+
+  return { changedSrc };
 }
 
 /**
@@ -1388,6 +1444,7 @@ export function inspectOpaqueBlockChanges(
   const tampered: OpaqueBlockTamperDetail[] = [];
   const safeImageEdits: OpaqueBlockSafeImageEdit[] = [];
   const safeGalleryEdits: OpaqueBlockSafeGalleryEdit[] = [];
+  const safeIframeEdits: OpaqueBlockSafeIframeEdit[] = [];
   const matchedBase = new Set<number>();
   const matchedLocal = new Set<number>();
   const matchedPairs: Array<{ baseIndex: number; localIndex: number }> = [];
@@ -1531,6 +1588,20 @@ export function inspectOpaqueBlockChanges(
       continue;
     }
 
+    if (localPayload._type === 'iframe') {
+      const iframeCheck = inspectIframeBlockEdit(basePayload, localPayload, baseHasKey);
+      if ('reason' in iframeCheck) {
+        tampered.push({
+          index: localIndex,
+          rawFence: localFences[localIndex]!,
+          reason: iframeCheck.reason,
+        });
+      } else if (iframeCheck.changedSrc) {
+        safeIframeEdits.push({ index: localIndex });
+      }
+      continue;
+    }
+
     if (localPayload._type !== 'image') {
       tampered.push({
         index: localIndex,
@@ -1592,6 +1663,15 @@ export function inspectOpaqueBlockChanges(
           reason: invalidReason,
         });
       }
+    } else if (payload && payload._type === 'iframe') {
+      const invalidReason = validateAddedIframeBlock(payload);
+      if (invalidReason) {
+        tampered.push({
+          index: l,
+          rawFence: localFences[l]!,
+          reason: invalidReason,
+        });
+      }
     }
   }
 
@@ -1606,6 +1686,7 @@ export function inspectOpaqueBlockChanges(
     reorderedCount,
     safeImageEdits,
     ...(safeGalleryEdits.length > 0 ? { safeGalleryEdits } : {}),
+    ...(safeIframeEdits.length > 0 ? { safeIframeEdits } : {}),
     tampered,
   };
 }

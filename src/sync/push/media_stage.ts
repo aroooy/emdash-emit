@@ -32,7 +32,11 @@ import {
   type UploadMediaResult,
 } from '../../client/media.js';
 import { classifyCodeFenceLines } from '../../client/portable-text.js';
-import { promoteDraftMediaFile, resolveFeaturedImageProvenance } from '../media/index.js';
+import {
+  promoteDraftMediaFile,
+  resolveFeaturedImageProvenance,
+  resolveSeoImageProvenance,
+} from '../media/index.js';
 import { ApiError } from '../../client/error.js';
 import type { CacheDatabase } from '../../db/cache.js';
 import { resolveDraftImagePath, type DraftImageReference } from '../preflight.js';
@@ -314,6 +318,116 @@ export function preserveOrResolveFeaturedImage(
   // 3. Canonical minimal payload (identical to what localToApiPayload produces).
   payload.data.featured_image = { id: targetUlid };
   return { warnings, notices, ...(normalizedFeaturedImage ? { normalizedFeaturedImage } : {}) };
+}
+
+export interface SeoImageStageResult {
+  warnings: string[];
+  notices: string[];
+  normalizedSeoImage?: string;
+}
+
+/**
+ * Resolves and validates `frontmatter.seo.image` before pushing to EmDash.
+ *
+ * EmDash outputs `seo.image` verbatim as `<meta property="og:image">` without resolving bare media
+ * record ULIDs to `storageKey` URLs (bare ULIDs produce 404). Passing `null` inherits
+ * `featuredImage`, while explicit overrides must use `/_emdash/api/media/file/<storageKey>` or
+ * `https://...`.
+ */
+export function resolveSeoImageValue(
+  payload: ReturnType<typeof localToApiPayload>,
+  seoImage: string | null | undefined,
+  cache: CacheDatabase | undefined,
+  id: string,
+  workspaceRoot?: string,
+  options?: { collection?: string; force?: boolean },
+): SeoImageStageResult {
+  const warnings: string[] = [];
+  const notices: string[] = [];
+  if (!seoImage || !workspaceRoot) return { warnings, notices };
+
+  const provenance = resolveSeoImageProvenance(workspaceRoot, seoImage, cache);
+  const endpoint = `/_emdash/api/content/${options?.collection ?? 'posts'}/${id}`;
+
+  if (provenance.kind === 'resolved') {
+    const viaLabel =
+      provenance.via === 'snapshot'
+        ? 'local media snapshot'
+        : provenance.via === 'local-path'
+          ? 'local media mirror path'
+          : 'local media mirror companion';
+    notices.push(
+      `Normalized seo.image: "${seoImage.trim()}" resolved to ${provenance.canonicalUrl} via ${viaLabel}.`,
+    );
+    if (payload.seo) {
+      payload.seo.image = provenance.canonicalUrl;
+    } else {
+      payload.seo = { image: provenance.canonicalUrl };
+    }
+    return { warnings, notices, normalizedSeoImage: provenance.canonicalUrl };
+  }
+
+  if (provenance.kind === 'ambiguous') {
+    if (!options?.force) {
+      throw new ApiError({
+        status: 409,
+        code: 'SEO_IMAGE_AMBIGUOUS_MEDIA_REFERENCE',
+        endpoint,
+        message: `seo.image ${provenance.ulid} matches multiple media records (${provenance.matchingMediaIds.join(', ')}). Emit cannot uniquely determine the intended storageKey URL.`,
+        suggestion:
+          'Set seo.image to null (inherits featuredImage) or to the exact canonical "/_emdash/api/media/file/<storageKey>" URL, or pass --force (force: true) to send it as-is.',
+      });
+    }
+    warnings.push(
+      `Bypassed SEO_IMAGE_AMBIGUOUS_MEDIA_REFERENCE (--force): seo.image ${provenance.ulid} matched multiple media records (${provenance.matchingMediaIds.join(', ')}) and was sent as-is.`,
+    );
+    return { warnings, notices };
+  }
+
+  if (provenance.kind === 'stale-snapshot') {
+    warnings.push(
+      `seo.image ${seoImage.trim()} matches ${provenance.recordId} (${provenance.storageKey}) in a stale local snapshot (>=7 days old), so Emit did not auto-normalize it. Run "emit snapshot" to refresh, or set seo.image to null or "/_emdash/api/media/file/${provenance.storageKey}" manually.`,
+    );
+    return { warnings, notices };
+  }
+
+  if (provenance.kind === 'unresolved-ulid') {
+    const snapshotHint = provenance.hasSnapshot
+      ? 'Run "emit snapshot" to refresh local media metadata, or set seo.image to null (inherits featuredImage) or "/_emdash/api/media/file/<storageKey>".'
+      : 'Run "emit snapshot" so Emit can resolve the storageKey locally, or set seo.image to null (inherits featuredImage) or "/_emdash/api/media/file/<storageKey>".';
+    if (!options?.force) {
+      throw new ApiError({
+        status: 409,
+        code: 'SEO_IMAGE_UNRESOLVED_MEDIA_ID',
+        endpoint,
+        message: `seo.image "${provenance.ulid}" is a bare ULID that could not be resolved to a storageKey URL locally. Sending a bare media ULID in seo.image produces a 404 og:image URL on EmDash.`,
+        suggestion: snapshotHint,
+      });
+    }
+    warnings.push(
+      `Bypassed SEO_IMAGE_UNRESOLVED_MEDIA_ID (--force): seo.image "${provenance.ulid}" could not be resolved to a storageKey URL locally and was sent as-is (may cause og:image 404).`,
+    );
+    return { warnings, notices };
+  }
+
+  if (provenance.kind === 'unresolved-local-path') {
+    if (!options?.force) {
+      throw new ApiError({
+        status: 409,
+        code: 'SEO_IMAGE_UNRESOLVED_MEDIA_ID',
+        endpoint,
+        message: `seo.image "${provenance.localPath}" is a local path that could not be resolved to a canonical "/_emdash/api/media/file/<storageKey>" URL.`,
+        suggestion:
+          'Upload local draft images first (e.g. via "emit push-media"), or set seo.image to null (inherits featuredImage) or "/_emdash/api/media/file/<storageKey>".',
+      });
+    }
+    warnings.push(
+      `Bypassed SEO_IMAGE_UNRESOLVED_MEDIA_ID (--force): seo.image "${provenance.localPath}" could not be resolved locally and was sent as-is.`,
+    );
+    return { warnings, notices };
+  }
+
+  return { warnings, notices };
 }
 
 /**

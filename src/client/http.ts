@@ -165,6 +165,7 @@ export interface LiveVerificationResult {
   pageStatus?: number;
   ogImageUrl?: string;
   ogImageStatus?: number;
+  ogImageMethod?: 'HEAD' | 'GET';
   ogImageSkipped?: boolean;
   error?: string;
 }
@@ -311,6 +312,7 @@ export async function verifyLivePageAndOgImage(
       return { liveUrl, status: 'fail', pageStatus, ogImageUrl, error: 'timeout' };
     }
 
+    let ogImageMethod: 'HEAD' | 'GET' = 'HEAD';
     let imgRes = await fetchPublicWithTimeout(
       ogImageUrl,
       { method: 'HEAD' },
@@ -318,6 +320,7 @@ export async function verifyLivePageAndOgImage(
       fetchImpl,
     );
     if (imgRes.status === 405 && Date.now() < deadline) {
+      ogImageMethod = 'GET';
       imgRes = await fetchPublicWithTimeout(
         ogImageUrl,
         { method: 'GET' },
@@ -333,6 +336,7 @@ export async function verifyLivePageAndOgImage(
       pageStatus,
       ogImageUrl,
       ogImageStatus,
+      ogImageMethod,
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

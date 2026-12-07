@@ -51,6 +51,7 @@ import {
 import {
   preserveOrResolveFeaturedImage,
   resolveFeaturedImageMediaId,
+  resolveSeoImageValue,
   uploadAndRewriteDraftImages,
 } from './media_stage.js';
 import { readBaselineFrontmatter } from '../../db/baseline.js';
@@ -261,6 +262,19 @@ export async function pushArticle(
     if (fiStage.normalizedFeaturedImage) {
       parsed.frontmatter.featuredImage = fiStage.normalizedFeaturedImage;
     }
+    const seoStage = resolveSeoImageValue(
+      payload,
+      parsed.frontmatter.seo?.image,
+      options.cache,
+      id,
+      options.workspaceRoot,
+      { collection, force: options.force },
+    );
+    warnings.push(...seoStage.warnings);
+    notices.push(...seoStage.notices);
+    if (seoStage.normalizedSeoImage && parsed.frontmatter.seo) {
+      parsed.frontmatter.seo.image = seoStage.normalizedSeoImage;
+    }
     const postUrl = articleContentEndpoint(options.origin, collection);
 
     const tPost = Date.now();
@@ -458,6 +472,19 @@ export async function pushArticle(
       if (fiStageUpdate.normalizedFeaturedImage) {
         parsed.frontmatter.featuredImage = fiStageUpdate.normalizedFeaturedImage;
       }
+      const seoStageUpdate = resolveSeoImageValue(
+        payload,
+        parsed.frontmatter.seo?.image,
+        options.cache,
+        id,
+        options.workspaceRoot,
+        { collection, force: options.force },
+      );
+      warnings.push(...seoStageUpdate.warnings);
+      notices.push(...seoStageUpdate.notices);
+      if (seoStageUpdate.normalizedSeoImage && parsed.frontmatter.seo) {
+        parsed.frontmatter.seo.image = seoStageUpdate.normalizedSeoImage;
+      }
       const putUrl = articleContentEndpoint(options.origin, collection, id);
 
       // Pre-PUT Taxonomy Audit
@@ -542,6 +569,19 @@ export async function pushArticle(
           notices.push(...fiStageRepush.notices);
           if (fiStageRepush.normalizedFeaturedImage) {
             parsed.frontmatter.featuredImage = fiStageRepush.normalizedFeaturedImage;
+          }
+          const seoStageRepush = resolveSeoImageValue(
+            payload,
+            parsed.frontmatter.seo?.image,
+            options.cache,
+            id,
+            options.workspaceRoot,
+            { collection, force: options.force },
+          );
+          warnings.push(...seoStageRepush.warnings);
+          notices.push(...seoStageRepush.notices);
+          if (seoStageRepush.normalizedSeoImage && parsed.frontmatter.seo) {
+            parsed.frontmatter.seo.image = seoStageRepush.normalizedSeoImage;
           }
 
           res = await fetchFn(putUrl, {

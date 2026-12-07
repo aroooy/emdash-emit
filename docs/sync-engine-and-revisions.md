@@ -114,7 +114,7 @@ In EmDash, a live published article can hold uncommitted draft changes (`status:
 
 - **`liveUrl` Derivation (Site-Agnostic)**: `stripPreviewTokenFromUrl()` (`src/client/endpoints.ts`) strips the `_preview` query parameter from the preview URL returned by `POST /_emdash/api/content/{collection}/{id}/preview`, without hardcoding site routes. Malformed URLs return `undefined` without throwing.
 - **`previewArticle`, `publishArticle`, and Live `pushArticle`**: All three return `liveUrl` when resolvable (including `publishArticle` when `alreadyPublished: true`). Batch `sync_push` (`pushPending: true` / `filePaths`) surfaces `publishedUrls` for live-published items.
-- **Opt-In `verifyLive` (`--verify-live` / `verifyLive: true`)**: Calls `verifyLivePageAndOgImage()` (`src/client/http.ts`) using **unauthenticated** `fetchPublicWithTimeout()` (never sends `Authorization: Bearer`) within a 5s/request, 10s total budget. Returns `{ status: 'pass' | 'fail' | 'skipped', pageStatus?, ogImageUrl?, ogImageStatus?, ogImageSkipped?, error? }` and never fails the publish or push operation itself.
+- **Opt-In `verifyLive` (`--verify-live` / `verifyLive: true`)**: Calls `verifyLivePageAndOgImage()` (`src/client/http.ts`) using **unauthenticated** `fetchPublicWithTimeout()` (never sends `Authorization: Bearer`) within a 5s/request, 10s total budget. Returns `{ status: 'pass' | 'fail' | 'skipped', pageStatus?, ogImageUrl?, ogImageStatus?, ogImageMethod?, ogImageSkipped?, error? }` and never fails the publish or push operation itself.
 
 ### 3.5 Declared Non-Scope: Post Revision History
 

@@ -107,12 +107,12 @@ Most headless CMS tools only support one-way Markdown import or strip custom sty
   Remote EmDash Portable Text AST (JSON Blocks)
   ├── Tier 1 & 2: Headings, Lists, Marks, GFM Tables, Thematic Breaks (---)
   │     + Plain Images ──► Track A: ![alt](../../../../media/<storageKey>)  [🖼️ Offline Editor Preview]
-  └── Tier 3: Styled Images (alignment, displayWidth, caption) & Custom Blocks (core:gallery)
-        ──► Track B: <!--ec:block {"_type":"image","alignment":"left",...} --> [🔒 Protected by Guard G9]
+  └── Tier 3: Styled Images (alignment, displayWidth, caption) & Custom Blocks (gallery, core:gallery, iframe, etc.)
+        ──► Track B: <!--ec:block {"_type":"image","alignment":"left",...} --> [🔒 Structural Guard G9 + Safe Edits]
 ```
 
 - **GFM Tables & Thematic Breaks**: Pipe tables (`| col |`) and horizontal rules (`---`) round-trip losslessly to EmDash Portable Text `table` and `thematicBreak` blocks.
-- **Dual-Track Image & Custom Block Fidelity**: Plain images serialize as standard Markdown (`Track A`) for immediate preview in VS Code / Obsidian, while styled images (`alignment`, `displayWidth`, `caption`) and custom EmDash blocks automatically fall back to single-line opaque comment fences (`Track B`, `<!--ec:block {...} -->`) guarded by **G9 (`MODIFIED_OPAQUE_BLOCK`)** so server-side layout is never lost on push.
+- **Dual-Track Image & Custom Block Fidelity**: Plain images serialize as standard Markdown (`Track A`) for immediate preview in VS Code / Obsidian, while styled images (`alignment`, `displayWidth`, `caption`) and custom EmDash blocks automatically fall back to single-line opaque comment fences (`Track B`, `<!--ec:block {...} -->`). Guard **G9 (`MODIFIED_OPAQUE_BLOCK`)** protects structural keys (`_type`, `_key`, unknown custom blocks) against accidental corruption while permitting guide-compliant safe edits—image layout/caption attributes, `gallery` / `core:gallery` canonical `images` array edits, and `iframe` `https://` `src` edits—without requiring bypass flags.
 
 ### 2. True Local-First Offline Authoring & Multi-Language Support
 
@@ -125,7 +125,7 @@ Most headless CMS tools only support one-way Markdown import or strip custom sty
 - **Uncommitted Draft Revisions on Published Articles (`published*`)**: When a live published article is edited and saved as an unpublished draft in the EmDash Web Admin, Emit detects it via **Two-Track Revisions** (separating raw transport `_rev` from composite comparison keys `${version}@draft:${draftRevisionId}`). The file stays in `content/<collection>/<locale>/published/` with `status: published # draft revision` (`published* [has unpublished draft]` in `emit status`): a normal `emit push` updates the remote draft, while `--allow-publish` publishes it live.
 - **Structure-Aware Hybrid 3-Way Merge & Distributed Locks**: Acquires a 7-minute mutual exclusion lease (`POST /lock`) before writing. If concurrent edits occur, Emit performs a 3-way merge across three distinct structural dimensions—**(1) YAML Frontmatter key-by-key**, **(2) Taxonomy categories/tags as mathematical sets** (with pre-PUT remote taxonomy auditing), and **(3) Markdown body line-by-line via `node-diff3`**—while rescuing divergent local files to `content/<collection>/conflicts/`.
 
-### 4. Deterministic Data Validation & Epistemic Search (24 Preflight Checks)
+### 4. Deterministic Data Validation & Epistemic Search (25 Preflight Checks)
 
 - **25 Code-Level Preflight Validation Gates (G1–G25)** + Protection Checks: Validates workspace state and payload integrity before any write hits the network—ensuring malformed data or unintended state transitions never reach EmDash. Automatically catches unapproved `published` status changes (**G3**), unregistered category/tag names (**G4**), path/frontmatter mismatches from manual `mv` (**G2**), accidental pushes of quarantined conflict files (**G12**), unintended taxonomy wipes (**G19**), deletion of in-use media (**G20**), and deletion of in-use or parent taxonomy terms (`TERM_IN_USE_PROTECTION` / `TERM_HAS_CHILDREN_PROTECTION`, non-bypassable).
 - **Snapshot-First Exhaustive Search (`snapshotStatus` Framing) & 0-GET Self-Healing**: `emit article-search` and `emit media-search` search 100% of the local workspace + `.emit/cache.db` snapshot with zero network calls (with explicit `fresh` / `stale` / `missing` coverage framing and optional `--live` keyword-only FTS for articles). On pull, untouched local articles self-heal deleted remote taxonomy terms and legacy spellings on the **0-GET fast path**.

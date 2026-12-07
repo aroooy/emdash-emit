@@ -116,6 +116,8 @@ export const OPERATIONAL_ERROR_CODES = [
   'SNAPSHOT_MISS',
   'PULL_REQUIRED_BEFORE_PUSH',
   'FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE',
+  'SEO_IMAGE_AMBIGUOUS_MEDIA_REFERENCE',
+  'SEO_IMAGE_UNRESOLVED_MEDIA_ID',
   // delete transport (sync/delete.ts)
   'REMOTE_DELETE_FAILED',
   'REMOTE_DELETE_UNCONFIRMED',
@@ -470,6 +472,10 @@ const REMEDIATION_MAP: Record<string, string> = {
     'This article was restored from an offline snapshot and lacks a live Track 1 _rev token. Run "emit pull" online first (local edits will be preserved), then push.',
   FEATURED_IMAGE_AMBIGUOUS_MEDIA_REFERENCE:
     "This featuredImage ULID matches multiple media records (e.g. a storageKey stem collision or both a record id and another record's storageKey). Replace it with the intended 26-char D1 media record id, or pass --force (force: true) to send it as-is — warning: forcing an ambiguous reference can resolve to the wrong hero image.",
+  SEO_IMAGE_AMBIGUOUS_MEDIA_REFERENCE:
+    'This seo.image ULID matches multiple media records. Set seo.image to null (inherits featuredImage) or to the exact canonical "/_emdash/api/media/file/<storageKey>" URL, or pass --force (force: true) to send it as-is.',
+  SEO_IMAGE_UNRESOLVED_MEDIA_ID:
+    'seo.image expects null (inherits featuredImage) or a "/_emdash/api/media/file/<storageKey>" URL — bare media ULIDs produce 404 og:image URLs on EmDash. Run "emit snapshot" so Emit can resolve the storageKey, or set seo.image to null or "/_emdash/api/media/file/<storageKey>".',
   LIVE_SEARCH_UNSUPPORTED_FILTER:
     'Live FTS search only accepts a non-empty keyword query without tag, category, date, or status filters. Omit --live / live to search the local workspace and snapshot index.',
   PUSH_CREATE_FAILED:

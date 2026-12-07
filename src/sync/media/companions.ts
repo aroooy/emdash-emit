@@ -424,3 +424,180 @@ export function resolveFeaturedImageProvenance(
 
   return { kind: 'unchanged' };
 }
+
+export type SeoImageProvenance =
+  | { kind: 'unchanged' }
+  | {
+      kind: 'resolved';
+      canonicalUrl: string;
+      storageKey: string;
+      recordId?: string;
+      via: 'companion' | 'snapshot' | 'local-path';
+    }
+  | {
+      kind: 'ambiguous';
+      matchingMediaIds: string[];
+      ulid: string;
+    }
+  | {
+      kind: 'stale-snapshot';
+      recordId: string;
+      storageKey: string;
+    }
+  | {
+      kind: 'unresolved-ulid';
+      ulid: string;
+      hasSnapshot: boolean;
+    }
+  | {
+      kind: 'unresolved-local-path';
+      localPath: string;
+    };
+
+/**
+ * Resolves a frontmatter `seo.image` value to a canonical `/_emdash/api/media/file/<storageKey>`
+ * URL using local-only evidence (`media/` companion YAML and `snapshot_media`).
+ */
+export function resolveSeoImageProvenance(
+  workspaceRoot: string,
+  seoImage: string,
+  cache?: CacheDatabase,
+): SeoImageProvenance {
+  const trimmed = seoImage.trim();
+  if (!trimmed || trimmed.startsWith(MEDIA_FILE_ROUTE_PREFIX) || /^https?:\/\//i.test(trimmed)) {
+    return { kind: 'unchanged' };
+  }
+
+  const mediaDir = path.join(workspaceRoot, 'media');
+  const normalizedSlash = trimmed.replace(/\\/g, '/');
+
+  // 1. Local relative/workspace media paths (`../../../../media/<ref>.<ext>` or `media/<ref>.<ext>`)
+  if (normalizedSlash.includes('/')) {
+    if (normalizedSlash.includes('media/drafts/')) {
+      return { kind: 'unresolved-local-path', localPath: trimmed };
+    }
+    const mediaIdx = normalizedSlash.lastIndexOf('media/');
+    if (mediaIdx !== -1) {
+      const relFromMedia = normalizedSlash.slice(mediaIdx + 'media/'.length);
+      const targetStem = relFromMedia.replace(/\.[^./]+$/, '');
+      if (targetStem && !targetStem.includes('/')) {
+        const companionPath = path.join(mediaDir, `${targetStem}.yaml`);
+        if (fs.existsSync(companionPath)) {
+          try {
+            const doc = yaml.load(fs.readFileSync(companionPath, 'utf8')) as Record<
+              string,
+              unknown
+            > | null;
+            const sk = doc ? storageKeyFromMediaMeta(doc) : null;
+            if (sk) {
+              const recId = isCanonicalUlid(doc?.id) ? doc.id.trim().toUpperCase() : undefined;
+              return {
+                kind: 'resolved',
+                canonicalUrl: `${MEDIA_FILE_ROUTE_PREFIX}${sk}`,
+                storageKey: sk,
+                recordId: recId,
+                via: 'local-path',
+              };
+            }
+          } catch {
+            // Fall through to mirror index lookup
+          }
+        }
+        const mirrorIndex = collectLocalMirrorIndex(mediaDir, cache);
+        const matches: Array<{ storageKey: string; mediaId: string }> = [];
+        for (const entry of mirrorIndex.values()) {
+          if (
+            entry.localPath === `media/${relFromMedia}` ||
+            storageKeyToMarkdownRef(entry.storageKey) === targetStem
+          ) {
+            matches.push({ storageKey: entry.storageKey, mediaId: entry.mediaId });
+          }
+        }
+        if (matches.length === 1) {
+          const m = matches[0]!;
+          return {
+            kind: 'resolved',
+            canonicalUrl: `${MEDIA_FILE_ROUTE_PREFIX}${m.storageKey}`,
+            storageKey: m.storageKey,
+            recordId: m.mediaId || undefined,
+            via: 'local-path',
+          };
+        }
+      }
+    }
+    return { kind: 'unresolved-local-path', localPath: trimmed };
+  }
+
+  // 2. Bare 26-char ULID (D1 record id or storageKey prefix)
+  if (!CANONICAL_ULID_REGEX.test(trimmed)) {
+    return { kind: 'unchanged' };
+  }
+  const ulid = trimmed.toUpperCase();
+
+  // 2a. Companion YAML mirror evidence
+  const candidate = collectLocalMediaMirrorCandidates(mediaDir).get(ulid);
+  if (candidate?.storageKey) {
+    return {
+      kind: 'resolved',
+      canonicalUrl: `${MEDIA_FILE_ROUTE_PREFIX}${candidate.storageKey}`,
+      storageKey: candidate.storageKey,
+      recordId: candidate.mediaId,
+      via: 'companion',
+    };
+  }
+
+  // 2b. Snapshot media evidence (`snapshot_media`, site-wide)
+  if (!cache) {
+    return { kind: 'unresolved-ulid', ulid, hasSnapshot: false };
+  }
+  const latestMeta = cache.getLatestSnapshotMeta();
+  const directRecord = cache.getSnapshotMediaById(ulid);
+  const stemMatches = cache
+    .findSnapshotMediaByStorageKeyPrefix(ulid)
+    .filter((rec) => extractRawFirstDotSegmentUpper(rec.storageKey) === ulid);
+
+  const matchesById = new Map<string, { mediaId: string; storageKey: string }>();
+  if (directRecord?.storageKey) {
+    matchesById.set(directRecord.mediaId, {
+      mediaId: directRecord.mediaId,
+      storageKey: directRecord.storageKey,
+    });
+  }
+  for (const rec of stemMatches) {
+    if (rec.storageKey) {
+      matchesById.set(rec.mediaId, { mediaId: rec.mediaId, storageKey: rec.storageKey });
+    }
+  }
+
+  if (matchesById.size > 1) {
+    return {
+      kind: 'ambiguous',
+      matchingMediaIds: Array.from(matchesById.keys()),
+      ulid,
+    };
+  }
+
+  const single = Array.from(matchesById.values())[0];
+  if (single) {
+    if (latestMeta && isSnapshotStale(latestMeta.capturedAt)) {
+      return {
+        kind: 'stale-snapshot',
+        recordId: single.mediaId,
+        storageKey: single.storageKey,
+      };
+    }
+    return {
+      kind: 'resolved',
+      canonicalUrl: `${MEDIA_FILE_ROUTE_PREFIX}${single.storageKey}`,
+      storageKey: single.storageKey,
+      recordId: single.mediaId,
+      via: 'snapshot',
+    };
+  }
+
+  return {
+    kind: 'unresolved-ulid',
+    ulid,
+    hasSnapshot: Boolean(latestMeta),
+  };
+}

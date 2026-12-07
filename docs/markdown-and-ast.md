@@ -156,9 +156,12 @@ To balance **Local-First offline editing** with **100% CMS round-trip fidelity**
 ### Guard G9 (`MODIFIED_OPAQUE_BLOCK`) & Authoring Rules
 
 - **Tamper Protection (3-Class Guard G9)**: During `emit push` / `sync_push`, Preflight Guard **G9 (`MODIFIED_OPAQUE_BLOCK`)** inspects every `<!--ec:block ... -->` fence against `base_snapshots` via `inspectOpaqueBlockChanges()`:
-  - **Class 1 (Safe `image` attribute edits)**: Editing `alignment`, `displayWidth`, `displayHeight`, `caption`, `title`, or `alt` on `_type === 'image'` blocks (with structural keys unchanged and Zod type validation passing) is automatically permitted with a warning.
+  - **Class 1 (Safe attribute / element edits)**:
+    - `_type === 'image'`: Editing `alignment`, `displayWidth`, `displayHeight`, `caption`, `title`, or `alt` (with structural keys unchanged and Zod type validation passing) is permitted with a warning.
+    - `_type === 'gallery' | 'core:gallery'`: Adding, removing, or reordering canonical `/_emdash/api/media/file/<storageKey>` entries in `images` (with top-level structural keys and existing item `_key`s unchanged) is permitted with a warning.
+    - `_type === 'iframe'`: Adding a new `iframe` block or editing `src` with a valid `https://` URL (with `_type`, `_key`, and non-`src` keys unchanged) is permitted with a warning.
   - **Class 2 (Pure removal / reordering)**: Removing existing blocks or reordering matched blocks emits a warning and is permitted.
-  - **Class 3 (Tampering / invalid references)**: Invalid JSON, altering structural keys (`_key`, `asset`, `crop`, `hotspot`, etc.), editing unknown custom blocks, or adding an `image` block with a relative/`media/drafts/` `asset.url` blocks the push unless `--allow-modified-opaque-blocks` (`allowModifiedOpaqueBlocks: true`) is explicitly passed.
+  - **Class 3 (Tampering / invalid references)**: Invalid JSON, altering structural keys (`_key`, `_type`, `asset`, `crop`, `hotspot`, non-`src` keys on `iframe`), editing unknown custom blocks, adding/editing an `iframe` block with a non-`https://` `src`, or adding an `image` block with a relative/`media/drafts/` `asset.url` blocks the push unless `--allow-modified-opaque-blocks` (`allowModifiedOpaqueBlocks: true`) is explicitly passed.
 - **Allowed Operations on Preserved Blocks**:
   - **Adding a new image**: Always write standard Markdown `![alt](../../../../media/drafts/new-image.png)`. If you hand-craft an `<!--ec:block {"_type":"image",...} -->` fence, `asset.url` must be a canonical `/_emdash/api/media/file/<storageKey>` or `http(s)://` URL (local relative paths are blocked because `media_stage` skips opaque fences).
   - **Reordering a preserved block**: Cut and paste the entire single-line `<!--ec:block ... -->` comment to a new line (emits a reordering warning).
